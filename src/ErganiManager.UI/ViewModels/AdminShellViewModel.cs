@@ -510,20 +510,20 @@ public partial class AdminShellViewModel : ViewModelBase
     /// <summary>Shows only the menus the logged-in user is allowed to see.</summary>
     private void ApplyMenuAccess(UserSession session)
     {
-        ShowCompanies      = session.CanSee(MenuKeys.Companies);
-        ShowBranches       = session.CanSee(MenuKeys.Branches);
-        ShowEmployees      = session.CanSee(MenuKeys.Employees);
-        ShowUsers          = session.CanSee(MenuKeys.Users);
-        ShowSchedules      = session.CanSee(MenuKeys.Schedules);
-        ShowWorkCards      = session.CanSee(MenuKeys.WorkCards);
-        ShowScan           = session.CanSee(MenuKeys.Scan);
-        ShowToday          = session.CanSee(MenuKeys.Today);
-        ShowOvertime       = session.CanSee(MenuKeys.Overtime);
-        ShowReports        = session.CanSee(MenuKeys.Reports);
-        ShowApiLog         = session.CanSee(MenuKeys.ApiLog);
-        ShowEmailLog       = session.CanSee(MenuKeys.ApiLog);   // same permission as the API log
-        ShowHelp           = session.CanSee(MenuKeys.Help);
-        ShowAdministration = session.CanSee(MenuKeys.Administration);
+        ShowCompanies      = session.CanSee(MenuKeys.Companies, _licenseService.IsMenuLicensed);
+        ShowBranches       = session.CanSee(MenuKeys.Branches, _licenseService.IsMenuLicensed);
+        ShowEmployees      = session.CanSee(MenuKeys.Employees, _licenseService.IsMenuLicensed);
+        ShowUsers          = session.CanSee(MenuKeys.Users, _licenseService.IsMenuLicensed);
+        ShowSchedules      = session.CanSee(MenuKeys.Schedules, _licenseService.IsMenuLicensed);
+        ShowWorkCards      = session.CanSee(MenuKeys.WorkCards, _licenseService.IsMenuLicensed);
+        ShowScan           = session.CanSee(MenuKeys.Scan, _licenseService.IsMenuLicensed);
+        ShowToday          = session.CanSee(MenuKeys.Today, _licenseService.IsMenuLicensed);
+        ShowOvertime       = session.CanSee(MenuKeys.Overtime, _licenseService.IsMenuLicensed);
+        ShowReports        = session.CanSee(MenuKeys.Reports, _licenseService.IsMenuLicensed);
+        ShowApiLog         = session.CanSee(MenuKeys.ApiLog, _licenseService.IsMenuLicensed);
+        ShowEmailLog       = session.CanSee(MenuKeys.ApiLog, _licenseService.IsMenuLicensed);   // same permission as the API log
+        ShowHelp           = session.CanSee(MenuKeys.Help, _licenseService.IsMenuLicensed);
+        ShowAdministration = session.CanSee(MenuKeys.Administration, _licenseService.IsMenuLicensed);
 
         ShowMasterData = ShowCompanies || ShowBranches || ShowEmployees;
         ShowWorkingDay = ShowWorkCards || ShowScan || ShowToday;
@@ -533,8 +533,8 @@ public partial class AdminShellViewModel : ViewModelBase
     }
 
     /// <summary>The first menu the user can open (the section shown right after login).</summary>
-    private static string FirstAllowedSection(UserSession session)
-        => MenuKeys.Configurable.FirstOrDefault(session.CanSee) ?? MenuKeys.Help;
+    private string FirstAllowedSection(UserSession session)
+        => MenuKeys.Configurable.FirstOrDefault(key => session.CanSee(key, _licenseService.IsMenuLicensed)) ?? MenuKeys.Help;
 
     public async void Initialize(UserSession session)
     {
@@ -772,7 +772,7 @@ public partial class AdminShellViewModel : ViewModelBase
         // A menu hidden for this user cannot be opened (also not through a stale command).
         if (_session != null && section != AdminSection.Dashboard &&
             !(section == AdminSection.DatabaseOptions
-                ? _session.CanSee(MenuKeys.Administration)
+                ? _session.CanSee(MenuKeys.Administration, _licenseService.IsMenuLicensed)
                 : _session.CanSee(sectionName)))
             return;
 
