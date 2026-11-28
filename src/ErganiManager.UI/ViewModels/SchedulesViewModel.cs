@@ -1999,7 +1999,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
             StatusMessage = Loc["Vm.Reading Ergani Excel export…"];
 
             var result = await Task.Run(() =>
-                ExcelImportExportService.ParseErganiScheduleExport(filePath));
+                ExcelImportExportService.ParseErganiScheduleExport(filePath, _leaveTypes.All));
 
             if (result.Rows.Count == 0)
             {
