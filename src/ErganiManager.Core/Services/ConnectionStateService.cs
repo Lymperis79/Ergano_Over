@@ -22,7 +22,7 @@ public class ConnectionStateService : IConnectionStateService
     // EvaluateAsync at about the same time.
     private readonly SemaphoreSlim _evalLock = new(1, 1);
 
-    // The config for which the schema upgrade (migrations / column patches) already succeeded
+    // The config for which the EF migration check (including any one-time legacy baseline) succeeded
     // in this process. Evaluation itself is a cheap, read-only probe.
     private string? _upgradedKey;
 
@@ -206,35 +206,22 @@ public class ConnectionStateService : IConnectionStateService
         {
             var outcome = await DatabaseMigrator.ApplyAsync(config);
 
-            IReadOnlyList<string> changes = Array.Empty<string>();
-            if (!outcome.UsedMigrations)
-                changes = await DbSchemaUpdater.EnsureUpToDateAsync(config);
-            else if (outcome.SchemaChanged)
-                // Big schema change: the temporary local cache was built from the old layout.
-                // It is backed up, deleted and recreated (refilled by Sync Cache).
+            if (outcome.SchemaChanged)
+            {
+                // A schema change can invalidate the temporary local cache layout.
+                // Back it up, delete it and recreate it through the normal cache sync.
                 LocalCacheDbContextFactory.DeleteLocalCache(backup: true);
 
-            var failures = changes
-                .Where(c => c.StartsWith(ModelSchemaSync.FailedPrefix, StringComparison.Ordinal))
-                .Select(c => c[ModelSchemaSync.FailedPrefix.Length..])
-                .ToList();
-
-            foreach (var change in changes.Where(c => !c.StartsWith(ModelSchemaSync.FailedPrefix, StringComparison.Ordinal)))
-                _logger.LogInformation("Schema upgrade: {Change}", change);
-            foreach (var failure in failures)
-                _logger.LogError("Schema upgrade FAILED: {Failure}", failure);
-
-            if (failures.Count == 0)
-            {
-                _upgradedKey = key;
-                UpgradeWarning = null;
+                foreach (var migration in outcome.Applied)
+                    _logger.LogInformation("Applied EF Core migration: {MigrationId}", migration);
             }
             else
             {
-                _lastFailedUpgradeUtc = DateTime.UtcNow;
-                UpgradeWarning = _text.Format("The database could not be fully updated: {0}", string.Join("; ", failures.Take(3))) +
-                                 (failures.Count > 3 ? _text.Format(" (+{0} more, see the log)", failures.Count - 3) : string.Empty);
+                _logger.LogInformation("Main database schema is up to date; no pending EF Core migrations.");
             }
+
+            _upgradedKey = key;
+            UpgradeWarning = null;
         }
         catch (Exception ex)
         {
