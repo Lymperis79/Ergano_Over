@@ -22,6 +22,7 @@ namespace ErganiManager.UI.Views;
 public partial class AdminShellView : Window
 {
     private readonly ILicenseService _licenseService = null!;
+    private readonly IAppearanceService _appearanceService = null!;
     private ObservableObject? _statusMessageViewModel;
     private PropertyChangedEventHandler? _statusMessageHandler;
     // Required by Avalonia's runtime XAML loader; application code uses the injected constructor below.
@@ -30,9 +31,10 @@ public partial class AdminShellView : Window
         InitializeComponent();
     }
 
-    public AdminShellView(ILicenseService licenseService)
+    public AdminShellView(ILicenseService licenseService, IAppearanceService appearanceService)
     {
         _licenseService = licenseService ?? throw new ArgumentNullException(nameof(licenseService));
+        _appearanceService = appearanceService ?? throw new ArgumentNullException(nameof(appearanceService));
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         ResponsiveWindowSizing.Apply(this, 1100, 700, 680, 440, 32);
@@ -81,7 +83,7 @@ public partial class AdminShellView : Window
     /// <summary>The picker: background styles and accent colours. A click applies and saves at once.</summary>
     private Control BuildAppearancePanel()
     {
-        var accent = Color.Parse(AppearanceService.Accent);
+        var accent = Color.Parse(_appearanceService.Accent);
 
         var panel = new StackPanel { Spacing = 10, MinWidth = 320, MaxWidth = 380 };
         panel.Children.Add(new TextBlock { Text = Tr.Loc["AppearanceTitle"], FontWeight = FontWeight.Bold, FontSize = 15 });
@@ -90,7 +92,7 @@ public partial class AdminShellView : Window
         var styles = new WrapPanel();
         foreach (var preset in AppearanceService.Presets)
         {
-            var selected = preset.Key == AppearanceService.Theme;
+            var selected = preset.Key == _appearanceService.Theme;
             var key = preset.Key;
 
             var sample = new Border
@@ -113,16 +115,16 @@ public partial class AdminShellView : Window
                 Background = Brushes.Transparent,
                 Child = row
             };
-            item.PointerPressed += (_, _) => { AppearanceService.Choose(theme: key); RefreshAppearancePanel(); };
+            item.PointerPressed += (_, _) => { _appearanceService.Choose(theme: key); RefreshAppearancePanel(); };
             styles.Children.Add(item);
         }
         panel.Children.Add(styles);
 
         panel.Children.Add(new TextBlock { Text = Tr.Loc["AppearanceAccent"], FontSize = 12, Opacity = 0.7 });
         var accents = new WrapPanel();
-        foreach (var hex in AppearanceService.AccentColors)
+        foreach (var hex in _appearanceService.AccentColors)
         {
-            var selected = string.Equals(hex, AppearanceService.Accent, StringComparison.OrdinalIgnoreCase);
+            var selected = string.Equals(hex, _appearanceService.Accent, StringComparison.OrdinalIgnoreCase);
             var color = hex;
 
             var dot = new Border
@@ -140,13 +142,13 @@ public partial class AdminShellView : Window
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
                 } : null
             };
-            dot.PointerPressed += (_, _) => { AppearanceService.Choose(accent: color); RefreshAppearancePanel(); };
+            dot.PointerPressed += (_, _) => { _appearanceService.Choose(accent: color); RefreshAppearancePanel(); };
             accents.Children.Add(dot);
         }
         panel.Children.Add(accents);
 
         var reset = new Button { Content = Tr.Loc["AppearanceReset"], HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
-        reset.Click += (_, _) => { AppearanceService.Reset(); RefreshAppearancePanel(); };
+        reset.Click += (_, _) => { _appearanceService.Reset(); RefreshAppearancePanel(); };
         panel.Children.Add(reset);
 
         return panel;
