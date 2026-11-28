@@ -48,7 +48,9 @@ public static class DesktopAlertNotificationWindow
             return;
         }
 #endif
+#if !WINDOWS
         ShowAvaloniaFallback(alert);
+#endif
     }
 
     private static void ShowAvaloniaFallback(AlertMessage alert)
