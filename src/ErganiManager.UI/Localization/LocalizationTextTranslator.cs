@@ -1,3 +1,4 @@
+using System;
 using ErganiManager.Core.Interfaces;
 
 namespace ErganiManager.UI.Localization;
