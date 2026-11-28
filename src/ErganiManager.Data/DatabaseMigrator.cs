@@ -31,8 +31,9 @@ public static class DatabaseMigrator
         var all = db.Database.GetMigrations().ToList();
         if (all.Count == 0)
         {
-            await db.Database.EnsureCreatedAsync();
-            return new MigrationOutcome(false, Array.Empty<string>());
+            throw new InvalidOperationException(
+                "No EF Core migrations were found for the main database. " +
+                "Database creation and upgrades must be performed through migrations.");
         }
 
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
@@ -76,6 +77,6 @@ public static class DatabaseMigrator
     {
         var history = db.GetService<IHistoryRepository>();
         await db.Database.ExecuteSqlRawAsync(history.GetCreateIfNotExistsScript());
-        await db.Database.ExecuteSqlRawAsync(history.GetInsertScript(new HistoryRow(migrationId, "10.0.0")));
+        await db.Database.ExecuteSqlRawAsync(history.GetInsertScript(new HistoryRow(migrationId, "10.0.13")));
     }
 }
