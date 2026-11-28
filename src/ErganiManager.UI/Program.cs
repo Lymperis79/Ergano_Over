@@ -203,6 +203,8 @@ internal static class Program
         services.AddTransient<ViewModels.SchedulesViewModel>();
         services.AddTransient<ViewModels.WorkCardHistoryViewModel>();
         services.AddTransient<ViewModels.WorkCardScanViewModel>();
+        services.AddTransient<Func<ViewModels.WorkCardScanViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.WorkCardScanViewModel>());
         services.AddTransient<ViewModels.TodayBoardViewModel>();
         services.AddTransient<ViewModels.OvertimeViewModel>();
         services.AddTransient<ViewModels.ReportsViewModel>();
