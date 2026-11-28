@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // The API runs in a separate process from the desktop UI; load the same machine-bound licence before Core checks menu access.
-LoadMobileLicense();
+var isMenuLicensed = LoadMobileLicense();
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options =>
@@ -156,7 +156,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
         session.CompanyId, session.CompanyName, session.BranchId, session.BranchName,
         (session.Role == AppUserRole.Operator
             ? new[] { MenuKeys.Terminal }
-            : MenuKeys.Configurable.Where(session.CanSee).ToArray())));
+            : MenuKeys.Configurable.Where(menuKey => session.CanSee(menuKey, isMenuLicensed)).ToArray())));
 }).AllowAnonymous();
 
 app.MapPost("/api/mobile/logout", async (HttpContext http, IAuthService auth) =>
@@ -179,7 +179,7 @@ app.MapGet("/api/mobile/me", (ICompanyContext companyContext) =>
 app.MapGet("/api/mobile/companies", async Task<IResult> (ICompanyContext context, ICompanyService companies) =>
 {
     var session = context.CurrentSession!;
-    if (!session.CanSee(MenuKeys.Companies)) return Results.Forbid();
+    if (!session.CanSee(MenuKeys.Companies, isMenuLicensed)) return Results.Forbid();
     var all = await companies.GetAllAsync();
     var visible = session.IsSuperAdmin
         ? all.Where(c => c.IsActive)
@@ -223,7 +223,7 @@ app.MapPost("/api/mobile/company/select", async Task<IResult> (
 app.MapGet("/api/mobile/employees", async Task<IResult> (ICompanyContext context, IEmployeeService employees) =>
 {
     var session = context.CurrentSession!;
-    if (!session.CanSee(MenuKeys.Employees) && !session.CanSee(MenuKeys.WorkCards) && !session.CanSee(MenuKeys.Schedules)) return Results.Forbid();
+    if (!session.CanSee(MenuKeys.Employees, isMenuLicensed) && !session.CanSee(MenuKeys.WorkCards, isMenuLicensed) && !session.CanSee(MenuKeys.Schedules, isMenuLicensed)) return Results.Forbid();
     var companyId = context.ActiveCompanyId;
     if (!companyId.HasValue) return Results.Conflict(new { message = "Select a company before requesting company data." });
 
@@ -235,7 +235,7 @@ app.MapGet("/api/mobile/today", async Task<IResult> (ICompanyContext context, IT
     DateOnly? date, int? graceMinutes) =>
 {
     var session = context.CurrentSession!;
-    if (!session.CanSee(MenuKeys.Today)) return Results.Forbid();
+    if (!session.CanSee(MenuKeys.Today, isMenuLicensed)) return Results.Forbid();
     var companyId = context.ActiveCompanyId;
     if (!companyId.HasValue) return Results.Conflict(new { message = "Select a company before requesting company data." });
 
@@ -251,7 +251,7 @@ app.MapGet("/api/mobile/schedules/{employeeId:int}/{year:int}/{month:int}", asyn
     IEmployeeService employees, IScheduleService schedules) =>
 {
     var session = context.CurrentSession!;
-    if (!session.CanSee(MenuKeys.Schedules)) return Results.Forbid();
+    if (!session.CanSee(MenuKeys.Schedules, isMenuLicensed)) return Results.Forbid();
     var companyId = context.ActiveCompanyId;
     if (!companyId.HasValue)
         return Results.Conflict(new { message = "Select a company before requesting company data." });
@@ -271,7 +271,7 @@ app.MapPost("/api/mobile/schedules/day", async Task<IResult> (
     IEmployeeService employees, IScheduleService schedules) =>
 {
     var session = context.CurrentSession!;
-    if (!session.CanSee(MenuKeys.Schedules)) return Results.Forbid();
+    if (!session.CanSee(MenuKeys.Schedules, isMenuLicensed)) return Results.Forbid();
 
     var companyId = context.ActiveCompanyId;
     if (!companyId.HasValue)
@@ -326,7 +326,7 @@ app.MapGet("/api/mobile/workcards/history", async Task<IResult> (
     int? employeeId) =>
 {
     var session = context.CurrentSession!;
-    if (!session.CanSee(MenuKeys.WorkCards)) return Results.Forbid();
+    if (!session.CanSee(MenuKeys.WorkCards, isMenuLicensed)) return Results.Forbid();
 
     var companyId = context.ActiveCompanyId;
     if (!companyId.HasValue)
@@ -358,7 +358,7 @@ app.MapPost("/api/mobile/workcards/review", async Task<IResult> (
     ErganiManager.ErganiApi.Services.ErganiRetryService retryService) =>
 {
     var session = context.CurrentSession!;
-    if (session.Role != AppUserRole.Admin || !session.CanSee(MenuKeys.WorkCards))
+    if (session.Role != AppUserRole.Admin || !session.CanSee(MenuKeys.WorkCards, isMenuLicensed))
         return Results.Forbid();
 
     var companyId = context.ActiveCompanyId;
@@ -433,7 +433,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     ILogger<Program> logger) =>
 {
     var session = context.CurrentSession!;
-    if (!session.CanSee(MenuKeys.WorkCards) && !session.CanSee(MenuKeys.Terminal)) return Results.Forbid();
+    if (!session.CanSee(MenuKeys.WorkCards, isMenuLicensed) && !session.CanSee(MenuKeys.Terminal, isMenuLicensed)) return Results.Forbid();
     var companyId = context.ActiveCompanyId;
     if (!companyId.HasValue)
         return Results.Conflict(new { message = "Select a company before scanning a work card." });
@@ -744,13 +744,10 @@ await app.RunAsync();
 await retryService.StopAsync();
 
 
-static void LoadMobileLicense()
+static Func<string, bool> LoadMobileLicense()
 {
     if (!LicenseState.Enforced)
-    {
-        LicenseState.Current = null;
-        return;
-    }
+        return _ => true;
 
     try
     {
@@ -780,15 +777,23 @@ static void LoadMobileLicense()
             }
         }
 
-        LicenseState.Current = result.IsValid ? result.Payload : null;
+        var license = result.IsValid ? result.Payload : null;
         Console.WriteLine(result.IsValid
             ? "Mobile API licence validated."
             : "Mobile API licence validation failed: " + result.Check);
+
+        return menuKey =>
+        {
+            var module = LicenseModules.ModuleOfMenu(menuKey);
+            return module is null || license is not null &&
+                (license.Modules.Contains(LicenseModules.All) ||
+                 license.Modules.Contains(module, StringComparer.OrdinalIgnoreCase));
+        };
     }
     catch (Exception ex)
     {
-        LicenseState.Current = null;
         Console.Error.WriteLine("Mobile API licence initialization failed: " + ex.Message);
+        return _ => false;
     }
 }
 
@@ -799,7 +804,6 @@ static string SignLicenseClock(string value)
     return Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(
         machineKey, System.Text.Encoding.UTF8.GetBytes(value)))[..16];
 }
-
 
 public sealed record LoginRequest(string Username, string Password);
 public sealed record SelectMobileCompanyRequest(int CompanyId);
