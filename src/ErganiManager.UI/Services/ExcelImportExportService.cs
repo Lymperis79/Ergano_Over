@@ -433,7 +433,7 @@ public class ExcelImportExportService
     /// Expected columns are identified by their Greek header names rather than
     /// fixed positions so minor column reordering does not break the import.
     /// </summary>
-    public static ErganiScheduleImportResult ParseErganiScheduleExport(string filePath)
+    public static ErganiScheduleImportResult ParseErganiScheduleExport(string filePath, IReadOnlyList<ErganiManager.Core.Models.LeaveTypeInfo>? leaveTypes = null)
     {
         using var wb = new XLWorkbook(filePath);
         var ws = wb.Worksheets.First();
@@ -503,7 +503,7 @@ public class ExcelImportExportService
             string? leaveCode = null;
             int? leaveYear = null;
             if (hasLeave)
-                (leaveCode, leaveYear) = ResolveLeaveType(folded);
+                (leaveCode, leaveYear) = ResolveLeaveType(folded, leaveTypes ?? ErganiManager.Core.Models.LeaveTypes.CreateDefaults());
 
             if (hasLeave && start.HasValue && end.HasValue)
                 result.Warnings.Add(string.Format(Tr.Loc["Vm.Excel row {0}: work time and leave on the same day — only the work time is imported ({1})."], r, employment));
@@ -590,14 +590,14 @@ public class ExcelImportExportService
     }
 
     /// <summary>Maps the leave text to an Ergani leave code and reads "Έτος 2026" when present.</summary>
-    private static (string Code, int? Year) ResolveLeaveType(string foldedText)
+    private static (string Code, int? Year) ResolveLeaveType(string foldedText, IReadOnlyList<ErganiManager.Core.Models.LeaveTypeInfo> leaveTypes)
     {
         int? year = null;
         var ym = Regex.Match(foldedText, @"ΕΤΟΣ\s*[:\-]?\s*(?<y>\d{4})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (ym.Success && int.TryParse(ym.Groups["y"].Value, out var y)) year = y;
 
         // Longest description first so "Άδεια ... (πιο ειδική)" wins over a shorter prefix.
-        foreach (var type in ErganiManager.Core.Models.LeaveTypes.All
+        foreach (var type in leaveTypes
                      .Where(t => !t.IsHourly)
                      .OrderByDescending(t => t.Description.Length))
         {
