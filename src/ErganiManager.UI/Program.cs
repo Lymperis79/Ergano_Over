@@ -15,9 +15,6 @@ namespace ErganiManager.UI;
 
 internal static class Program
 {
-    // Built once at startup, used by App.axaml.cs to resolve services for views.
-    public static IServiceProvider Services { get; private set; } = null!;
-
     // Keep these names stable between launches. The mutex prevents duplicate
     // processes; the pipe tells the already-running process to foreground its UI.
     public const string SingleInstanceMutexName = @"Global\ErganiManager_SingleInstance_7D34A92F";
@@ -94,24 +91,24 @@ internal static class Program
         {
             Log.Information("ErganiManager starting up. OS: {OS}", Environment.OSVersion);
 
-            Services = BuildServiceProvider();
-            Services.GetRequiredService<IEmailAlertService>().NotificationRaised +=
+            var services = BuildServiceProvider();
+            services.GetRequiredService<IEmailAlertService>().NotificationRaised +=
                 ErganiManager.UI.Services.DesktopAlertNotificationWindow.Show;
 
             // Messages produced by the lower layers (Data / Core / ErganiApi) are written in English
             // and translated here, in the language that is active when the message is created.
-            var localization = Services.GetRequiredService<ILocalizationService>();
+            var localization = services.GetRequiredService<ILocalizationService>();
             ErganiManager.Data.UiText.Translator = english => localization["Core." + english];
 
             // Start the background Ergani retry service before the UI opens
-            var retryService = Services.GetRequiredService<ErganiManager.ErganiApi.Services.ErganiRetryService>();
+            var retryService = services.GetRequiredService<ErganiManager.ErganiApi.Services.ErganiRetryService>();
             retryService.Start();
-            var autoClockOutMonitor = Services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>();
+            var autoClockOutMonitor = services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>();
             autoClockOutMonitor.Start();
-            _ = Services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>();
-            var automaticDatabaseBackup = Services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>();
+            _ = services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>();
+            var automaticDatabaseBackup = services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>();
             automaticDatabaseBackup.Start();
-            var dailyReconciliation = Services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>();
+            var dailyReconciliation = services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>();
             dailyReconciliation.Start();
 
             // Pre-warm EF Core model compilation on a background thread.
@@ -122,7 +119,7 @@ internal static class Program
             {
                 try
                 {
-                    var cs = Services.GetRequiredService<ErganiManager.Core.Interfaces.IConnectionStateService>();
+                    var cs = services.GetRequiredService<ErganiManager.Core.Interfaces.IConnectionStateService>();
                     if (cs.ConfigExists())
                     {
                         await using var db = new ErganiManager.Data.AppDbContext(cs.GetDbOptions());
@@ -132,14 +129,14 @@ internal static class Program
                 catch { /* ignore — DB may not be configured yet */ }
             });
 
-            BuildAvaloniaApp()
+            BuildAvaloniaApp(services)
                 .StartWithClassicDesktopLifetime(args);
 
             // Graceful shutdown
             retryService.StopAsync().GetAwaiter().GetResult();
-            Services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>().StopAsync().GetAwaiter().GetResult();
-            Services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>().Stop();
-            Services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>().StopAsync().GetAwaiter().GetResult();
+            services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>().StopAsync().GetAwaiter().GetResult();
+            services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>().Stop();
+            services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>().StopAsync().GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
@@ -151,8 +148,8 @@ internal static class Program
         }
     }
 
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
+    public static AppBuilder BuildAvaloniaApp(IServiceProvider services) =>
+        AppBuilder.Configure(() => new App(services))
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
