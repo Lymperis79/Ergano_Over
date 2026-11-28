@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 namespace ErganiManager.Data;
 
 /// <summary>
-/// The main database is created with EnsureCreated(), which never adds new columns to
-/// tables that already exist. This adds the columns introduced after the first release,
-/// idempotently, for every supported provider. Safe to call on every startup.
+/// One-time compatibility bridge for legacy SQL Server databases created before EF migrations.
+/// It is called only when a database has no EF migration history, before recording the initial
+/// migration baseline. Normal startup upgrades are handled exclusively by EF Core migrations.
 /// </summary>
 public static class DbSchemaUpdater
 {
