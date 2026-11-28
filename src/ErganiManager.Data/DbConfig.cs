@@ -2,9 +2,10 @@ namespace ErganiManager.Data;
 
 public enum DatabaseProvider
 {
-    Sqlite,
-    SqlServer,
-    MariaDb
+    // Keep numeric values stable: existing connection.json files may store the enum as a number.
+    Sqlite = 0,
+    SqlServer = 1,
+    MariaDb = 2
 }
 
 /// <summary>
@@ -13,15 +14,15 @@ public enum DatabaseProvider
 /// </summary>
 public class DbConfig
 {
-    public DatabaseProvider DatabaseProvider { get; set; } = DatabaseProvider.Sqlite;
+    public DatabaseProvider DatabaseProvider { get; set; } = DatabaseProvider.SqlServer;
 
     /// <summary>
-    /// For SQLite: the file path. For SqlServer/MariaDb: leave null, use ConnectionString.
+    /// Legacy SQLite path field. Current installations use SQL Server via ConnectionString.
     /// </summary>
     public string? SqlitePath { get; set; }
 
     /// <summary>
-    /// Full ADO.NET connection string for SqlServer or MariaDb.
+    /// Full ADO.NET connection string for SQL Server.
     /// </summary>
     public string? ConnectionString { get; set; }
 
