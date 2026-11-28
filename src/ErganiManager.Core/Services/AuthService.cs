@@ -29,6 +29,7 @@ public class AuthService : IAuthService
         public readonly object Sync = new();
         public int ConsecutiveFailures;
         public DateTime BlockedUntilUtc;
+        public DateTime LastAttemptUtc;
     }
 
     private static readonly TimeSpan[] FailureDelays =
@@ -224,6 +225,7 @@ public class AuthService : IAuthService
         lock (state.Sync)
         {
             state.ConsecutiveFailures++;
+            state.LastAttemptUtc = DateTime.UtcNow;
             // First two failures remain immediate. From the third failure onward,
             // apply progressively longer temporary cooldowns; never permanently lock an account.
             if (state.ConsecutiveFailures >= 3)
@@ -240,8 +242,7 @@ public class AuthService : IAuthService
             {
                 lock (entry.Value.Sync)
                 {
-                    if (entry.Value.BlockedUntilUtc <= DateTime.UtcNow &&
-                        entry.Value.ConsecutiveFailures == 0)
+                    if (DateTime.UtcNow - entry.Value.LastAttemptUtc > TimeSpan.FromHours(1))
                         LoginAttempts.TryRemove(entry.Key, out _);
                 }
             }
