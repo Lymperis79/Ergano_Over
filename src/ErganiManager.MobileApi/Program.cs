@@ -173,7 +173,7 @@ app.MapGet("/api/mobile/me", (ICompanyContext companyContext) =>
         session.CompanyId, session.CompanyName, session.BranchId, session.BranchName,
         (session.Role == AppUserRole.Operator
             ? new[] { MenuKeys.Terminal }
-            : MenuKeys.Configurable.Where(session.CanSee).ToArray())));
+            : MenuKeys.Configurable.Where(menuKey => session.CanSee(menuKey, isMenuLicensed)).ToArray())));
 }).RequireAuthorization();
 
 app.MapGet("/api/mobile/companies", async Task<IResult> (ICompanyContext context, ICompanyService companies) =>
