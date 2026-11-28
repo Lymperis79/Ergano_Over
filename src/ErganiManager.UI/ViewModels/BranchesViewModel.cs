@@ -30,7 +30,10 @@ public partial class BranchesViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty] private string _formName = string.Empty;
     [ObservableProperty] private bool _formIsActive = true;
 
-    public BranchesViewModel(IBranchService branchService)
+    public BranchesViewModel(IBranchService branchService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _branchService = branchService;
     }
