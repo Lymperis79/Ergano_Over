@@ -23,11 +23,13 @@ public partial class App : Application
 {
     private readonly IServiceProvider _services;
     private readonly ErganiManager.UI.Services.ILicenseService _licenseService;
+    private readonly ErganiManager.UI.Services.IAppearanceService _appearanceService;
 
     public App(IServiceProvider services)
     {
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _licenseService = _services.GetRequiredService<ErganiManager.UI.Services.ILicenseService>();
+        _appearanceService = _services.GetRequiredService<ErganiManager.UI.Services.IAppearanceService>();
     }
 
     public override void Initialize()
@@ -38,8 +40,8 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         // The colours the user picked (background style + accent), before any window is shown.
-        ErganiManager.UI.Services.AppearanceService.Load();
-        ErganiManager.UI.Services.AppearanceService.Apply();
+        _appearanceService.Load();
+        _appearanceService.Apply();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -339,7 +341,7 @@ public partial class App : Application
             vm.Initialize(session);
             _services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>().Start(session);
             vm.LogoutRequested += (_, _) => SignOut(desktop, session);
-            next = new AdminShellView(_licenseService) { DataContext = vm };
+            next = new AdminShellView(_licenseService, _appearanceService) { DataContext = vm };
         }
 
         TransitionTo(desktop, next);
