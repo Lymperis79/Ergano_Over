@@ -18,11 +18,11 @@ namespace ErganiManager.UI.Views;
 public partial class ActivationWindow : Window
 {
     private readonly bool _startup;
+    private readonly ILicenseService _licenseService;
 
-    public ActivationWindow() : this(true) { }
-
-    public ActivationWindow(bool startup)
+    public ActivationWindow(ILicenseService licenseService, bool startup = true)
     {
+        _licenseService = licenseService ?? throw new ArgumentNullException(nameof(licenseService));
         _startup = startup;
         InitializeComponent();
         ResponsiveWindowSizing.Apply(this, 700, 620, 440, 420);
@@ -32,7 +32,7 @@ public partial class ActivationWindow : Window
         Field<TextBlock>("TitleText").Text = startup ? loc["LicenseTitle"] : loc["LicenseInfoTitle"];
         Field<TextBlock>("IntroText").Text = startup ? loc["LicenseIntro"] : loc["LicenseChangeKey"];
         Field<TextBlock>("PcCodeLabel").Text = loc["LicensePcCode"];
-        Field<TextBox>("PcCodeBox").Text = LicenseManager.MachineCodeText;
+        Field<TextBox>("PcCodeBox").Text = _licenseService.MachineCodeText;
         Field<Button>("CopyButton").Content = loc["LicenseCopy"];
         Field<TextBlock>("KeyLabel").Text = loc["LicenseKeyLabel"];
         Field<TextBox>("KeyBox").PlaceholderText = loc["LicenseKeyHint"];
@@ -47,7 +47,7 @@ public partial class ActivationWindow : Window
 
         if (startup)
         {
-            var check = LicenseManager.Result.Check;
+            var check = _licenseService.Result.Check;
             Field<TextBlock>("StatusText").Text = check == LicenseCheck.Missing ? loc["LicenseMissing"] : Describe(check);
         }
     }
@@ -57,7 +57,7 @@ public partial class ActivationWindow : Window
     /// <summary>Licensee, validity and modules of the license that is active now.</summary>
     private void ShowCurrentLicense()
     {
-        var payload = LicenseState.Current;
+        var payload = _licenseService.Current;
         if (payload == null || _startup) return;
 
         var loc = Tr.Loc;
@@ -121,7 +121,7 @@ public partial class ActivationWindow : Window
 
     private void OnActivateClick(object? sender, RoutedEventArgs e)
     {
-        var result = LicenseManager.Activate(Field<TextBox>("KeyBox").Text);
+        var result = _licenseService.Activate(Field<TextBox>("KeyBox").Text);
         var status = Field<TextBlock>("StatusText");
 
         if (!result.IsValid)
