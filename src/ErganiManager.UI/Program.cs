@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Threading;
 using ErganiManager.Core;
 using ErganiManager.Core.Interfaces;
 using ErganiManager.ErganiApi;
@@ -21,10 +22,12 @@ internal static class Program
     public const string SingleInstanceMutexName = @"Global\ErganiManager_SingleInstance_7D34A92F";
     public const string ActivationPipeName = "ErganiManager_Activate_7D34A92F";
     private static Mutex? _singleInstanceMutex;
+    private static int _runtimeErrorDialogShown;
 
     [STAThread]
     public static void Main(string[] args)
     {
+        RegisterGlobalExceptionHandlers();
         bool createdNew;
         try
         {
@@ -62,6 +65,67 @@ internal static class Program
             try { _singleInstanceMutex?.ReleaseMutex(); } catch (ApplicationException) { }
             _singleInstanceMutex?.Dispose();
             _singleInstanceMutex = null;
+        }
+    }
+
+    /// <summary>
+    /// Captures exceptions that escape normal application-level error handling.
+    /// Register before mutex/startup work so early failures are covered too.
+    /// </summary>
+    private static void RegisterGlobalExceptionHandlers()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+        {
+            var exception = eventArgs.ExceptionObject as Exception
+                ?? new Exception($"A non-Exception object was thrown: {eventArgs.ExceptionObject}");
+            Log.Fatal(exception, "Unhandled AppDomain exception. IsTerminating: {IsTerminating}",
+                eventArgs.IsTerminating);
+
+            if (eventArgs.IsTerminating)
+                ShowRuntimeError(exception, "Fatal application error");
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
+        {
+            Log.Error(eventArgs.Exception, "Unobserved task exception.");
+            // Record the failure and mark it observed so finalization does not
+            // escalate an otherwise recoverable background-task exception.
+            eventArgs.SetObserved();
+        };
+
+        Dispatcher.UIThread.UnhandledException += (_, eventArgs) =>
+        {
+            Log.Error(eventArgs.Exception, "Unhandled UI dispatcher exception.");
+            ShowRuntimeError(eventArgs.Exception, "Unexpected application error");
+
+            // Prevent an unhandled dispatcher exception from terminating the
+            // entire desktop process. The exception is still recorded in the log.
+            eventArgs.Handled = true;
+        };
+    }
+
+    private static void ShowRuntimeError(Exception exception, string title)
+    {
+        // Avoid stacking multiple modal dialogs if several global handlers fire
+        // for the same failure during shutdown.
+        if (Interlocked.Exchange(ref _runtimeErrorDialogShown, 1) != 0)
+            return;
+
+        var message = "An unexpected error occurred. The application has recorded the details in its log.\n\n" +
+                      exception.GetBaseException().Message +
+                      "\n\nIf the problem continues, please restart the application and contact support.";
+
+        if (OperatingSystem.IsWindows())
+        {
+            try { MessageBoxW(IntPtr.Zero, message, "Ergani Manager - " + title, 0x10); }
+            catch (Exception dialogException)
+            {
+                Log.Error(dialogException, "Could not display the runtime error dialog.");
+            }
+        }
+        else
+        {
+            Console.Error.WriteLine(message);
         }
     }
 
