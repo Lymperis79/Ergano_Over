@@ -1,8 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using ErganiManager.Core.Interfaces;
 using ErganiManager.UI.ViewModels;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ErganiManager.UI.Views;
 
@@ -25,13 +23,9 @@ public partial class EmployeesView : UserControl
         if (DataContext is not EmployeesViewModel vm)
             return;
 
-        var session = Program.Services.GetRequiredService<Core.Interfaces.ICompanyContext>();
-        if (session.ActiveCompanyId is not int companyId)
+        var importVm = vm.CreateImportViewModel();
+        if (importVm is null)
             return;
-
-        var employeeService = Program.Services.GetRequiredService<IEmployeeService>();
-        var branchService = Program.Services.GetRequiredService<IBranchService>();
-        var importVm = new EmployeeImportViewModel(employeeService, branchService, companyId);
 
         importVm.ImportCompleted += async (_, _) => await vm.LoadCommand.ExecuteAsync(null);
 
