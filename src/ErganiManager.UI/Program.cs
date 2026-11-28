@@ -182,6 +182,7 @@ internal static class Program
         services.AddSingleton<ErganiManager.UI.Localization.ILocalizationService,
                               ErganiManager.UI.Localization.LocalizationService>();
 
+        services.AddSingleton<ErganiManager.Core.Interfaces.ITextTranslator, ErganiManager.UI.Localization.LocalizationTextTranslator>();
         services.AddErganiManagerCore();
         services.AddSingleton<ErganiManager.UI.Services.ILicenseService, ErganiManager.UI.Services.LicenseManager>();
         services.AddSingleton<ErganiManager.UI.Services.IAppearanceService, ErganiManager.UI.Services.AppearanceService>();
