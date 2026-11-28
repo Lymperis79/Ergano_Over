@@ -1,6 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using ErganiManager.Core.Models;
+using ErganiManager.Core.Interfaces;
 using ErganiManager.UI.ViewModels;
 
 namespace ErganiManager.UI.Views;
