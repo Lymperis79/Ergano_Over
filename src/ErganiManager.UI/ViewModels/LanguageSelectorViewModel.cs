@@ -11,7 +11,9 @@ public partial class LanguageSelectorViewModel : ViewModelBase
     [ObservableProperty]
     private AppLanguage _selectedLanguage;
 
-    public LanguageSelectorViewModel()
+    public LanguageSelectorViewModel(ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         AvailableLanguages = new ObservableCollection<AppLanguage>(Loc.AvailableLanguages);
         _selectedLanguage = Loc.CurrentLanguage;
