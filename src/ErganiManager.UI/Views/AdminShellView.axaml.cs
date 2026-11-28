@@ -24,6 +24,12 @@ public partial class AdminShellView : Window
     private readonly ILicenseService _licenseService;
     private ObservableObject? _statusMessageViewModel;
     private PropertyChangedEventHandler? _statusMessageHandler;
+    // Required by Avalonia's runtime XAML loader; application code uses the injected constructor below.
+    public AdminShellView()
+    {
+        InitializeComponent();
+    }
+
     public AdminShellView(ILicenseService licenseService)
     {
         _licenseService = licenseService ?? throw new ArgumentNullException(nameof(licenseService));
