@@ -14,6 +14,9 @@ public class ConnectionStateService : IConnectionStateService
 
     private readonly ILogger<ConnectionStateService> _logger;
 
+    // Keep connection.json reads/writes and the derived DbContextOptions cache in sync.
+    private readonly object _configLock = new();
+
     // Serialises evaluations: the retry service, the login and the setup wizard may all call
     // EvaluateAsync at about the same time.
     private readonly SemaphoreSlim _evalLock = new(1, 1);
@@ -38,33 +41,39 @@ public class ConnectionStateService : IConnectionStateService
 
     public DbContextOptions<AppDbContext> GetDbOptions()
     {
-        if (_cachedOptions != null) return _cachedOptions;
-        var config = LoadConfig()
-            ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("Database is not configured."));
-        var builder = new DbContextOptionsBuilder<AppDbContext>();
-        DbProviderFactory.Configure(builder, config);
-        _cachedOptions = builder.Options;
-        return _cachedOptions;
+        lock (_configLock)
+        {
+            if (_cachedOptions != null) return _cachedOptions;
+            var config = LoadConfig()
+                ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("Database is not configured."));
+            var builder = new DbContextOptionsBuilder<AppDbContext>();
+            DbProviderFactory.Configure(builder, config);
+            _cachedOptions = builder.Options;
+            return _cachedOptions;
+        }
     }
 
     public bool ConfigExists() => File.Exists(AppPaths.GetConnectionConfigPath());
 
     public DbConfig? LoadConfig()
     {
-        var path = AppPaths.GetConnectionConfigPath();
-        if (!File.Exists(path))
-            return null;
+        lock (_configLock)
+        {
+            var path = AppPaths.GetConnectionConfigPath();
+            if (!File.Exists(path))
+                return null;
 
-        try
-        {
-            var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<DbConfig>(json, JsonOptions);
-        }
-        catch (Exception)
-        {
-            // Corrupted config file — treat as if it doesn't exist, so the
-            // setup wizard can run again rather than the app crashing on launch.
-            return null;
+            try
+            {
+                var json = File.ReadAllText(path);
+                return JsonSerializer.Deserialize<DbConfig>(json, JsonOptions);
+            }
+            catch (Exception)
+            {
+                // Corrupted config file — treat as if it doesn't exist, so the
+                // setup wizard can run again rather than the app crashing on launch.
+                return null;
+            }
         }
     }
 
@@ -97,10 +106,13 @@ public class ConnectionStateService : IConnectionStateService
 
     public void SaveConfig(DbConfig config)
     {
-        var path = AppPaths.GetConnectionConfigPath();
-        var json = JsonSerializer.Serialize(config, JsonOptions);
-        File.WriteAllText(path, json);
-        _cachedOptions = null; // Force rebuild on next GetDbOptions call
+        lock (_configLock)
+        {
+            var path = AppPaths.GetConnectionConfigPath();
+            var json = JsonSerializer.Serialize(config, JsonOptions);
+            File.WriteAllText(path, json);
+            _cachedOptions = null; // Force rebuild on next GetDbOptions call
+        }
     }
 
     public async Task<AppConnectionState> EvaluateAsync()
