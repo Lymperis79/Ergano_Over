@@ -162,7 +162,7 @@ namespace ErganiManager.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<bool>("CanSaveCredentials")
-                        .HasColumnType("bit");
+                        .HasColumnType("bit")
                         .HasDefaultValue(false);
 
                     b.Property<int?>("CompanyId")
@@ -683,7 +683,7 @@ namespace ErganiManager.Data.Migrations
                         .HasColumnType("time");
 
                     b.Property<bool>("HasPendingChange")
-                        .HasColumnType("bit");
+                        .HasColumnType("bit")
                         .HasDefaultValue(false);
 
                     b.Property<string>("PendingPreviousSnapshotJson")
@@ -1172,7 +1172,7 @@ namespace ErganiManager.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("CopiedLeaveEntries")
-                        .HasColumnType("int");
+                        .HasColumnType("int")
                         .HasDefaultValue(0);
 
                     b.Property<DateTime>("CreatedAt")
@@ -1193,7 +1193,7 @@ namespace ErganiManager.Data.Migrations
                         .HasColumnType("date");
 
                     b.Property<bool>("IncludesHolidays")
-                        .HasColumnType("bit");
+                        .HasColumnType("bit")
                         .HasDefaultValue(false);
 
                     b.Property<bool>("IsWholePeriod")
@@ -1220,11 +1220,11 @@ namespace ErganiManager.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("ReplacedLeaveEntries")
-                        .HasColumnType("int");
+                        .HasColumnType("int")
                         .HasDefaultValue(0);
 
                     b.Property<int>("ReplacedOvertimeEntries")
-                        .HasColumnType("int");
+                        .HasColumnType("int")
                         .HasDefaultValue(0);
 
                     b.Property<int>("ReplacedSubmittedEntries")
@@ -1356,7 +1356,7 @@ namespace ErganiManager.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<bool>("IsAutomatic")
-                        .HasColumnType("bit");
+                        .HasColumnType("bit")
                         .HasDefaultValue(false);
 
                     b.Property<string>("LateJustification")
