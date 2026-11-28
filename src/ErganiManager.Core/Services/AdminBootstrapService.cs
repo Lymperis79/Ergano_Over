@@ -11,15 +11,18 @@ public class AdminBootstrapService : IAdminBootstrapService
     private readonly IConnectionStateService _connectionState;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
+    private readonly IOfflineMenuStore _offlineMenuStore;
 
     public AdminBootstrapService(
         IConnectionStateService connectionState,
         IPasswordHasher passwordHasher,
-        IDbContextFactory<AppDbContext> dbFactory)
+        IDbContextFactory<AppDbContext> dbFactory,
+        IOfflineMenuStore offlineMenuStore)
     {
         _connectionState = connectionState;
         _passwordHasher = passwordHasher;
         _dbFactory = dbFactory;
+        _offlineMenuStore = offlineMenuStore;
     }
 
     public async Task<bool> NeedsFirstAdminAsync()
@@ -81,7 +84,7 @@ public class AdminBootstrapService : IAdminBootstrapService
 
         using var cache = LocalCacheDbContextFactory.Create();
         foreach (var user in users)
-            await OfflineUserCache.UpsertAsync(cache, user);
+            await OfflineUserCache.UpsertAsync(cache, user, _offlineMenuStore);
         await cache.SaveChangesAsync();
     }
 }
