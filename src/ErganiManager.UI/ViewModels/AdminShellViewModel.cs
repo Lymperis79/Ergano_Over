@@ -11,7 +11,6 @@ using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Models;
 using ErganiManager.ErganiApi.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ErganiManager.UI.ViewModels;
 
@@ -44,7 +43,10 @@ public enum AdminSection
 /// </summary>
 public partial class AdminShellViewModel : ViewModelBase
 {
-    private readonly IServiceProvider _services;
+    private readonly IConnectionStateService _connectionState;
+    private readonly ICredentialProtector _credentialProtector;
+    private readonly Func<WorkCardScanViewModel> _workCardScanFactory;
+    private readonly Dictionary<AdminSection, ViewModelBase> _availableSections;
     private readonly ICompanyContext _companyContext;
     private readonly ICompanyService _companyService;
     private readonly ICacheSyncService _cacheSync;
@@ -250,9 +252,7 @@ public partial class AdminShellViewModel : ViewModelBase
         {
             await using var db =
                 new ErganiManager.Data.AppDbContext(
-                    _services
-                        .GetRequiredService<IConnectionStateService>()
-                        .GetDbOptions());
+                    _connectionState.GetDbOptions());
 
             var company =
                 await db.Companies.FindAsync(companyId.Value);
@@ -260,15 +260,12 @@ public partial class AdminShellViewModel : ViewModelBase
             if (company == null)
                 return;
 
-            var protector =
-                _services.GetRequiredService<ICredentialProtector>();
-
             var credentials =
                 new ErganiManager.ErganiApi.Models.ErganiCredentials
                 {
                     Username = company.ErganiUsername,
 
-                    Password = protector.Unprotect(
+                    Password = _credentialProtector.Unprotect(
                         company.ErganiPasswordEncrypted),
 
                     BaseUrl = company.ErganiBaseUrl
@@ -349,8 +346,7 @@ public partial class AdminShellViewModel : ViewModelBase
     [RelayCommand]
     private void OpenScanWindow()
     {
-        var vm =
-            _services.GetRequiredService<WorkCardScanViewModel>();
+        var vm = _workCardScanFactory();
 
         /*
          * IMPORTANT:
@@ -380,24 +376,59 @@ public partial class AdminShellViewModel : ViewModelBase
     private UserSession? _session;
 
     public AdminShellViewModel(
-        IServiceProvider services,
         ICompanyContext companyContext,
         ICompanyService companyService,
         ICacheSyncService cacheSync,
         IErganiHealthCheckService erganiHealth,
+        IConnectionStateService connectionState,
+        ICredentialProtector credentialProtector,
+        Func<WorkCardScanViewModel> workCardScanFactory,
+        LanguageSelectorViewModel languageSelector,
+        DashboardViewModel dashboard,
+        CompaniesViewModel companies,
+        BranchesViewModel branches,
+        EmployeesViewModel employees,
+        UsersViewModel users,
+        SchedulesViewModel schedules,
+        WorkCardHistoryViewModel workCards,
+        TodayBoardViewModel today,
+        ReportsViewModel reports,
+        OvertimeViewModel overtime,
+        SubmissionLogViewModel submissionLog,
+        EmailLogViewModel emailLog,
+        HelpViewModel help,
+        AdministrationViewModel administration,
+        AdministrationViewModel databaseOptions,
         ILocalizationService localization,
         ErganiManager.UI.Services.CompanyLogoService logo)
     : base(localization, logo)
     {
-        _services = services;
         _companyContext = companyContext;
         _companyService = companyService;
         _cacheSync = cacheSync;
         _erganiHealth = erganiHealth;
-
-        LanguageSelector =
-            services.GetRequiredService<
-                LanguageSelectorViewModel>();
+        _connectionState = connectionState;
+        _credentialProtector = credentialProtector;
+        _workCardScanFactory = workCardScanFactory;
+        LanguageSelector = languageSelector;
+        _availableSections = new Dictionary<AdminSection, ViewModelBase>
+        {
+            [AdminSection.Dashboard] = dashboard,
+            [AdminSection.Companies] = companies,
+            [AdminSection.Branches] = branches,
+            [AdminSection.Employees] = employees,
+            [AdminSection.Users] = users,
+            [AdminSection.Schedules] = schedules,
+            [AdminSection.WorkCards] = workCards,
+            [AdminSection.Today] = today,
+            [AdminSection.Reports] = reports,
+            [AdminSection.Overtime] = overtime,
+            [AdminSection.SubmissionLog] = submissionLog,
+            [AdminSection.EmailLog] = emailLog,
+            [AdminSection.Help] = help,
+            [AdminSection.Administration] = administration,
+            [AdminSection.DatabaseOptions] = databaseOptions
+        };
 
         ApplyErganiKind(ErganiKind.Unknown);
         Loc.LanguageChanged += (_, _) =>
@@ -754,91 +785,11 @@ public partial class AdminShellViewModel : ViewModelBase
                 section,
                 out var vm))
         {
-            vm = section switch
-            {
-                AdminSection.Dashboard =>
-                    (ViewModelBase)_services.GetRequiredService<DashboardViewModel>(),
-
-                AdminSection.Companies =>
-                    (ViewModelBase)
-                        _services
-                            .GetRequiredService<
-                                CompaniesViewModel>(),
-
-                AdminSection.Branches =>
-                    _services
-                        .GetRequiredService<
-                            BranchesViewModel>(),
-
-                AdminSection.Employees =>
-                    _services
-                        .GetRequiredService<
-                            EmployeesViewModel>(),
-
-                AdminSection.Users =>
-                    _services
-                        .GetRequiredService<
-                            UsersViewModel>(),
-
-                AdminSection.Schedules =>
-                    _services
-                        .GetRequiredService<
-                            SchedulesViewModel>(),
-
-                AdminSection.WorkCards =>
-                    _services
-                        .GetRequiredService<
-                            WorkCardHistoryViewModel>(),
-
-                AdminSection.WorkCardScan =>
-                    _services
-                        .GetRequiredService<
-                            WorkCardScanViewModel>(),
-
-                AdminSection.Today =>
-                    _services
-                        .GetRequiredService<
-                            TodayBoardViewModel>(),
-
-                AdminSection.Reports =>
-                    _services
-                        .GetRequiredService<
-                            ReportsViewModel>(),
-
-                AdminSection.Overtime =>
-                    _services
-                        .GetRequiredService<
-                            OvertimeViewModel>(),
-
-                AdminSection.SubmissionLog =>
-                    _services
-                        .GetRequiredService<
-                            SubmissionLogViewModel>(),
-
-                AdminSection.EmailLog =>
-                    _services
-                        .GetRequiredService<
-                            EmailLogViewModel>(),
-
-                AdminSection.Help =>
-                    _services
-                        .GetRequiredService<
-                            HelpViewModel>(),
-
-                AdminSection.Administration =>
-                    _services
-                        .GetRequiredService<
-                            AdministrationViewModel>(),
-
-                AdminSection.DatabaseOptions =>
-                    _services
-                        .GetRequiredService<
-                            AdministrationViewModel>(),
-
-                _ =>
-                    throw new ArgumentOutOfRangeException(
-                        nameof(section))
-            };
+            vm = section == AdminSection.WorkCardScan
+                ? _workCardScanFactory()
+                : _availableSections.TryGetValue(section, out var sectionViewModel)
+                    ? sectionViewModel
+                    : throw new ArgumentOutOfRangeException(nameof(section));
 
             _sectionCache[section] = vm;
 
