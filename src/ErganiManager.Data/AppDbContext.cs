@@ -178,10 +178,25 @@ public class AppDbContext : DbContext
             e.HasIndex(p => new { p.ScheduleId, p.PeriodNumber }).IsUnique();
         });
 
+        // ── Leave type configuration ────────────────────────────
+        modelBuilder.Entity<LeaveTypeConfiguration>(e =>
+        {
+            // Keep the database fallback aligned with the entity initializer.
+            e.Property(t => t.PaymentCategory).HasDefaultValue(string.Empty).ValueGeneratedNever();
+        });
+
         // ── Clone history (snapshot used by "Undo last clone") ─
         modelBuilder.Entity<ScheduleCloneBatch>(e =>
         {
             e.HasIndex(b => b.CompanyId);
+
+            // These columns contain JSON arrays. Keep SQL defaults valid JSON as well,
+            // and let EF send the entity's explicit value when one is supplied.
+            e.Property(b => b.DatesJson).HasDefaultValue("[]").ValueGeneratedNever();
+            e.Property(b => b.TargetEmployeeIdsJson).HasDefaultValue("[]").ValueGeneratedNever();
+            e.Property(b => b.OvertimeSnapshotJson).HasDefaultValue("[]").ValueGeneratedNever();
+            e.Property(b => b.LeaveSnapshotJson).HasDefaultValue("[]").ValueGeneratedNever();
+            e.Property(b => b.SnapshotJson).HasDefaultValue("[]").ValueGeneratedNever();
         });
 
         // ── WorkCard ──────────────────────────────────────────
