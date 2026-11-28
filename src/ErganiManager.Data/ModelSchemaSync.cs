@@ -20,7 +20,7 @@ namespace ErganiManager.Data;
 /// renamed or removed columns, changed column types, and indexes/foreign keys on columns that
 /// were added to an existing table.
 ///
-/// For SQLite a backup copy of the database file is made before anything is changed.
+/// This legacy compatibility sync is SQL Server-only and is used only while baselining older databases.
 /// </summary>
 public static class ModelSchemaSync
 {
@@ -39,7 +39,6 @@ public static class ModelSchemaSync
         var isSqlServer = provider.Contains("SqlServer", StringComparison.OrdinalIgnoreCase);
         if (!isSqlServer)
             throw new NotSupportedException("Main-database model synchronization supports SQL Server only.");
-        const bool isSqlite = false; // SQLite is used only by the separate offline cache.
 
         // ── 1. Find what is missing ───────────────────────────────────────────
         var entities = db.Model.GetEntityTypes()
@@ -94,20 +93,13 @@ public static class ModelSchemaSync
                     continue; // already there
 
                 var mapping = property.GetRelationalTypeMapping();
-                var sql = BuildAddColumn(isSqlServer, delimitedTable, delimitedColumn, property, mapping, out var note);
+                var sql = BuildAddColumn(delimitedTable, delimitedColumn, property, mapping, out var note);
                 addColumns.Add(($"{table}.{column} ({mapping.StoreType}){note}", sql));
             }
         }
 
         if (missingTables.Count == 0 && addColumns.Count == 0)
             return changes;
-
-        // ── 2. Safety net: back up the SQLite file before changing anything ─────
-        if (isSqlite)
-        {
-            var backup = BackupSqliteFile(db);
-            if (backup != null) changes.Add($"Backup written: {backup}");
-        }
 
         // ── 3. Create missing tables (each one on its own, then verified) ──────
         if (missingTables.Count > 0)
@@ -179,7 +171,7 @@ public static class ModelSchemaSync
     }
 
     private static string BuildAddColumn(
-        bool isSqlServer, string table, string column,
+        string table, string column,
         IProperty property, RelationalTypeMapping mapping, out string note)
     {
         note = string.Empty;
@@ -199,9 +191,7 @@ public static class ModelSchemaSync
             }
         }
 
-        // SQL Server uses "ADD <col>", SQLite and MariaDB use "ADD COLUMN <col>".
-        var add = isSqlServer ? "ADD" : "ADD COLUMN";
-        return $"ALTER TABLE {table} {add} {column} {mapping.StoreType}{(nullable ? " NULL" : " NOT NULL")}{defaultClause}";
+        return $"ALTER TABLE {table} ADD {column} {mapping.StoreType}{(nullable ? " NULL" : " NOT NULL")}{defaultClause}";
     }
 
     private static string? DefaultLiteral(IProperty property, RelationalTypeMapping mapping)
@@ -248,33 +238,4 @@ public static class ModelSchemaSync
         }
     }
 
-    private static string? BackupSqliteFile(AppDbContext db)
-    {
-        try
-        {
-            var connectionString = db.Database.GetConnectionString();
-            if (string.IsNullOrWhiteSpace(connectionString)) return null;
-
-            var path = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
-
-            var backup = $"{path}.{DateTime.Now:yyyyMMdd-HHmmss}.bak";
-            File.Copy(path, backup, overwrite: true);
-
-            // Keep only the 3 newest backups.
-            var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
-            var name = Path.GetFileName(path);
-            foreach (var old in Directory.GetFiles(dir, name + ".*.bak")
-                         .OrderByDescending(f => f, StringComparer.Ordinal).Skip(3))
-            {
-                try { File.Delete(old); } catch { /* best effort */ }
-            }
-
-            return backup;
-        }
-        catch
-        {
-            return null; // a failed backup must not block the upgrade
-        }
-    }
 }
