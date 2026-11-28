@@ -285,6 +285,14 @@ public sealed class AutomaticNextMonthScheduleImportService : IDisposable
 
     private void OnExcelDownloaded(string filePath)
     {
+        // Selenium raises this event from its worker thread. Process the callback on
+        // Avalonia's UI thread so it cannot race with the UI-thread Stop() sign-out path
+        // or touch the schedules ViewModel from the browser thread.
+        Dispatcher.UIThread.Post(() => HandleExcelDownloaded(filePath));
+    }
+
+    private void HandleExcelDownloaded(string filePath)
+    {
         if (!_awaitingDownload)
             return;
 
