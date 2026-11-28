@@ -20,6 +20,12 @@ public partial class ActivationWindow : Window
     private readonly bool _startup;
     private readonly ILicenseService _licenseService;
 
+    // Required by Avalonia's runtime XAML loader; application code uses the injected constructor below.
+    public ActivationWindow()
+    {
+        InitializeComponent();
+    }
+
     public ActivationWindow(ILicenseService licenseService, bool startup = true)
     {
         _licenseService = licenseService ?? throw new ArgumentNullException(nameof(licenseService));
