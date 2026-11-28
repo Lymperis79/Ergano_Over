@@ -886,7 +886,8 @@ namespace ErganiManager.Data.Migrations
                     b.Property<string>("PaymentCategory")
                         .IsRequired()
                         .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -1176,7 +1177,8 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<string>("DatesJson")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
 
                     b.Property<int>("DayCount")
                         .HasColumnType("int");
@@ -1198,11 +1200,13 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<string>("LeaveSnapshotJson")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
 
                     b.Property<string>("OvertimeSnapshotJson")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
 
                     b.Property<string>("PerformedBy")
                         .HasMaxLength(100)
@@ -1222,7 +1226,8 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<string>("SnapshotJson")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
 
                     b.Property<int>("SourceEmployeeId")
                         .HasColumnType("int");
@@ -1234,7 +1239,8 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<string>("TargetEmployeeIdsJson")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
 
                     b.Property<string>("TargetNames")
                         .IsRequired()
