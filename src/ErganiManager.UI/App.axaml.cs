@@ -22,10 +22,12 @@ namespace ErganiManager.UI;
 public partial class App : Application
 {
     private readonly IServiceProvider _services;
+    private readonly ErganiManager.UI.Services.ILicenseService _licenseService;
 
     public App(IServiceProvider services)
     {
         _services = services ?? throw new ArgumentNullException(nameof(services));
+        _licenseService = _services.GetRequiredService<ErganiManager.UI.Services.ILicenseService>();
     }
 
     public override void Initialize()
@@ -153,12 +155,12 @@ public partial class App : Application
         try
         {
             // License gate: a PC without a valid license key cannot go on (only when a public key is built in).
-            ErganiManager.UI.Services.LicenseManager.Load();
-            if (!ErganiManager.Licensing.LicenseState.Enforced)
+            _licenseService.Load();
+            if (!_licenseService.Enforced)
                 Serilog.Log.Warning("License check is OFF: no public key is built into this program (LicenseKeys.cs). Nobody is asked for a license key.");
-            if (!ErganiManager.UI.Services.LicenseManager.IsOk)
+            if (!_licenseService.IsOk)
             {
-                var activated = await new ActivationWindow(startup: true).ShowDialog<bool>(splash);
+                var activated = await new ActivationWindow(_licenseService, startup: true).ShowDialog<bool>(splash);
                 if (!activated)
                 {
                     desktop.Shutdown();
@@ -317,7 +319,7 @@ public partial class App : Application
 
         Window next;
 
-        if (session.Role == AppUserRole.Operator && !ErganiManager.Licensing.LicenseState.IsModuleLicensed(ErganiManager.Licensing.LicenseModules.Terminal))
+        if (session.Role == AppUserRole.Operator && !_licenseService.IsModuleLicensed(ErganiManager.Licensing.LicenseModules.Terminal))
         {
             _ = ShowModuleNotLicensedAsync(desktop, session);
             return;
@@ -369,8 +371,8 @@ public partial class App : Application
     /// </summary>
     private async Task<bool> EnsureLicenseSeatAsync(IClassicDesktopStyleApplicationLifetime desktop, Window owner, bool checkNow)
     {
-        var license = ErganiManager.Licensing.LicenseState.Current;
-        if (!ErganiManager.Licensing.LicenseState.Enforced || license == null || !license.HasSeatLimit)
+        var license = _licenseService.Current;
+        if (!_licenseService.Enforced || license == null || !license.HasSeatLimit)
             return true;
 
         var loc = _services.GetRequiredService<ILocalizationService>();
