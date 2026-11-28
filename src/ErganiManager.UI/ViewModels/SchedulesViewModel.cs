@@ -685,6 +685,12 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
     partial void OnSelectedEmployeeChanged(EmployeeDto? value)
     {
+        // AutoCompleteBox can briefly clear SelectedItem while committing a new
+        // selection. Keep the current calendar during that transient null state;
+        // the next non-null selection will trigger the actual refresh.
+        if (value == null)
+            return;
+
         // Do not copy the selected employee's display name into the filter query:
         // doing so reduces the ItemsSource to that one employee and makes the
         // dropdown appear to contain no other employees when it is reopened.
@@ -695,18 +701,13 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
     private async Task RefreshCalendarAsync()
     {
-        var refreshVersion = ++_calendarRefreshVersion;
+        // A null selection can occur momentarily while AutoCompleteBox commits a
+        // different employee. Do not clear the visible day boxes for that transient state.
         var selectedEmployee = SelectedEmployee;
         if (selectedEmployee == null)
-        {
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                if (refreshVersion == _calendarRefreshVersion)
-                    Cells.Clear();
-            });
             return;
-        }
 
+        var refreshVersion = ++_calendarRefreshVersion;
         await LoadDailyOvertimeThresholdAsync();
 
         // A newer employee selection may have started another refresh while settings
@@ -714,17 +715,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         if (refreshVersion != _calendarRefreshVersion)
             return;
 
-        selectedEmployee = SelectedEmployee;
-        if (selectedEmployee == null)
-        {
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                if (refreshVersion == _calendarRefreshVersion)
-                    Cells.Clear();
-            });
-            return;
-        }
-
+        // Use the employee captured for this refresh. If the selection changed,
+        // its own refresh has a newer version and this request will be discarded.
         _selectedDates.Clear();
         NotifySelectionChanged();
 
@@ -757,14 +749,15 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     }
 
     /// <summary>Overtime records (not cancelled) of the selected employee, grouped by day.</summary>
-    private async Task<Dictionary<DateOnly, List<OvertimeDto>>> LoadOvertimeByDateAsync(DateOnly from, DateOnly to)
+    private async Task<Dictionary<DateOnly, List<OvertimeDto>>> LoadOvertimeByDateAsync(
+        int employeeId, DateOnly from, DateOnly to)
     {
-        if (SelectedEmployee == null || _session?.CompanyId is not int companyId)
+        if (_session?.CompanyId is not int companyId)
             return new Dictionary<DateOnly, List<OvertimeDto>>();
 
         var list = await _overtimeService.GetByCompanyAsync(companyId, from, to).ConfigureAwait(false);
         return list
-            .Where(o => o.EmployeeId == SelectedEmployee.Id && !o.IsCancelled)
+            .Where(o => o.EmployeeId == employeeId && !o.IsCancelled)
             .GroupBy(o => o.OvertimeDate)
             .ToDictionary(g => g.Key, g => g.OrderBy(o => o.StartTime).ToList());
     }
@@ -986,7 +979,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
             ? await Holidays.GetCalendarLeavesAsync(companyId, selectedEmployee.Id, first, last).ConfigureAwait(false)
             : new List<LeaveDto>();
         var byDate = schedules.ToDictionary(s => s.ScheduleDate);
-        var overtimeByDate = await LoadOvertimeByDateAsync(first, last).ConfigureAwait(false);
+        var overtimeByDate = await LoadOvertimeByDateAsync(selectedEmployee.Id, first, last).ConfigureAwait(false);
         var leavesByDate = leaves.GroupBy(l => l.LeaveDate).ToDictionary(g => g.Key, g => g.ToList());
         var official = GreekHolidays.ForYear(Year).ToDictionary(h => h.Date, h => h.Name);
         var today  = DateOnly.FromDateTime(DateTime.Today);
@@ -1089,7 +1082,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         var leaves = _session?.CompanyId is int companyId
             ? await Holidays.GetCalendarLeavesAsync(companyId, selectedEmployee.Id, from, to).ConfigureAwait(false)
             : new List<LeaveDto>();
-        var overtimeByDate = await LoadOvertimeByDateAsync(from, to).ConfigureAwait(false);
+        var overtimeByDate = await LoadOvertimeByDateAsync(selectedEmployee.Id, from, to).ConfigureAwait(false);
         var leavesByDate = leaves.GroupBy(l => l.LeaveDate).ToDictionary(g => g.Key, g => g.ToList());
         var officialByDate = Enumerable.Range(from.Year, to.Year - from.Year + 1)
             .SelectMany(y => GreekHolidays.ForYear(y))
