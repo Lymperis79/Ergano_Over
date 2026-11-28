@@ -16,6 +16,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddErganiManagerCore(this IServiceCollection services)
     {
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
+        services.AddSingleton<IOfflineMenuStore, OfflineMenuStore>();
         services.AddSingleton<ICompanyContext, CompanyContextService>();
         services.AddSingleton<IConnectionStateService, ConnectionStateService>();
         services.AddSingleton<IDbContextFactory<ErganiManager.Data.AppDbContext>, ConfiguredAppDbContextFactory>();
