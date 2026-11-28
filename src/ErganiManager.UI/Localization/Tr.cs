@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace ErganiManager.UI.Localization;
 
@@ -14,6 +15,15 @@ public static class Tr
     public static ILocalizationService Loc =>
         _localization ?? throw new InvalidOperationException("Localization has not been initialized.");
 
-    public static void Initialize(ILocalizationService localization) =>
-        _localization = localization ?? throw new ArgumentNullException(nameof(localization));
+    public static void Initialize(ILocalizationService localization)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+
+        var existing = Interlocked.CompareExchange(ref _localization, localization, null);
+        if (existing != null && !ReferenceEquals(existing, localization))
+        {
+            throw new InvalidOperationException(
+                "The localization bridge has already been initialized with another service instance.");
+        }
+    }
 }
