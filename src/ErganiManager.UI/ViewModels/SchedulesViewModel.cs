@@ -43,9 +43,9 @@ public partial class CalendarCellViewModel : ObservableObject
     /// <summary>Imported schedules are already submitted, but their old protocol must not be displayed as the current status.</summary>
     public bool ShowSubmissionProtocol => IsSubmitted && !IsErganiImported && HasSubmissionProtocol;
     /// <summary>Keep the submitted status concise; show the protocol on its own line below.</summary>
-    public string SubmittedStatusText => $"{Loc["Sent"]}";
+    public string SubmittedStatusText => $"{Tr.Loc["Sent"]}";
     public string ProtocolStatusText => HasSubmissionProtocol
-        ? string.Format(Loc["Vm.Protocol: {0}"], Protocol)
+        ? string.Format(Tr.Loc["Vm.Protocol: {0}"], Protocol)
         : string.Empty;
     [ObservableProperty] private string _officialHolidayText = string.Empty;
     [ObservableProperty] private string _userHolidayText = string.Empty;
