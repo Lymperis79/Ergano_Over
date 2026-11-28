@@ -219,7 +219,10 @@ public partial class WorkCardScanViewModel :
         IConnectionStateService connectionState,
         ICompanyService companyService,
         ICompanyContext companyContext,
-        WorkCardIntervalAlertService intervalAlerts)
+        WorkCardIntervalAlertService intervalAlerts,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _workCardSubmitter = workCardSubmitter;
         _retryService = retryService;
