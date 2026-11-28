@@ -120,10 +120,11 @@ internal static class Program
             {
                 try
                 {
-                    var cs = services.GetRequiredService<ErganiManager.Core.Interfaces.IConnectionStateService>();
-                    if (cs.ConfigExists())
+                    var connectionState = services.GetRequiredService<ErganiManager.Core.Interfaces.IConnectionStateService>();
+                    if (connectionState.ConfigExists())
                     {
-                        await using var db = new ErganiManager.Data.AppDbContext(cs.GetDbOptions());
+                        var dbFactory = services.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<ErganiManager.Data.AppDbContext>>();
+                        await using var db = await dbFactory.CreateDbContextAsync();
                         _ = db.Model; // triggers EF Core model compilation
                     }
                 }
