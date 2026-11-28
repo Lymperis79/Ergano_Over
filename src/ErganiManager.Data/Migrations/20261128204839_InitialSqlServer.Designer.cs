@@ -163,6 +163,7 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<bool>("CanSaveCredentials")
                         .HasColumnType("bit");
+                        .HasDefaultValue(false);
 
                     b.Property<int?>("CompanyId")
                         .HasColumnType("int");
@@ -683,6 +684,7 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<bool>("HasPendingChange")
                         .HasColumnType("bit");
+                        .HasDefaultValue(false);
 
                     b.Property<string>("PendingPreviousSnapshotJson")
                         .HasColumnType("nvarchar(max)");
@@ -1171,6 +1173,7 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<int>("CopiedLeaveEntries")
                         .HasColumnType("int");
+                        .HasDefaultValue(0);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -1191,6 +1194,7 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<bool>("IncludesHolidays")
                         .HasColumnType("bit");
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsWholePeriod")
                         .HasColumnType("bit");
@@ -1217,9 +1221,11 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<int>("ReplacedLeaveEntries")
                         .HasColumnType("int");
+                        .HasDefaultValue(0);
 
                     b.Property<int>("ReplacedOvertimeEntries")
                         .HasColumnType("int");
+                        .HasDefaultValue(0);
 
                     b.Property<int>("ReplacedSubmittedEntries")
                         .HasColumnType("int");
@@ -1351,6 +1357,7 @@ namespace ErganiManager.Data.Migrations
 
                     b.Property<bool>("IsAutomatic")
                         .HasColumnType("bit");
+                        .HasDefaultValue(false);
 
                     b.Property<string>("LateJustification")
                         .HasMaxLength(50)
