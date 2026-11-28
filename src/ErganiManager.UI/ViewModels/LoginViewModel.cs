@@ -13,7 +13,6 @@ using ErganiManager.ErganiApi;
 using ErganiManager.ErganiApi.Models;
 using ErganiManager.ErganiApi.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ErganiManager.UI.ViewModels;
 
@@ -219,7 +218,7 @@ public partial class LoginViewModel : ViewModelBase
         {
             // The company record is the only source of the Ergani API URL.
             // Do not silently fall back to a trial endpoint when it is not configured.
-            var cs = Program.Services.GetRequiredService<IConnectionStateService>();
+            var cs = _connectionState;
             string baseUrl = string.Empty;
 
             if (cs.ConfigExists())
