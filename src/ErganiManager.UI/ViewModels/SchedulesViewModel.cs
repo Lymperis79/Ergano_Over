@@ -745,7 +745,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                     return;
 
                 Cells.Clear();
-                StatusMessage = $"❌ {Loc["Vm.Calendar refresh failed: {0}"]}".Replace("{0}", ex.Message);
+                StatusMessage = $"❌ {string.Format(Loc["Vm.Calendar refresh failed: {0}"], ex.Message)}";
             });
         }
     }
@@ -984,10 +984,10 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     {
         var first = new DateOnly(year, month, 1);
         var days  = DateTime.DaysInMonth(year, month);
-        var last  = new DateOnly(Year, Month, days);
+        var last  = new DateOnly(year, month, days);
 
         var schedules = await _scheduleService
-            .GetMonthAsync(selectedEmployee.Id, Year, Month).ConfigureAwait(false);
+            .GetMonthAsync(selectedEmployee.Id, year, month).ConfigureAwait(false);
         // Include adjacent months so the first/last day also receives a rest-gap check.
         var previousMonth = first.AddMonths(-1);
         var nextMonth = first.AddMonths(1);
