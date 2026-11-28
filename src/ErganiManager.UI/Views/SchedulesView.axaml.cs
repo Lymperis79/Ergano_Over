@@ -105,11 +105,11 @@ public partial class SchedulesView : UserControl
         if (DataContext is not SchedulesViewModel vm)
             return;
 
-        // Keep the source collection stable while opening the picker. The
-        // AutoCompleteBox performs its own text filtering; mutating ItemsSource
-        // while it commits SelectedItem can clear the two-way selection binding.
+        // Clear only the AutoCompleteBox query so the full employee list is
+        // shown again. Keep ItemsSource stable to protect the selection binding.
         Dispatcher.UIThread.Post(() =>
         {
+            ScheduleEmployeePicker.Text = string.Empty;
             ScheduleEmployeePicker.IsDropDownOpen = true;
             var editor = ScheduleEmployeePicker.GetVisualDescendants()
                 .OfType<TextBox>()
