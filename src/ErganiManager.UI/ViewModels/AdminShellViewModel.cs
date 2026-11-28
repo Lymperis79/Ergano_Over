@@ -51,6 +51,7 @@ public partial class AdminShellViewModel : ViewModelBase
     private readonly ICompanyService _companyService;
     private readonly ICacheSyncService _cacheSync;
     private readonly IErganiHealthCheckService _erganiHealth;
+    private readonly ErganiManager.UI.Services.ILicenseService _licenseService;
 
     private readonly Dictionary<AdminSection, ViewModelBase> _sectionCache = new();
     private bool _skipNextWorkCardAutoLoad;
@@ -380,6 +381,7 @@ public partial class AdminShellViewModel : ViewModelBase
         ICompanyService companyService,
         ICacheSyncService cacheSync,
         IErganiHealthCheckService erganiHealth,
+        ErganiManager.UI.Services.ILicenseService licenseService,
         IConnectionStateService connectionState,
         ICredentialProtector credentialProtector,
         Func<WorkCardScanViewModel> workCardScanFactory,
@@ -407,6 +409,7 @@ public partial class AdminShellViewModel : ViewModelBase
         _companyService = companyService;
         _cacheSync = cacheSync;
         _erganiHealth = erganiHealth;
+        _licenseService = licenseService;
         _connectionState = connectionState;
         _credentialProtector = credentialProtector;
         _workCardScanFactory = workCardScanFactory;
@@ -464,7 +467,7 @@ public partial class AdminShellViewModel : ViewModelBase
     [ObservableProperty] private bool _showEmailLog = true;
 
     /// <summary>The scan window belongs to the work card module of the license.</summary>
-    public bool ShowScanWindowButton => ErganiManager.Licensing.LicenseState.IsMenuLicensed(MenuKeys.Scan);
+    public bool ShowScanWindowButton => _licenseService.IsMenuLicensed(MenuKeys.Scan);
     [ObservableProperty] private bool _showHelp = true;
     [ObservableProperty] private bool _showAdministration;
 
