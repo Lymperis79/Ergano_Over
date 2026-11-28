@@ -339,7 +339,7 @@ public partial class App : Application
             vm.Initialize(session);
             _services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>().Start(session);
             vm.LogoutRequested += (_, _) => SignOut(desktop, session);
-            next = new AdminShellView { DataContext = vm };
+            next = new AdminShellView(_licenseService) { DataContext = vm };
         }
 
         TransitionTo(desktop, next);
