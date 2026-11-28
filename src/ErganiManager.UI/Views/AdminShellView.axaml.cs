@@ -122,7 +122,7 @@ public partial class AdminShellView : Window
 
         panel.Children.Add(new TextBlock { Text = Tr.Loc["AppearanceAccent"], FontSize = 12, Opacity = 0.7 });
         var accents = new WrapPanel();
-        foreach (var hex in _appearanceService.AccentColors)
+        foreach (var hex in AppearanceService.AccentColors)
         {
             var selected = string.Equals(hex, _appearanceService.Accent, StringComparison.OrdinalIgnoreCase);
             var color = hex;
