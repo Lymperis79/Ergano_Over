@@ -95,7 +95,7 @@ public partial class ActivationWindow : Window
     private async void OnCopyClick(object? sender, RoutedEventArgs e)
     {
         // (The code can also be selected in the box and copied with Ctrl+C.)
-        try { if (Clipboard != null) await Clipboard.SetTextAsync(LicenseManager.MachineCodeText); }
+        try { if (Clipboard != null) await Clipboard.SetTextAsync(_licenseService.MachineCodeText); }
         catch { /* the code stays selectable in the box */ }
     }
 
