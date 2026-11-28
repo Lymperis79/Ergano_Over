@@ -28,7 +28,7 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
 
     public async Task<string> BackupAsync(string destinationPath)
     {
-        var config = Config;
+        _ = Config; // Ensure the SQL Server configuration is present.
         await using var db = new AppDbContext(_connection.GetDbOptions());
         var conn = db.Database.GetDbConnection();
         await conn.OpenAsync();
@@ -63,7 +63,7 @@ public class DatabaseMaintenanceService : IDatabaseMaintenanceService
 
     public async Task DeleteDatabaseAsync()
     {
-        var config = Config;
+        _ = Config; // Ensure the SQL Server configuration is present.
         await using (var db = new AppDbContext(_connection.GetDbOptions()))
         {
             await db.Database.EnsureDeletedAsync();
