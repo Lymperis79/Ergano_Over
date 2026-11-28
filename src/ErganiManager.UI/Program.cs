@@ -185,6 +185,7 @@ internal static class Program
         services.AddSingleton<ErganiManager.UI.Services.ILicenseService, ErganiManager.UI.Services.LicenseManager>();
         services.AddSingleton<ErganiManager.UI.Services.CompanyLogoService>();
         services.AddSingleton<ErganiManager.UI.Services.AutoClockOutMonitor>();
+        services.AddSingleton<ErganiManager.UI.Services.SchedulesViewModelCoordinator>();
         services.AddSingleton<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>();
         services.AddSingleton<ErganiManager.UI.Services.AutomaticDatabaseBackupService>();
         services.AddSingleton<ErganiManager.UI.Services.DailyReconciliationService>();
