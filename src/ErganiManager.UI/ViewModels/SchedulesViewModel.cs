@@ -701,29 +701,53 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
     private async Task RefreshCalendarAsync()
     {
-        // A null selection can occur momentarily while AutoCompleteBox commits a
-        // different employee. Do not clear the visible day boxes for that transient state.
+        // Capture the selection and displayed period before starting asynchronous work.
+        // Never leave another employee's calendar visible while this request is loading.
         var selectedEmployee = SelectedEmployee;
         if (selectedEmployee == null)
             return;
 
         var refreshVersion = ++_calendarRefreshVersion;
-        await LoadDailyOvertimeThresholdAsync();
+        var year = Year;
+        var month = Month;
+        var viewMode = ViewMode;
 
-        // A newer employee selection may have started another refresh while settings
-        // were loading. Only the newest request is allowed to build/update the calendar.
-        if (refreshVersion != _calendarRefreshVersion)
-            return;
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (refreshVersion != _calendarRefreshVersion)
+                return;
 
-        // Use the employee captured for this refresh. If the selection changed,
-        // its own refresh has a newer version and this request will be discarded.
-        _selectedDates.Clear();
-        NotifySelectionChanged();
+            Cells.Clear();
+            _selectedDates.Clear();
+            NotifySelectionChanged();
+        });
 
-        if (ViewMode == ScheduleViewMode.Month)
-            await BuildMonthCalendarAsync(selectedEmployee, refreshVersion);
-        else
-            await BuildWeekCalendarAsync(selectedEmployee, refreshVersion);
+        try
+        {
+            await LoadDailyOvertimeThresholdAsync();
+
+            // A newer employee/month/view selection superseded this request.
+            if (refreshVersion != _calendarRefreshVersion ||
+                SelectedEmployee?.Id != selectedEmployee.Id ||
+                Year != year || Month != month || ViewMode != viewMode)
+                return;
+
+            if (viewMode == ScheduleViewMode.Month)
+                await BuildMonthCalendarAsync(selectedEmployee, refreshVersion, year, month);
+            else
+                await BuildWeekCalendarAsync(selectedEmployee, refreshVersion);
+        }
+        catch (Exception ex)
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (refreshVersion != _calendarRefreshVersion)
+                    return;
+
+                Cells.Clear();
+                StatusMessage = $"❌ {Loc["Vm.Calendar refresh failed: {0}"]}".Replace("{0}", ex.Message);
+            });
+        }
     }
 
     private async Task LoadDailyOvertimeThresholdAsync()
@@ -956,11 +980,10 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         return warnings;
     }
 
-    private async Task BuildMonthCalendarAsync(EmployeeDto selectedEmployee, int refreshVersion)
+    private async Task BuildMonthCalendarAsync(EmployeeDto selectedEmployee, int refreshVersion, int year, int month)
     {
-
-        var first = new DateOnly(Year, Month, 1);
-        var days  = DateTime.DaysInMonth(Year, Month);
+        var first = new DateOnly(year, month, 1);
+        var days  = DateTime.DaysInMonth(year, month);
         var last  = new DateOnly(Year, Month, days);
 
         var schedules = await _scheduleService
@@ -981,7 +1004,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         var byDate = schedules.ToDictionary(s => s.ScheduleDate);
         var overtimeByDate = await LoadOvertimeByDateAsync(selectedEmployee.Id, first, last).ConfigureAwait(false);
         var leavesByDate = leaves.GroupBy(l => l.LeaveDate).ToDictionary(g => g.Key, g => g.ToList());
-        var official = GreekHolidays.ForYear(Year).ToDictionary(h => h.Date, h => h.Name);
+        var official = GreekHolidays.ForYear(year).ToDictionary(h => h.Date, h => h.Name);
         var today  = DateOnly.FromDateTime(DateTime.Today);
         int startDow = ((int)first.DayOfWeek + 6) % 7; // Mon=0
 
@@ -991,7 +1014,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
         for (int d = 1; d <= days; d++)
         {
-            var date = new DateOnly(Year, Month, d);
+            var date = new DateOnly(year, month, d);
             byDate.TryGetValue(date, out var sched);
             leavesByDate.TryGetValue(date, out var dayLeaves);
             overtimeByDate.TryGetValue(date, out var dayOvertime);
