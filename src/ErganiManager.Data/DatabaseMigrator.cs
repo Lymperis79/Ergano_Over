@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ErganiManager.Data;
 
 /// <summary>Result of <see cref="DatabaseMigrator.ApplyAsync"/>.</summary>
-public sealed record MigrationOutcome(bool UsedMigrations, IReadOnlyList<string> Applied)
+public sealed record MigrationOutcome(IReadOnlyList<string> Applied)
 {
     /// <summary>True when the schema changed during this call (new database or migrations applied).</summary>
     public bool SchemaChanged => Applied.Count > 0;
@@ -14,11 +14,10 @@ public sealed record MigrationOutcome(bool UsedMigrations, IReadOnlyList<string>
 /// <summary>
 /// Creates or upgrades the main database.
 ///
-///  * If the project contains EF Core migrations (dotnet ef migrations add ...) they are applied.
-///    Databases that were created earlier with EnsureCreated are first brought up to date with
-///    <see cref="DbSchemaUpdater"/> and then "baselined": the first migration is recorded as
-///    already applied so it does not try to create tables that exist.
-///  * If there are no migrations yet it falls back to the previous behaviour (EnsureCreated).
+///  * EF Core migrations are the only schema creation and upgrade mechanism.
+///  * A legacy SQL Server database without migration history is prepared by the one-time
+///    compatibility updater, then the initial migration is recorded as its baseline.
+///  * If migrations are missing, startup fails explicitly; EnsureCreated is never used.
 /// </summary>
 public static class DatabaseMigrator
 {
