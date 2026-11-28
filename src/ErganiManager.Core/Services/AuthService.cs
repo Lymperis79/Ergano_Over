@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Models;
 using ErganiManager.Data;
@@ -17,6 +18,26 @@ public class AuthService : IAuthService
     private readonly IPasswordHasher _passwordHasher;
     private readonly IOfflineMenuStore _offlineMenuStore;
     private readonly ILogger<AuthService> _logger;
+    private readonly ITextTranslator _text;
+
+    // Process-wide throttle shared by transient AuthService instances.
+    private static readonly ConcurrentDictionary<string, LoginAttemptState> LoginAttempts =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class LoginAttemptState
+    {
+        public readonly object Sync = new();
+        public int ConsecutiveFailures;
+        public DateTime BlockedUntilUtc;
+    }
+
+    private static readonly TimeSpan[] FailureDelays =
+    {
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(15),
+        TimeSpan.FromSeconds(30)
+    };
 
     public AuthService(
         IConnectionStateService connectionState,
@@ -24,7 +45,8 @@ public class AuthService : IAuthService
         ICompanyContext companyContext,
         IPasswordHasher passwordHasher,
         IOfflineMenuStore offlineMenuStore,
-        ILogger<AuthService> logger)
+        ILogger<AuthService> logger,
+        ITextTranslator text)
     {
         _connectionState = connectionState;
         _dbFactory = dbFactory;
@@ -32,14 +54,24 @@ public class AuthService : IAuthService
         _passwordHasher = passwordHasher;
         _offlineMenuStore = offlineMenuStore;
         _logger = logger;
+        _text = text;
     }
 
     public async Task<LoginResult> LoginAsync(string username, string password)
     {
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
-            return LoginResult.Fail(ErganiManager.Data.UiText.T("Username and password are required."));
+            return LoginResult.Fail(_text.Translate("Username and password are required."));
 
         username = username.Trim();
+
+        var throttleKey = username.ToUpperInvariant();
+        var remaining = GetThrottleDelay(throttleKey);
+        if (remaining > TimeSpan.Zero)
+        {
+            var seconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+            _logger.LogWarning("Login temporarily throttled for username {Username}.", username);
+            return LoginResult.Fail(_text.Format("Too many failed login attempts. Try again in {0} seconds.", seconds));
+        }
 
         // 1. Does the main database exist, is it reachable and is its schema there?
         var state = await _connectionState.EvaluateAsync();
@@ -53,7 +85,9 @@ public class AuthService : IAuthService
                 // Wrong credentials against a reachable DB is a hard failure — we do NOT fall
                 // back to the cache, since that could let someone in with a stale/revoked
                 // cached password while the real DB is telling us the password is wrong.
-                return await TryOnlineLoginAsync(username, password);
+                var onlineResult = await TryOnlineLoginAsync(username, password);
+                if (onlineResult.Success) ClearLoginFailures(throttleKey);
+                return onlineResult;
             }
             catch (Exception ex)
             {
@@ -74,17 +108,18 @@ public class AuthService : IAuthService
             var reason = string.IsNullOrWhiteSpace(failure) ? string.Empty : $" ({failure})";
 
             return LoginResult.Fail(state == AppConnectionState.SchemaIncomplete
-                ? ErganiManager.Data.UiText.F("The database schema is incomplete{0}. Restart the application to run database setup.", reason)
-                : ErganiManager.Data.UiText.F("The database is not available and there is no offline user database yet{0}. Restart the application to run database setup.", reason));
+                ? _text.Format("The database schema is incomplete{0}. Restart the application to run database setup.", reason)
+                : _text.Format("The database is not available and there is no offline user database yet{0}. Restart the application to run database setup.", reason));
         }
 
         _logger.LogWarning("Main database not available ({State}). Falling back to offline login for user {Username}.",
             state, username);
         var offline = await TryOfflineLoginAsync(username, password);
+        if (offline.Success) ClearLoginFailures(throttleKey);
 
         // Do not hide a real database error behind "invalid username or password".
         if (!offline.Success && onlineError != null)
-            return LoginResult.Fail(ErganiManager.Data.UiText.F("{0} Database error: {1}", offline.ErrorMessage, onlineError));
+            return LoginResult.Fail(_text.Format("{0} Database error: {1}", offline.ErrorMessage, onlineError));
 
         return offline;
     }
@@ -96,12 +131,13 @@ public class AuthService : IAuthService
         var user = await db.Users
             .Include(u => u.Company)
             .Include(u => u.Branch)
-            .FirstOrDefaultAsync(u => u.Username == username && u.IsActive);
+            .FirstOrDefaultAsync(u => u.IsActive && u.Username.ToUpper() == username.ToUpper());
 
         if (user == null || !_passwordHasher.Verify(password, user.PasswordHash))
         {
+            RegisterLoginFailure(username);
             _logger.LogWarning("Login failed for user {Username}: invalid credentials.", username);
-            return LoginResult.Fail(ErganiManager.Data.UiText.T("Invalid username or password."));
+            return LoginResult.Fail(_text.Translate("Invalid username or password."));
         }
 
         user.LastLoginAt = DateTime.UtcNow;
@@ -134,7 +170,7 @@ public class AuthService : IAuthService
     {
         var cachePath = ErganiManager.LocalCache.AppPaths.GetLocalCacheDbPath();
         if (!File.Exists(cachePath))
-            return LoginResult.Fail(ErganiManager.Data.UiText.T("Database setup is required. No local offline user database exists."));
+            return LoginResult.Fail(_text.Translate("Database setup is required. No local offline user database exists."));
 
         var options = new DbContextOptionsBuilder<LocalCacheDbContext>()
             .UseSqlite($"Data Source={cachePath}")
@@ -146,8 +182,9 @@ public class AuthService : IAuthService
 
         if (cachedUser == null || !_passwordHasher.Verify(password, cachedUser.PasswordHash))
         {
+            RegisterLoginFailure(username);
             _logger.LogWarning("Offline login failed for user {Username}: invalid credentials or not cached.", username);
-            return LoginResult.Fail(ErganiManager.Data.UiText.T("Invalid username or password. (Offline mode — only previously synced users can log in.)"));
+            return LoginResult.Fail(_text.Translate("Invalid username or password. (Offline mode — only previously synced users can log in.)"));
         }
 
         var session = new UserSession
@@ -166,6 +203,54 @@ public class AuthService : IAuthService
 
         _companyContext.SetSession(session);
         return LoginResult.Ok(session);
+    }
+
+    private static TimeSpan GetThrottleDelay(string key)
+    {
+        if (!LoginAttempts.TryGetValue(key, out var state)) return TimeSpan.Zero;
+        lock (state.Sync)
+        {
+            var remaining = state.BlockedUntilUtc - DateTime.UtcNow;
+            if (remaining > TimeSpan.Zero) return remaining;
+            if (state.BlockedUntilUtc != DateTime.MinValue) state.BlockedUntilUtc = DateTime.MinValue;
+            return TimeSpan.Zero;
+        }
+    }
+
+    private static void RegisterLoginFailure(string username)
+    {
+        var key = username.ToUpperInvariant();
+        var state = LoginAttempts.GetOrAdd(key, _ => new LoginAttemptState());
+        lock (state.Sync)
+        {
+            state.ConsecutiveFailures++;
+            // First two failures remain immediate. From the third failure onward,
+            // apply progressively longer temporary cooldowns; never permanently lock an account.
+            if (state.ConsecutiveFailures >= 3)
+            {
+                var delayIndex = Math.Min(state.ConsecutiveFailures - 3, FailureDelays.Length - 1);
+                state.BlockedUntilUtc = DateTime.UtcNow.Add(FailureDelays[delayIndex]);
+            }
+        }
+
+        // Bound memory use if someone submits many different usernames.
+        if (LoginAttempts.Count > 4096)
+        {
+            foreach (var entry in LoginAttempts)
+            {
+                lock (entry.Value.Sync)
+                {
+                    if (entry.Value.BlockedUntilUtc <= DateTime.UtcNow &&
+                        entry.Value.ConsecutiveFailures == 0)
+                        LoginAttempts.TryRemove(entry.Key, out _);
+                }
+            }
+        }
+    }
+
+    private static void ClearLoginFailures(string username)
+    {
+        LoginAttempts.TryRemove(username, out _);
     }
 
     private async Task RefreshCachedUserAsync(AppUser user)
