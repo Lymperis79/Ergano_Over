@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ErganiManager.UI.ViewModels;
+using ErganiManager.Core.Interfaces;
 
 namespace ErganiManager.UI.Views;
 
@@ -19,6 +20,25 @@ public partial class SchedulesView : UserControl
     public SchedulesView()
     {
         InitializeComponent();
+
+        // Filter the stable source in place, without rebuilding ItemsSource.
+        // This keeps SelectedItem binding intact while supporting name, AFM and employee ID searches.
+        ScheduleEmployeePicker.ItemFilter = (search, item) =>
+        {
+            if (string.IsNullOrWhiteSpace(search))
+                return true;
+
+            if (item is not EmployeeDto employee)
+                return false;
+
+            var query = search.Trim();
+            return (!string.IsNullOrWhiteSpace(employee.FullName) &&
+                    employee.FullName.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(employee.TaxId) &&
+                    employee.TaxId.Contains(query, StringComparison.OrdinalIgnoreCase))
+                || employee.Id.ToString().Contains(query, StringComparison.OrdinalIgnoreCase);
+        };
+
         _menuCloseTimer.Tick += (_, _) =>
         {
             _menuCloseTimer.Stop();
