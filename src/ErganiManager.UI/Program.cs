@@ -10,6 +10,7 @@ using System.Threading;
 using System.IO.Pipes;
 using System.IO;
 using System.Threading.Tasks;
+using System.Runtime.InteropServices;
 
 namespace ErganiManager.UI;
 
@@ -85,70 +86,117 @@ internal static class Program
 
     private static void RunApplication(string[] args)
     {
-        ConfigureLogging();
+        IServiceProvider? services = null;
+        ErganiManager.ErganiApi.Services.ErganiRetryService? retryService = null;
+        ErganiManager.UI.Services.AutoClockOutMonitor? autoClockOutMonitor = null;
+        ErganiManager.UI.Services.AutomaticDatabaseBackupService? automaticDatabaseBackup = null;
+        ErganiManager.UI.Services.DailyReconciliationService? dailyReconciliation = null;
 
         try
         {
+            ConfigureLogging();
             Log.Information("ErganiManager starting up. OS: {OS}", Environment.OSVersion);
 
-            var services = BuildServiceProvider();
+            services = BuildServiceProvider();
             services.GetRequiredService<IEmailAlertService>().NotificationRaised +=
                 ErganiManager.UI.Services.DesktopAlertNotificationWindow.Show;
 
-            // Messages produced by the lower layers (Data / Core / ErganiApi) are written in English
-            // and translated here, in the language that is active when the message is created.
+            // Messages produced by lower layers are translated using the active UI language.
             var localization = services.GetRequiredService<ILocalizationService>();
             ErganiManager.UI.Localization.Tr.Initialize(localization);
-            // Core services receive a translator through DI; no global static translation hook.
 
-            // Start the background Ergani retry service before the UI opens
-            var retryService = services.GetRequiredService<ErganiManager.ErganiApi.Services.ErganiRetryService>();
+            retryService = services.GetRequiredService<ErganiManager.ErganiApi.Services.ErganiRetryService>();
             retryService.Start();
-            var autoClockOutMonitor = services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>();
+
+            autoClockOutMonitor = services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>();
             autoClockOutMonitor.Start();
+
             _ = services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>();
-            var automaticDatabaseBackup = services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>();
+
+            automaticDatabaseBackup = services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>();
             automaticDatabaseBackup.Start();
-            var dailyReconciliation = services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>();
+
+            dailyReconciliation = services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>();
             dailyReconciliation.Start();
 
-            // Pre-warm EF Core model compilation on a background thread.
-            // First AppDbContext construction compiles the entity model (300-800ms).
-            // Doing it here in parallel with the splash screen means the first
-            // admin screen opens without delay.
+            // Pre-warm EF Core model compilation in parallel with the splash screen.
+            // Missing database configuration is expected on first run; unexpected failures are logged.
+            var serviceProvider = services;
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    var connectionState = services.GetRequiredService<ErganiManager.Core.Interfaces.IConnectionStateService>();
-                    if (connectionState.ConfigExists())
+                    var connectionState = serviceProvider.GetRequiredService<IConnectionStateService>();
+                    if (!connectionState.ConfigExists())
                     {
-                        var dbFactory = services.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<ErganiManager.Data.AppDbContext>>();
-                        await using var db = await dbFactory.CreateDbContextAsync();
-                        _ = db.Model; // triggers EF Core model compilation
+                        Log.Information("EF Core model pre-warm skipped: database is not configured yet.");
+                        return;
                     }
+
+                    var dbFactory = serviceProvider.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<ErganiManager.Data.AppDbContext>>();
+                    await using var db = await dbFactory.CreateDbContextAsync();
+                    _ = db.Model;
+                    Log.Debug("EF Core model pre-warm completed.");
                 }
-                catch { /* ignore — DB may not be configured yet */ }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "EF Core model pre-warm failed; the application will continue and initialize the model when needed.");
+                }
             });
 
-            BuildAvaloniaApp(services)
-                .StartWithClassicDesktopLifetime(args);
-
-            // Graceful shutdown
-            retryService.StopAsync().GetAwaiter().GetResult();
-            services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>().StopAsync().GetAwaiter().GetResult();
-            services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>().Stop();
-            services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>().StopAsync().GetAwaiter().GetResult();
+            BuildAvaloniaApp(services).StartWithClassicDesktopLifetime(args);
         }
         catch (Exception ex)
         {
             Log.Fatal(ex, "Application terminated unexpectedly.");
+            ShowFatalError(ex);
         }
         finally
         {
+            // Each service is stopped independently: one shutdown failure must not
+            // prevent the remaining services or the DI container from being disposed.
+            StopService("Ergani retry service", () => retryService?.StopAsync().GetAwaiter().GetResult());
+            StopService("Automatic clock-out monitor", () => autoClockOutMonitor?.StopAsync().GetAwaiter().GetResult());
+            StopService("Automatic database backup service", () => automaticDatabaseBackup?.Stop());
+            StopService("Daily reconciliation service", () => dailyReconciliation?.StopAsync().GetAwaiter().GetResult());
+
+            if (services is IDisposable disposableServices)
+                StopService("Dependency injection service provider", disposableServices.Dispose);
+
             Log.CloseAndFlush();
         }
     }
+
+    private static void StopService(string serviceName, Action stop)
+    {
+        try
+        {
+            stop();
+            Log.Information("{ServiceName} stopped.", serviceName);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Error while stopping {ServiceName}.", serviceName);
+        }
+    }
+
+    private static void ShowFatalError(Exception exception)
+    {
+        var message = "Ergani Manager could not continue because of an unexpected error.\n\n" +
+                      exception.GetBaseException().Message +
+                      "\n\nPlease check the application log for details.";
+
+        if (OperatingSystem.IsWindows())
+        {
+            MessageBoxW(IntPtr.Zero, message, "Ergani Manager - Startup Error", 0x10);
+            return;
+        }
+
+        Console.Error.WriteLine(message);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
     public static AppBuilder BuildAvaloniaApp(IServiceProvider services) =>
         AppBuilder.Configure(() => new App(services))
