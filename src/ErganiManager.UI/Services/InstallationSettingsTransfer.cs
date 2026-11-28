@@ -36,6 +36,7 @@ public static class InstallationSettingsTransfer
             if (!Files.Contains(entry.Name, StringComparer.Ordinal) || Path.GetFileName(entry.Name) != entry.Name)
                 throw new InvalidDataException("The package contains an unsupported configuration file.");
         Directory.CreateDirectory(Folder);
+        var imported = new System.Collections.Generic.List<string>();
         foreach (var entry in bundle.Entries)
         {
             var content = entry.Content;
@@ -52,8 +53,9 @@ public static class InstallationSettingsTransfer
                 content = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
             }
             await File.WriteAllTextAsync(Path.Combine(Folder, entry.Name), content);
+            imported.Add(entry.Name);
         }
-        return bundle.Entries.Select(e => e.Name).ToArray();
+        return imported.ToArray();
     }
     private static async Task EncryptFileAsync(string path, byte[] payload, string password)
     {
