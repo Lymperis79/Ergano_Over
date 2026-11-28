@@ -40,7 +40,7 @@ public sealed class OfflineMenuStore : IOfflineMenuStore
     {
         try
         {
-            lock (Gate)
+            lock (_gate)
                 return Load().TryGetValue(userId.ToString(), out var menus) ? menus : null;
         }
         catch
