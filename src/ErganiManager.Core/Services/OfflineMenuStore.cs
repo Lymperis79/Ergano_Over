@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ErganiManager.LocalCache;
+using ErganiManager.Core.Interfaces;
 
 namespace ErganiManager.Core.Services;
 
@@ -9,18 +10,18 @@ namespace ErganiManager.Core.Services;
 /// A separate small file is used on purpose: changing the local cache database itself would force
 /// it to be rebuilt, and it may hold scans that are not synced yet.
 /// </summary>
-internal static class OfflineMenuStore
+public sealed class OfflineMenuStore : IOfflineMenuStore
 {
-    private static readonly object Gate = new();
+    private readonly object _gate = new();
 
     private static string FilePath =>
         Path.Combine(Path.GetDirectoryName(AppPaths.GetLocalCacheDbPath())!, "user-menus.json");
 
-    public static void Set(int userId, string? allowedMenus)
+    public void Set(int userId, string? allowedMenus)
     {
         try
         {
-            lock (Gate)
+            lock (_gate)
             {
                 var map = Load();
                 map[userId.ToString()] = allowedMenus;
@@ -35,7 +36,7 @@ internal static class OfflineMenuStore
     }
 
     /// <summary>Null = no restriction (also when nothing was stored for the user).</summary>
-    public static string? Get(int userId)
+    public string? Get(int userId)
     {
         try
         {
