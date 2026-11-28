@@ -85,8 +85,9 @@ public partial class SchedulesView : UserControl
         if (DataContext is not SchedulesViewModel vm)
             return;
 
-        // Arrow click also resets the search so the user sees the full list.
-        vm.EmployeeSearchText = string.Empty;
+        // Keep the source collection stable while opening the picker. The
+        // AutoCompleteBox performs its own text filtering; mutating ItemsSource
+        // while it commits SelectedItem can clear the two-way selection binding.
         Dispatcher.UIThread.Post(() =>
         {
             ScheduleEmployeePicker.IsDropDownOpen = true;
