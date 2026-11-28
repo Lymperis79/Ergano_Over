@@ -150,47 +150,6 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     // AvailableEmployees remains active-only for bulk submission and other operational actions.
     public ObservableCollection<EmployeeDto> SchedulePickerEmployees { get; } = new();
     public ObservableCollection<EmployeeDto> AvailableEmployees { get; } = new();
-    public ObservableCollection<EmployeeDto> FilteredEmployees { get; } = new();
-    [ObservableProperty] private string _employeeSearchText = string.Empty;
-
-    partial void OnEmployeeSearchTextChanged(string value) => RefreshFilteredEmployees();
-
-    private bool _isRefreshingFilteredEmployees;
-
-    private void RefreshFilteredEmployees()
-    {
-        // Always start with the complete company employee list. AvailableEmployees is
-        // intentionally active-only and must not be used by the calendar picker.
-        var query = EmployeeSearchText?.Trim();
-        var source = SchedulePickerEmployees.ToList();
-        var matches = string.IsNullOrWhiteSpace(query)
-            ? source
-            : source.Where(e =>
-                    (!string.IsNullOrWhiteSpace(e.FullName) &&
-                     e.FullName.Contains(query, StringComparison.CurrentCultureIgnoreCase)) ||
-                    (!string.IsNullOrWhiteSpace(e.TaxId) &&
-                     e.TaxId.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
-                    e.Id.ToString().Contains(query, StringComparison.Ordinal))
-                .ToList();
-
-        if (_isRefreshingFilteredEmployees)
-            return;
-
-        if (FilteredEmployees.Select(e => e.Id).SequenceEqual(matches.Select(e => e.Id)))
-            return;
-
-        _isRefreshingFilteredEmployees = true;
-        try
-        {
-            FilteredEmployees.Clear();
-            foreach (var employee in matches)
-                FilteredEmployees.Add(employee);
-        }
-        finally
-        {
-            _isRefreshingFilteredEmployees = false;
-        }
-    }
     public ObservableCollection<ErganiManager.Data.Entities.OvertimeJustification> AvailableOvertimeJustifications { get; } =
         new(Enum.GetValues<ErganiManager.Data.Entities.OvertimeJustification>());
     [ObservableProperty] private ErganiManager.Data.Entities.OvertimeJustification _editingOvertimeJustification =
@@ -201,12 +160,6 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty] private int _month = DateTime.Today.Month;
     [ObservableProperty] private int _weekOffset = 0; // 0 = current week
     public string MonthLabel => new DateOnly(Year, Month, 1).ToString("MMMM yyyy");
-    /// <summary>Temporary diagnostic confirming which selection and calendar collection are displayed.</summary>
-    public string CalendarDiagnosticText =>
-        $"DEBUG — Employee: {(SelectedEmployee is null ? "none" : $"{SelectedEmployee.FullName} (ID {SelectedEmployee.Id})")} | Period: {Month:00}/{Year} | Cells: {Cells.Count}";
-
-    partial void OnYearChanged(int value) => OnPropertyChanged(nameof(CalendarDiagnosticText));
-    partial void OnMonthChanged(int value) => OnPropertyChanged(nameof(CalendarDiagnosticText));
     public string WeekLabel
     {
         get
@@ -632,7 +585,6 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         {
             SchedulePickerEmployees.Clear();
             foreach (var e in allCompanyEmployees) SchedulePickerEmployees.Add(e);
-            RefreshFilteredEmployees();
             AvailableEmployees.Clear();
             foreach (var e in activeEmployees) AvailableEmployees.Add(e);
             AvailableBranches.Clear();
@@ -691,7 +643,6 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
     partial void OnSelectedEmployeeChanged(EmployeeDto? value)
     {
-        OnPropertyChanged(nameof(CalendarDiagnosticText));
 
         // AutoCompleteBox can briefly clear SelectedItem while committing a new
         // selection. Keep the current calendar during that transient null state;
@@ -726,8 +677,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                 return;
 
             Cells.Clear();
-            OnPropertyChanged(nameof(CalendarDiagnosticText));
-            _selectedDates.Clear();
+                _selectedDates.Clear();
             NotifySelectionChanged();
         });
 
@@ -1081,8 +1031,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
             Cells.Clear();
             foreach (var c in cells) Cells.Add(c);
-            OnPropertyChanged(nameof(CalendarDiagnosticText));
-        });
+            });
     }
 
     private async Task BuildWeekCalendarAsync(EmployeeDto selectedEmployee, int refreshVersion)
@@ -1180,8 +1129,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
             Cells.Clear();
             foreach (var c in cells) Cells.Add(c);
-            OnPropertyChanged(nameof(CalendarDiagnosticText));
-        });
+            });
     }
 
     // ── Cell click — multi-select with Ctrl support ───────────────────────────
