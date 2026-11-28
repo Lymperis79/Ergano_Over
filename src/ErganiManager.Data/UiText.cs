@@ -10,13 +10,20 @@ namespace ErganiManager.Data;
 /// </summary>
 public static class UiText
 {
-    public static Func<string, string> Translator { get; set; } = static s => s;
+    private static Func<string, string> _translator = static s => s;
 
-    public static string T(string english) => Translator(english);
+    /// <summary>
+    /// Configures the application-wide translator once during startup.
+    /// Keeping the delegate private prevents unrelated code from replacing it.
+    /// </summary>
+    public static void Initialize(Func<string, string> translator) =>
+        _translator = translator ?? throw new ArgumentNullException(nameof(translator));
+
+    public static string T(string english) => _translator(english);
 
     public static string F(string english, params object?[] args)
     {
-        var template = Translator(english);
+        var template = _translator(english);
         try { return string.Format(template, args); }
         catch (FormatException) { return string.Format(english, args); }
     }
