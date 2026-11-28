@@ -7,45 +7,54 @@ using ErganiManager.LocalCache;
 
 namespace ErganiManager.UI.Services;
 
+public interface ILicenseService
+{
+    LicenseResult Result { get; }
+    LicensePayload? Current { get; }
+    bool Enforced { get; }
+    bool IsOk { get; }
+    string MachineCodeText { get; }
+    void Load();
+    LicenseResult Activate(string? key);
+    bool IsModuleLicensed(string? module);
+    bool IsMenuLicensed(string menuKey);
+}
+
 /// <summary>
-/// Reads, checks and stores the license of this PC. The license key is kept in the application data folder;
-/// it only works on the PC whose code is inside it, so copying the program (or the folder) elsewhere asks again.
+/// Reads, checks and stores the license of this PC. Registered as a singleton so
+/// startup, activation and the UI all observe the same in-memory license state.
 /// </summary>
-public static class LicenseManager
+public sealed class LicenseManager : ILicenseService
 {
     private static string KeyFile => Path.Combine(AppPaths.GetAppDataFolder(), "license.key");
     private static string ClockFile => Path.Combine(AppPaths.GetAppDataFolder(), "license.clock");
 
-    /// <summary>The outcome of the last check.</summary>
-    public static LicenseResult Result { get; private set; } = new(LicenseCheck.Missing, null);
+    public LicenseResult Result { get; private set; } = new(LicenseCheck.Missing, null);
+    public LicensePayload? Current { get; private set; }
+    public bool Enforced => LicenseKeys.IsConfigured;
+    public bool IsOk => !Enforced || Result.IsValid;
+    public string MachineCodeText => MachineCode.Get();
 
-    /// <summary>True when the program may run: no license check built in, or a valid license.</summary>
-    public static bool IsOk => !LicenseState.Enforced || Result.IsValid;
-
-    public static string MachineCodeText => MachineCode.Get();
-
-    /// <summary>Called once at startup.</summary>
-    public static void Load()
+    public void Load()
     {
-        if (!LicenseState.Enforced)
+        if (!Enforced)
         {
-            LicenseState.Current = null;
+            Current = null;
             Result = new LicenseResult(LicenseCheck.Valid, null);
             return;
         }
 
         string? key = null;
-        try { if (File.Exists(KeyFile)) key = File.ReadAllText(KeyFile); } catch { /* treated as missing */ }
+        try { if (File.Exists(KeyFile)) key = File.ReadAllText(KeyFile); } catch { }
 
         Result = Evaluate(key, checkClock: true);
-        LicenseState.Current = Result.IsValid ? Result.Payload : null;
+        Current = Result.IsValid ? Result.Payload : null;
         if (Result.IsValid) RecordToday(reset: false);
     }
 
-    /// <summary>Checks a key typed or pasted by the user and, when it is good, stores it.</summary>
-    public static LicenseResult Activate(string? key)
+    public LicenseResult Activate(string? key)
     {
-        var result = Evaluate(key, checkClock: false);   // a new key may repair a moved-back clock
+        var result = Evaluate(key, checkClock: false);
         if (!result.IsValid) return result;
 
         try
@@ -53,30 +62,37 @@ public static class LicenseManager
             Directory.CreateDirectory(Path.GetDirectoryName(KeyFile)!);
             File.WriteAllText(KeyFile, LicenseCodec.Clean(key));
         }
-        catch (Exception)
+        catch
         {
-            // Not saved: the license works for this run only. The activation window shows it again next time.
+            // The license remains active for this run; activation can be retried next time.
         }
 
         Result = result;
-        LicenseState.Current = result.Payload;
+        Current = result.Payload;
         RecordToday(reset: true);
         return result;
     }
+
+    public bool IsModuleLicensed(string? module)
+    {
+        if (!Enforced || module == null) return true;
+        var license = Current;
+        if (license == null) return false;
+        return license.Modules.Contains(LicenseModules.All) ||
+               license.Modules.Contains(module, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public bool IsMenuLicensed(string menuKey) =>
+        IsModuleLicensed(LicenseModules.ModuleOfMenu(menuKey));
 
     private static LicenseResult Evaluate(string? key, bool checkClock)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
         var result = LicenseCodec.Evaluate(key, LicenseKeys.PublicKeyBase64, MachineCode.Get(), today);
-
-        // A license with an end date: if the system date was set back since the last run, do not trust it.
         if (checkClock && result.IsValid && result.Payload?.ExpiresDate != null && ClockWentBack(today))
             return new LicenseResult(LicenseCheck.ClockTampered, result.Payload);
-
         return result;
     }
-
-    // -- A small tamper-evident note of the last day the program ran -----------------------------
 
     private static bool ClockWentBack(DateOnly today)
     {
@@ -90,9 +106,10 @@ public static class LicenseManager
         {
             if (!File.Exists(ClockFile)) return null;
             var parts = File.ReadAllText(ClockFile).Trim().Split('|');
-            if (parts.Length != 2 || !DateOnly.TryParseExact(parts[0], "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var day))
+            if (parts.Length != 2 || !DateOnly.TryParseExact(parts[0], "yyyy-MM-dd", null,
+                    System.Globalization.DateTimeStyles.None, out var day))
                 return null;
-            return Sign(parts[0]) == parts[1] ? day : null;          // edited by hand = ignored
+            return Sign(parts[0]) == parts[1] ? day : null;
         }
         catch { return null; }
     }
@@ -104,11 +121,10 @@ public static class LicenseManager
             var today = DateOnly.FromDateTime(DateTime.Now);
             var last = reset ? null : ReadLastDay();
             if (last != null && last.Value >= today) return;
-
             var text = today.ToString("yyyy-MM-dd");
             File.WriteAllText(ClockFile, text + "|" + Sign(text));
         }
-        catch { /* not critical */ }
+        catch { }
     }
 
     private static string Sign(string text)
