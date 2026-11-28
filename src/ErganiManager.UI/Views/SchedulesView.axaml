@@ -101,7 +101,6 @@
                                      ClearSelectionOnLostFocus="False"
                                      HorizontalAlignment="Stretch"
                                      VerticalAlignment="Center"
-                                     PointerPressed="OnScheduleEmployeePickerPointerPressed"
                                      ToolTip.Tip="Search employees by name, AFM or employee number.">
                         <AutoCompleteBox.Styles>
                             <Style Selector="TextBox">
