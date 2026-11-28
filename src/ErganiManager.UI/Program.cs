@@ -15,6 +15,11 @@ namespace ErganiManager.UI;
 
 internal static class Program
 {
+    // Temporary compatibility bridge for remaining legacy UI call sites.
+    // Remove after ViewModelBase, Tr and view code-behind receive dependencies directly.
+    [Obsolete("Use constructor-injected dependencies instead.")]
+    public static IServiceProvider Services { get; private set; } = null!;
+
     // Keep these names stable between launches. The mutex prevents duplicate
     // processes; the pipe tells the already-running process to foreground its UI.
     public const string SingleInstanceMutexName = @"Global\ErganiManager_SingleInstance_7D34A92F";
@@ -92,6 +97,7 @@ internal static class Program
             Log.Information("ErganiManager starting up. OS: {OS}", Environment.OSVersion);
 
             var services = BuildServiceProvider();
+            Services = services;
             services.GetRequiredService<IEmailAlertService>().NotificationRaised +=
                 ErganiManager.UI.Services.DesktopAlertNotificationWindow.Show;
 
