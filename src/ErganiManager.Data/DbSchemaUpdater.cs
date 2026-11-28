@@ -195,10 +195,8 @@ public static class DbSchemaUpdater
     public static void ResetCheck() => _lastCheckedKey = null;
 
     /// <summary>
-    /// Upgrades an existing database to the current model without deleting data:
-    /// first the hand-written patches below (renames etc.), then an automatic additive sync
-    /// of every missing table/column found in the EF model (<see cref="ModelSchemaSync"/>).
-    /// Returns a description of every change that was made (empty when already up to date).
+    /// Prepares a legacy SQL Server database for its initial EF migration baseline.
+    /// This compatibility path must not be used for routine startup upgrades.
     /// </summary>
     public static async Task<IReadOnlyList<string>> EnsureUpToDateAsync(DbConfig config)
     {
