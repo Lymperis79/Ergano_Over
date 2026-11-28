@@ -384,7 +384,10 @@ public partial class AdminShellViewModel : ViewModelBase
         ICompanyContext companyContext,
         ICompanyService companyService,
         ICacheSyncService cacheSync,
-        IErganiHealthCheckService erganiHealth)
+        IErganiHealthCheckService erganiHealth,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _services = services;
         _companyContext = companyContext;
