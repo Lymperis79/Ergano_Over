@@ -152,7 +152,12 @@ public partial class WorkCardScanViewModel :
 
     [ObservableProperty] private bool _hasActiveCompany;
     [ObservableProperty] private string _noCompanyMessage = string.Empty;
-    [ObservableProperty] private string _barcodeInput = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    private string _barcodeInput = string.Empty;
+
+    public bool CanSubmit =>
+        !IsProcessing && !string.IsNullOrWhiteSpace(BarcodeInput);
     [ObservableProperty] private bool _isArrival = true;
     public bool IsDeparture
     {
@@ -165,7 +170,9 @@ public partial class WorkCardScanViewModel :
     partial void OnIsArrivalChanged(bool value) => OnPropertyChanged(nameof(IsDeparture));
 
     [ObservableProperty] private bool _autoDetect = true;
-    [ObservableProperty] private bool _isProcessing;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    private bool _isProcessing;
 
     /*
      * Manual date/time override.
