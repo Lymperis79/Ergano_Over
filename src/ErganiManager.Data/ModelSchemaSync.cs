@@ -37,7 +37,9 @@ public static class ModelSchemaSync
         var helper = db.GetService<ISqlGenerationHelper>();
         var provider = db.Database.ProviderName ?? string.Empty;
         var isSqlServer = provider.Contains("SqlServer", StringComparison.OrdinalIgnoreCase);
-        var isSqlite = provider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase);
+        if (!isSqlServer)
+            throw new NotSupportedException("Main-database model synchronization supports SQL Server only.");
+        const bool isSqlite = false; // SQLite is used only by the separate offline cache.
 
         // ── 1. Find what is missing ───────────────────────────────────────────
         var entities = db.Model.GetEntityTypes()
