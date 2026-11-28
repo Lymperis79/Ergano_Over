@@ -28,7 +28,13 @@ public partial class EmployeeImportViewModel : ViewModelBase
     [ObservableProperty] private int _importedCount;
     [ObservableProperty] private bool _importDone;
 
-    public EmployeeImportViewModel(IEmployeeService employeeService, IBranchService branchService, int companyId)
+    public EmployeeImportViewModel(
+        IEmployeeService employeeService,
+        IBranchService branchService,
+        int companyId,
+        ILocalizationService localization,
+        CompanyLogoService logo)
+    : base(localization, logo)
     {
         _employeeService = employeeService;
         _branchService = branchService;
