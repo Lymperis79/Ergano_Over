@@ -21,10 +21,12 @@ namespace ErganiManager.UI.Views;
 
 public partial class AdminShellView : Window
 {
+    private readonly ILicenseService _licenseService;
     private ObservableObject? _statusMessageViewModel;
     private PropertyChangedEventHandler? _statusMessageHandler;
-    public AdminShellView()
+    public AdminShellView(ILicenseService licenseService)
     {
+        _licenseService = licenseService ?? throw new ArgumentNullException(nameof(licenseService));
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         ResponsiveWindowSizing.Apply(this, 1100, 700, 680, 440, 32);
@@ -37,10 +39,10 @@ public partial class AdminShellView : Window
     private void ShowLicenseButton()
     {
         var button = this.FindControl<Button>("LicenseButton");
-        if (button == null || !ErganiManager.Licensing.LicenseState.Enforced) return;
+        if (button == null || !_licenseService.Enforced) return;
 
         button.IsVisible = true;
-        var payload = ErganiManager.Licensing.LicenseState.Current;
+        var payload = _licenseService.Current;
         var days = payload?.DaysLeft(DateOnly.FromDateTime(DateTime.Now));
         var text = payload == null ? string.Empty : payload.Licensee;
         if (days is { } left && left <= 30)
@@ -53,7 +55,7 @@ public partial class AdminShellView : Window
 
     private async void OnLicenseClick(object? sender, RoutedEventArgs e)
     {
-        await new ActivationWindow(startup: false).ShowDialog(this);
+        await new ActivationWindow(_licenseService, startup: false).ShowDialog(this);
         ShowLicenseButton();
     }
 
