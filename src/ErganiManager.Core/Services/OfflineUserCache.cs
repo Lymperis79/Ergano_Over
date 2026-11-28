@@ -1,4 +1,5 @@
 using ErganiManager.Data.Entities;
+using ErganiManager.Core.Interfaces;
 using ErganiManager.LocalCache;
 using ErganiManager.LocalCache.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,7 @@ namespace ErganiManager.Core.Services;
 internal static class OfflineUserCache
 {
     /// <summary>Adds or updates the cached copy of <paramref name="user"/> (does not save).</summary>
-    public static async Task UpsertAsync(LocalCacheDbContext cache, AppUser user)
+    public static async Task UpsertAsync(LocalCacheDbContext cache, AppUser user, IOfflineMenuStore offlineMenuStore)
     {
         var existing = await cache.CachedUsers
             .FirstOrDefaultAsync(u => u.SourceUserId == user.Id);
@@ -34,6 +35,6 @@ internal static class OfflineUserCache
         existing.LastSyncAt = DateTime.UtcNow;
 
         // Menu restrictions live in a small file next to the cache (see OfflineMenuStore).
-        OfflineMenuStore.Set(user.Id, user.AllowedMenus);
+        offlineMenuStore.Set(user.Id, user.AllowedMenus);
     }
 }
