@@ -9,6 +9,7 @@ public static class DbProviderFactory
 {
     public static void Configure(DbContextOptionsBuilder builder, DbConfig config)
     {
+        EnsureSqlServerOnly(config);
         switch (config.DatabaseProvider)
         {
             case DatabaseProvider.Sqlite:
@@ -43,6 +44,7 @@ public static class DbProviderFactory
     /// </summary>
     public static async Task EnsureDatabaseExistsAsync(DbConfig config)
     {
+        EnsureSqlServerOnly(config);
         switch (config.DatabaseProvider)
         {
             case DatabaseProvider.Sqlite:
@@ -107,6 +109,15 @@ public static class DbProviderFactory
         }
     }
 
+    private static void EnsureSqlServerOnly(DbConfig config)
+    {
+        if (config.DatabaseProvider != DatabaseProvider.SqlServer)
+        {
+            throw new NotSupportedException(
+                "The main Ergani database supports SQL Server only. SQLite remains reserved for the local offline cache.");
+        }
+    }
+
     private static void ValidateDatabaseName(string name)
     {
         if (!Regex.IsMatch(name, @"^[A-Za-z0-9_.$-]+$"))
@@ -145,6 +156,7 @@ public static class DbProviderFactory
     /// </summary>
     public static async Task<(bool Success, string? ErrorMessage)> TestServerAsync(DbConfig config)
     {
+        EnsureSqlServerOnly(config);
         try
         {
             switch (config.DatabaseProvider)
