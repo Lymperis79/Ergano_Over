@@ -99,7 +99,7 @@ internal static class Program
             // and translated here, in the language that is active when the message is created.
             var localization = services.GetRequiredService<ILocalizationService>();
             ErganiManager.UI.Localization.Tr.Initialize(localization);
-            ErganiManager.Data.UiText.Initialize(english => localization["Core." + english]);
+            // Core services receive a translator through DI; no global static translation hook.
 
             // Start the background Ergani retry service before the UI opens
             var retryService = services.GetRequiredService<ErganiManager.ErganiApi.Services.ErganiRetryService>();
