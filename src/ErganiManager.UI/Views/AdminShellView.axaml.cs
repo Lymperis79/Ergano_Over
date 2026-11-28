@@ -21,7 +21,7 @@ namespace ErganiManager.UI.Views;
 
 public partial class AdminShellView : Window
 {
-    private readonly ILicenseService _licenseService;
+    private readonly ILicenseService _licenseService = null!;
     private ObservableObject? _statusMessageViewModel;
     private PropertyChangedEventHandler? _statusMessageHandler;
     // Required by Avalonia's runtime XAML loader; application code uses the injected constructor below.
