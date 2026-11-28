@@ -195,7 +195,7 @@ public class ConnectionStateService : IConnectionStateService
 
     private async Task UpgradeSchemaOnceAsync(DbConfig config)
     {
-        var key = $"{config.DatabaseProvider}|{config.SqlitePath}|{config.ConnectionString}";
+        var key = $"{config.DatabaseProvider}|{config.ConnectionString}";
         if (key == _upgradedKey) return;
 
         // After a failure do not retry (and log) on every evaluation — at most every 10 minutes.
