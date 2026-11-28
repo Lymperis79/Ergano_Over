@@ -13,6 +13,7 @@ public class ConnectionStateService : IConnectionStateService
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     private readonly ILogger<ConnectionStateService> _logger;
+    private readonly ITextTranslator _text;
 
     // Keep connection.json reads/writes and the derived DbContextOptions cache in sync.
     private readonly object _configLock = new();
@@ -25,9 +26,10 @@ public class ConnectionStateService : IConnectionStateService
     // in this process. Evaluation itself is a cheap, read-only probe.
     private string? _upgradedKey;
 
-    public ConnectionStateService(ILogger<ConnectionStateService> logger)
+    public ConnectionStateService(ILogger<ConnectionStateService> logger, ITextTranslator text)
     {
         _logger = logger;
+        _text = text;
     }
 
     public AppConnectionState CurrentState { get; private set; } = AppConnectionState.FirstRun;
@@ -45,7 +47,7 @@ public class ConnectionStateService : IConnectionStateService
         {
             if (_cachedOptions != null) return _cachedOptions;
             var config = LoadConfig()
-                ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("Database is not configured."));
+                ?? throw new InvalidOperationException(_text.Translate("Database is not configured."));
             var builder = new DbContextOptionsBuilder<AppDbContext>();
             DbProviderFactory.Configure(builder, config);
             _cachedOptions = builder.Options;
@@ -139,7 +141,7 @@ public class ConnectionStateService : IConnectionStateService
         var config = LoadConfig();
         if (config == null)
         {
-            LastFailureReason = ErganiManager.Data.UiText.T("connection.json could not be read.");
+            LastFailureReason = _text.Translate("connection.json could not be read.");
             _logger.LogWarning("connection.json exists but could not be read; treating as first run.");
             return AppConnectionState.FirstRun;
         }
@@ -230,15 +232,15 @@ public class ConnectionStateService : IConnectionStateService
             else
             {
                 _lastFailedUpgradeUtc = DateTime.UtcNow;
-                UpgradeWarning = ErganiManager.Data.UiText.F("The database could not be fully updated: {0}", string.Join("; ", failures.Take(3))) +
-                                 (failures.Count > 3 ? ErganiManager.Data.UiText.F(" (+{0} more, see the log)", failures.Count - 3) : string.Empty);
+                UpgradeWarning = _text.Format("The database could not be fully updated: {0}", string.Join("; ", failures.Take(3))) +
+                                 (failures.Count > 3 ? _text.Format(" (+{0} more, see the log)", failures.Count - 3) : string.Empty);
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Schema upgrade failed; continuing with the existing schema.");
             _lastFailedUpgradeUtc = DateTime.UtcNow;
-            UpgradeWarning = ErganiManager.Data.UiText.F("The database could not be updated: {0}", ex.Message);
+            UpgradeWarning = _text.Format("The database could not be updated: {0}", ex.Message);
         }
     }
 }

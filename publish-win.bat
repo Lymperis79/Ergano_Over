@@ -12,6 +12,7 @@ echo.
 
 dotnet publish %PROJECT% ^
     --configuration Release ^
+    --framework net10.0-windows10.0.19041.0 ^
     --runtime win-x64 ^
     --self-contained true ^
     --output %OUTPUT% ^
