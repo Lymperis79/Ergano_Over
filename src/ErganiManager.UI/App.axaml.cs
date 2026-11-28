@@ -21,6 +21,13 @@ namespace ErganiManager.UI;
 
 public partial class App : Application
 {
+    private readonly IServiceProvider _services;
+
+    public App(IServiceProvider services)
+    {
+        _services = services ?? throw new ArgumentNullException(nameof(services));
+    }
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -118,7 +125,7 @@ public partial class App : Application
 
     // ── Bootstrap ─────────────────────────────────────────────────────────────
 
-    private static Window BuildSplash()
+    private Window BuildSplash()
     {
         var splash = new Window
         {
@@ -131,7 +138,7 @@ public partial class App : Application
             CanResize = false,
             Content = new Avalonia.Controls.TextBlock
             {
-                Text = Program.Services.GetRequiredService<ILocalizationService>()["Vm.Starting…"],
+                Text = _services.GetRequiredService<ILocalizationService>()["Vm.Starting…"],
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalAlignment   = Avalonia.Layout.VerticalAlignment.Center,
                 FontSize = 16
@@ -159,7 +166,7 @@ public partial class App : Application
                 }
             }
 
-            var connectionState = Program.Services.GetRequiredService<IConnectionStateService>();
+            var connectionState = _services.GetRequiredService<IConnectionStateService>();
             var state = await Task.Run(() => connectionState.EvaluateAsync());
 
             // Never allow a fresh installation into the offline login screen.
@@ -176,7 +183,7 @@ public partial class App : Application
             // Database exists but setup stopped before the first administrator was created:
             // a login screen could never succeed, so resume the wizard at the user step.
             if (state == AppConnectionState.Normal &&
-                await Program.Services.GetRequiredService<IAdminBootstrapService>().NeedsFirstAdminAsync())
+                await _services.GetRequiredService<IAdminBootstrapService>().NeedsFirstAdminAsync())
             {
                 Log.Information("Database ready but no users exist; resuming setup at the administrator step.");
                 ShowDatabaseSetup(desktop, resumeAtAdmin: true);
@@ -213,7 +220,7 @@ public partial class App : Application
             Log.Error(ex, "Fatal error during bootstrap.");
             // Show the error in the splash window so the user sees something.
             if (splash.Content is Avalonia.Controls.TextBlock tb)
-                tb.Text = string.Format(Program.Services.GetRequiredService<ILocalizationService>()["Vm.Startup error:\n{0}"], ex.Message);
+                tb.Text = string.Format(_services.GetRequiredService<ILocalizationService>()["Vm.Startup error:\n{0}"], ex.Message);
         }
     }
 
@@ -271,7 +278,7 @@ public partial class App : Application
         IClassicDesktopStyleApplicationLifetime desktop, bool isRetry = false,
         bool resumeAtAdmin = false, string? failureReason = null)
     {
-        var vm = Program.Services.GetRequiredService<DatabaseSetupViewModel>();
+        var vm = _services.GetRequiredService<DatabaseSetupViewModel>();
 
         if (resumeAtAdmin)
             vm.ResumeAtAdminStep();
@@ -289,7 +296,7 @@ public partial class App : Application
     public void ShowLogin(
         IClassicDesktopStyleApplicationLifetime desktop, bool isDegraded, bool allowAutoLogin = true)
     {
-        var vm = Program.Services.GetRequiredService<LoginViewModel>();
+        var vm = _services.GetRequiredService<LoginViewModel>();
         vm.IsDegradedMode = isDegraded;
         vm.AutoLoginOnOpen = allowAutoLogin;
         if (!allowAutoLogin) vm.PrepareForLogout();
@@ -304,7 +311,7 @@ public partial class App : Application
         // Saved passwords of older versions are converted so that every PC of this database can use them.
         _ = Task.Run(async () =>
         {
-            try { await Program.Services.GetRequiredService<ICompanyService>().MigrateCredentialsAsync(); }
+            try { await _services.GetRequiredService<ICompanyService>().MigrateCredentialsAsync(); }
             catch { /* tried again at the next start */ }
         });
 
@@ -318,7 +325,7 @@ public partial class App : Application
 
         if (session.Role == AppUserRole.Operator)
         {
-            var vm = Program.Services.GetRequiredService<TerminalViewModel>();
+            var vm = _services.GetRequiredService<TerminalViewModel>();
             vm.Initialize(session);
             vm.LogoutRequested += (_, _) => SignOut(desktop, session);
             vm.ExitRequested += (_, _) => desktop.MainWindow?.Close();
@@ -326,9 +333,9 @@ public partial class App : Application
         }
         else
         {
-            var vm = Program.Services.GetRequiredService<AdminShellViewModel>();
+            var vm = _services.GetRequiredService<AdminShellViewModel>();
             vm.Initialize(session);
-            Program.Services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>().Start(session);
+            _services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>().Start(session);
             vm.LogoutRequested += (_, _) => SignOut(desktop, session);
             next = new AdminShellView { DataContext = vm };
         }
@@ -338,9 +345,9 @@ public partial class App : Application
 
     // -- Licenses with a limit of PCs at the same time ------------------------------------------------
 
-    private static async Task ShowMessageAsync(Window? owner, string text)
+    private async Task ShowMessageAsync(Window? owner, string text)
     {
-        var loc = Program.Services.GetRequiredService<ILocalizationService>();
+        var loc = _services.GetRequiredService<ILocalizationService>();
         var ok = new Button { Content = "OK", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Margin = new Avalonia.Thickness(0, 16, 0, 0) };
         var panel = new StackPanel { Margin = new Avalonia.Thickness(24) };
         panel.Children.Add(new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
@@ -366,8 +373,8 @@ public partial class App : Application
         if (!ErganiManager.Licensing.LicenseState.Enforced || license == null || !license.HasSeatLimit)
             return true;
 
-        var loc = Program.Services.GetRequiredService<ILocalizationService>();
-        var seats = Program.Services.GetRequiredService<ErganiManager.Core.Services.LicenseSeatService>();
+        var loc = _services.GetRequiredService<ILocalizationService>();
+        var seats = _services.GetRequiredService<ErganiManager.Core.Services.LicenseSeatService>();
 
         if (checkNow)
         {
@@ -400,7 +407,7 @@ public partial class App : Application
     /// <summary>The terminal is not part of the license: say so and go back to the login screen.</summary>
     private async Task ShowModuleNotLicensedAsync(IClassicDesktopStyleApplicationLifetime desktop, UserSession session)
     {
-        var loc = Program.Services.GetRequiredService<ILocalizationService>();
+        var loc = _services.GetRequiredService<ILocalizationService>();
         var ok = new Button { Content = "OK", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Margin = new Avalonia.Thickness(0, 16, 0, 0) };
         var panel = new StackPanel { Margin = new Avalonia.Thickness(24) };
         panel.Children.Add(new TextBlock { Text = loc["LicenseModuleMissing"], TextWrapping = Avalonia.Media.TextWrapping.Wrap });
@@ -429,8 +436,8 @@ public partial class App : Application
         foreach (var window in desktop.Windows.ToList())
             if (window != desktop.MainWindow) window.Close();
 
-        Program.Services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>().Stop();
-        Program.Services.GetRequiredService<IAuthService>().Logout();
+        _services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>().Stop();
+        _services.GetRequiredService<IAuthService>().Logout();
         Log.Information("User {Username} signed out.", session.Username);
 
         ShowLogin(desktop, isDegraded: session.IsOfflineSession, allowAutoLogin: false);
