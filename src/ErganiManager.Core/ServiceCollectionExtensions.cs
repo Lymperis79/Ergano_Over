@@ -18,7 +18,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
         services.AddSingleton<IOfflineMenuStore, OfflineMenuStore>();
         services.AddSingleton<ICompanyContext, CompanyContextService>();
-        services.AddSingleton<ITextTranslator, ErganiManager.UI.Localization.LocalizationTextTranslator>();
         services.AddSingleton<IConnectionStateService, ConnectionStateService>();
         services.AddSingleton<IDbContextFactory<ErganiManager.Data.AppDbContext>, ConfiguredAppDbContextFactory>();
         services.AddTransient<IAuthService, AuthService>();
