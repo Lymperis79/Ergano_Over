@@ -185,7 +185,10 @@ public partial class EmployeesViewModel : ViewModelBase, IAdminSectionViewModel
 
     public EmployeesViewModel(
         IEmployeeService employeeService,
-        IBranchService branchService)
+        IBranchService branchService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _employeeService = employeeService;
         _branchService = branchService;
