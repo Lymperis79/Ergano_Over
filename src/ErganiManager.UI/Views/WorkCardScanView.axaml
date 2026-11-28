@@ -18,8 +18,11 @@
         <Grid Grid.Row="1" IsVisible="{Binding HasActiveCompany}"
               ColumnDefinitions="420,*" ColumnSpacing="20">
 
-            <!-- Left: Scan form -->
-            <StackPanel Grid.Column="0" Spacing="16">
+            <!-- Left: Scan form — scroll independently when the window is short -->
+            <ScrollViewer Grid.Column="0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="16">
 
                 <!-- Input panel -->
                 <Border Background="{DynamicResource CardBrush}" CornerRadius="8" Padding="20">
@@ -118,7 +121,8 @@
                     </StackPanel>
                 </Border>
 
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
 
             <!-- Right: Recent history -->
             <Grid Grid.Column="1" RowDefinitions="Auto,*">
