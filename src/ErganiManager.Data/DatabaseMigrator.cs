@@ -63,7 +63,7 @@ public static class DatabaseMigrator
         if (pending.Count > 0)
             await db.Database.MigrateAsync();
 
-        return new MigrationOutcome(true, pending);
+        return new MigrationOutcome(pending);
     }
 
     private static async Task<bool> LegacySchemaExistsAsync(AppDbContext db)
