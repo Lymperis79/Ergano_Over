@@ -173,11 +173,22 @@ public partial class EmployeesViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty]
     private bool _formIsActive = true;
 
+    public EmployeeImportViewModel? CreateImportViewModel()
+    {
+        if (_session?.CompanyId is not int companyId)
+            return null;
+
+        return new EmployeeImportViewModel(_employeeService, _branchService, companyId, Loc, Logo);
+    }
+
     public event EventHandler? ImportRequested;
 
     public EmployeesViewModel(
         IEmployeeService employeeService,
-        IBranchService branchService)
+        IBranchService branchService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _employeeService = employeeService;
         _branchService = branchService;

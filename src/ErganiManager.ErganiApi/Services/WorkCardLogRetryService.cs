@@ -25,13 +25,11 @@ public record LogRetryUpdate(int LogId, LogRetryStatus Status, string? Message, 
 /// Rules:
 ///  * The failed ApiSubmissionLog row is UPDATED IN PLACE — no new log line is created,
 ///    whether the retry succeeds or fails again. RetryCount / LastRetryAt track the attempts.
-///  * The original request payload stored on the row is re-sent. f_aitiologia depends on the
-///    time since the FIRST attempt (ApiSubmissionLog.SubmissionDate, which is never changed
-///    by a retry):
-///      - within the on-time window (default 10 minutes) of the first attempt → f_aitiologia is sent EMPTY
-///        (Ergani rejects a justification on an on-time submission)
-///      - after the on-time window                     → the chosen justification code is sent
-///        (a late submission without one is rejected)
+///  * The original movement timestamp in the stored request payload determines whether
+///    f_aitiologia is required. Retry time and ApiSubmissionLog.SubmissionDate must never
+///    change the original clock-in/out timing:
+///      - movement within the on-time window (default 10 minutes) → f_aitiologia is EMPTY
+///      - movement older than the on-time window                  → the selected justification is sent
 ///  * When a retry succeeds the matching WorkCard record is marked as submitted.
 /// </summary>
 public class WorkCardLogRetryService
@@ -79,8 +77,8 @@ public class WorkCardLogRetryService
     }
 
     /// <param name="lateJustificationCode">
-    /// f_aitiologia code (001/002/003) sent for entries whose first attempt was more than
-    /// 10 minutes ago. Ignored for entries still inside the 10-minute window.
+    /// f_aitiologia code (001/002/003) sent for movements whose original clock time is
+    /// more than the configured on-time window in the past.
     /// </param>
     public async Task<IReadOnlyList<LogRetryResult>> RetryAsync(
         IEnumerable<int> logIds, string? lateJustificationCode = null, CancellationToken ct = default)
@@ -164,19 +162,22 @@ public class WorkCardLogRetryService
                     "Still queued — the background sender will retry it automatically.");
         }
 
-        // 10-minute rule, measured from the FIRST attempt (SubmissionDate is never modified
-        // by retries). Stored as UTC; providers return it with Kind=Unspecified.
-        var firstAttemptUtc = DateTime.SpecifyKind(log.SubmissionDate, DateTimeKind.Utc);
-        var sinceFirstAttempt = DateTime.UtcNow - firstAttemptUtc;
-        var isLate = sinceFirstAttempt > OnTimeWindow;
-
-        var justification = isLate ? lateCode : string.Empty;
+        // Determine lateness from the ORIGINAL movement timestamp, not from when the
+        // offline/failed API-log row was created or when this retry happens. This is
+        // essential for historical manual cards: their first offline attempt may have
+        // happened only seconds ago, while the actual movement is already late.
+        var nowUtc = DateTimeOffset.UtcNow;
         foreach (var entry in entries)
-            entry.LateDeclarationJustification = justification;
+        {
+            var movementAge = nowUtc - entry.MovementDateTime.ToUniversalTime();
+            entry.LateDeclarationJustification =
+                movementAge > OnTimeWindow ? lateCode : string.Empty;
+        }
 
+        var firstMovementAge = nowUtc - entries[0].MovementDateTime.ToUniversalTime();
         _logger.LogInformation(
-            "Retry of log entry {LogId}: first attempt {Minutes:F0} min ago → f_aitiologia '{Code}'.",
-            logId, sinceFirstAttempt.TotalMinutes, justification);
+            "Retry of log entry {LogId}: original movement {Minutes:F0} min ago → f_aitiologia '{Code}'.",
+            logId, firstMovementAge.TotalMinutes, entries[0].LateDeclarationJustification);
 
         var company = await db.Companies.FindAsync(new object[] { log.CompanyId }, ct);
         if (company == null)

@@ -8,7 +8,9 @@
 
     <ScrollViewer HorizontalScrollBarVisibility="Auto"
                   VerticalScrollBarVisibility="Disabled">
-      <Grid RowDefinitions="Auto,Auto,Auto,*" MinWidth="1200">
+      <Grid RowDefinitions="Auto,Auto,Auto,*"
+            Width="{Binding Bounds.Width, RelativeSource={RelativeSource AncestorType=UserControl}}"
+            MinWidth="1200">
 
         <!-- One shared Menu owns all three hover menus. This lets Avalonia close
              the previously opened submenu when the pointer enters another root item. -->
@@ -89,9 +91,8 @@
                     <AutoCompleteBox Grid.Column="0"
                                      x:Name="ScheduleEmployeePicker"
                                      Height="36"
-                                     ItemsSource="{Binding FilteredEmployees}"
+                                     ItemsSource="{Binding SchedulePickerEmployees}"
                                      SelectedItem="{Binding SelectedEmployee, Mode=TwoWay}"
-                                     Text="{Binding EmployeeSearchText, Mode=TwoWay}"
                                      ValueMemberBinding="{Binding ScheduleDisplayName}"
                                      FilterMode="Contains"
                                      MinimumPrefixLength="0"
@@ -99,7 +100,6 @@
                                      ClearSelectionOnLostFocus="False"
                                      HorizontalAlignment="Stretch"
                                      VerticalAlignment="Center"
-                                     PointerPressed="OnScheduleEmployeePickerPointerPressed"
                                      ToolTip.Tip="Search employees by name, AFM or employee number.">
                         <AutoCompleteBox.Styles>
                             <Style Selector="TextBox">
@@ -186,10 +186,11 @@
             </Grid>
         </Border>
 
-        <!-- Row 2: Status -->
-        <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" Foreground="Gray" FontSize="12"
-                   Margin="0,0,0,8"
-                   IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <!-- Row 2: Status message -->
+        <StackPanel Grid.Row="2" Spacing="3" Margin="0,0,0,8">
+            <TextBlock Text="{Binding StatusMessage}" Foreground="Gray" FontSize="12"
+                       IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
 
         <!-- Row 3: Calendar -->
         <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*">

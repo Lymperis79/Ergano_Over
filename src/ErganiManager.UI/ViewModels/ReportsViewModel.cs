@@ -117,7 +117,10 @@ public partial class ReportsViewModel : ViewModelBase, IAdminSectionViewModel
         _                           => Loc["Vm.Overtime trend"]
     };
 
-    public ReportsViewModel(IReportService reports, IEmployeeService employees)
+    public ReportsViewModel(IReportService reports, IEmployeeService employees,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _reports = reports;
         _employees = employees;

@@ -143,7 +143,10 @@ public partial class UsersViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty] private AppUserDto? _resettingUser;
     [ObservableProperty] private string _resetPasswordValue = string.Empty;
 
-    public UsersViewModel(IUserManagementService userService, IBranchService branchService)
+    public UsersViewModel(IUserManagementService userService, IBranchService branchService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _userService = userService;
         _branchService = branchService;

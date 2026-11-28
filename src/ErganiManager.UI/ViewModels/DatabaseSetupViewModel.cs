@@ -53,7 +53,10 @@ public partial class DatabaseSetupViewModel : ViewModelBase
     public bool IsSqlServer => SelectedProvider == DatabaseProvider.SqlServer;
     public bool IsMariaDb => SelectedProvider == DatabaseProvider.MariaDb;
 
-    public DatabaseSetupViewModel(IConnectionStateService connectionState, IAdminBootstrapService adminBootstrap)
+    public DatabaseSetupViewModel(IConnectionStateService connectionState, IAdminBootstrapService adminBootstrap,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _connectionState = connectionState;
         _adminBootstrap = adminBootstrap;

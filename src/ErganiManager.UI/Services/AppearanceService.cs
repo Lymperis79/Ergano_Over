@@ -17,7 +17,17 @@ public sealed record ThemePreset(string Key, string Window, string Sidebar, stri
 /// the header); the choice is applied at once, saved on this PC and restored at the next start.
 /// The XAML uses the named brushes (WindowBrush, CardBrush, AccentBrush, ...), which are replaced here.
 /// </summary>
-public static class AppearanceService
+public interface IAppearanceService
+{
+    string Theme { get; }
+    string Accent { get; }
+    void Load();
+    void Choose(string? theme = null, string? accent = null);
+    void Reset();
+    void Apply();
+}
+
+public sealed class AppearanceService : IAppearanceService
 {
     public const string DefaultTheme = "DarkBlue";
     public const string DefaultAccent = "#2D9CDB";
@@ -37,8 +47,8 @@ public static class AppearanceService
         "#2D9CDB", "#26A69A", "#43A047", "#FB8C00", "#E53935", "#8E24AA", "#D81B60", "#8D6E63"
     };
 
-    public static string Theme { get; private set; } = DefaultTheme;
-    public static string Accent { get; private set; } = DefaultAccent;
+    public string Theme { get; private set; } = DefaultTheme;
+    public string Accent { get; private set; } = DefaultAccent;
 
     private sealed class Stored
     {
@@ -49,7 +59,7 @@ public static class AppearanceService
     private static string FilePath => Path.Combine(AppPaths.GetAppDataFolder(), "appearance.json");
 
     /// <summary>Reads the saved choice (the defaults when there is none or the file is damaged).</summary>
-    public static void Load()
+    public void Load()
     {
         try
         {
@@ -62,13 +72,13 @@ public static class AppearanceService
         catch { /* unreadable file: keep the defaults */ }
     }
 
-    private static void Save()
+    private void Save()
     {
         try { File.WriteAllText(FilePath, JsonSerializer.Serialize(new Stored { Theme = Theme, Accent = Accent })); }
         catch { /* the choice just is not remembered */ }
     }
 
-    public static void Choose(string? theme = null, string? accent = null)
+    public void Choose(string? theme = null, string? accent = null)
     {
         if (theme != null && Presets.Any(p => p.Key == theme)) Theme = theme;
         if (accent != null && Color.TryParse(accent, out _)) Accent = accent;
@@ -76,10 +86,10 @@ public static class AppearanceService
         Save();
     }
 
-    public static void Reset() => Choose(DefaultTheme, DefaultAccent);
+    public void Reset() => Choose(DefaultTheme, DefaultAccent);
 
     /// <summary>Replaces the named brushes of the application; every window updates at once.</summary>
-    public static void Apply()
+    public void Apply()
     {
         var app = Application.Current;
         if (app == null) return;

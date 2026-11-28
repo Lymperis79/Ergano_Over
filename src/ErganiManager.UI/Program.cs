@@ -15,9 +15,6 @@ namespace ErganiManager.UI;
 
 internal static class Program
 {
-    // Built once at startup, used by App.axaml.cs to resolve services for views.
-    public static IServiceProvider Services { get; private set; } = null!;
-
     // Keep these names stable between launches. The mutex prevents duplicate
     // processes; the pipe tells the already-running process to foreground its UI.
     public const string SingleInstanceMutexName = @"Global\ErganiManager_SingleInstance_7D34A92F";
@@ -94,28 +91,25 @@ internal static class Program
         {
             Log.Information("ErganiManager starting up. OS: {OS}", Environment.OSVersion);
 
-            Services = BuildServiceProvider();
-            Services.GetRequiredService<IEmailAlertService>().NotificationRaised +=
+            var services = BuildServiceProvider();
+            services.GetRequiredService<IEmailAlertService>().NotificationRaised +=
                 ErganiManager.UI.Services.DesktopAlertNotificationWindow.Show;
-
-            // Leave type settings are shared through the main database; the JSON file is only an offline cache.
-            ErganiManager.Core.Models.LeaveTypes.ConfigureDatabase(() =>
-                Services.GetRequiredService<ErganiManager.Core.Interfaces.IConnectionStateService>().GetDbOptions());
 
             // Messages produced by the lower layers (Data / Core / ErganiApi) are written in English
             // and translated here, in the language that is active when the message is created.
-            var localization = Services.GetRequiredService<ILocalizationService>();
-            ErganiManager.Data.UiText.Translator = english => localization["Core." + english];
+            var localization = services.GetRequiredService<ILocalizationService>();
+            ErganiManager.UI.Localization.Tr.Initialize(localization);
+            ErganiManager.Data.UiText.Initialize(english => localization["Core." + english]);
 
             // Start the background Ergani retry service before the UI opens
-            var retryService = Services.GetRequiredService<ErganiManager.ErganiApi.Services.ErganiRetryService>();
+            var retryService = services.GetRequiredService<ErganiManager.ErganiApi.Services.ErganiRetryService>();
             retryService.Start();
-            var autoClockOutMonitor = Services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>();
+            var autoClockOutMonitor = services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>();
             autoClockOutMonitor.Start();
-            _ = Services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>();
-            var automaticDatabaseBackup = Services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>();
+            _ = services.GetRequiredService<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>();
+            var automaticDatabaseBackup = services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>();
             automaticDatabaseBackup.Start();
-            var dailyReconciliation = Services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>();
+            var dailyReconciliation = services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>();
             dailyReconciliation.Start();
 
             // Pre-warm EF Core model compilation on a background thread.
@@ -126,7 +120,7 @@ internal static class Program
             {
                 try
                 {
-                    var cs = Services.GetRequiredService<ErganiManager.Core.Interfaces.IConnectionStateService>();
+                    var cs = services.GetRequiredService<ErganiManager.Core.Interfaces.IConnectionStateService>();
                     if (cs.ConfigExists())
                     {
                         await using var db = new ErganiManager.Data.AppDbContext(cs.GetDbOptions());
@@ -136,14 +130,14 @@ internal static class Program
                 catch { /* ignore — DB may not be configured yet */ }
             });
 
-            BuildAvaloniaApp()
+            BuildAvaloniaApp(services)
                 .StartWithClassicDesktopLifetime(args);
 
             // Graceful shutdown
             retryService.StopAsync().GetAwaiter().GetResult();
-            Services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>().StopAsync().GetAwaiter().GetResult();
-            Services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>().Stop();
-            Services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>().StopAsync().GetAwaiter().GetResult();
+            services.GetRequiredService<ErganiManager.UI.Services.AutoClockOutMonitor>().StopAsync().GetAwaiter().GetResult();
+            services.GetRequiredService<ErganiManager.UI.Services.AutomaticDatabaseBackupService>().Stop();
+            services.GetRequiredService<ErganiManager.UI.Services.DailyReconciliationService>().StopAsync().GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
@@ -155,8 +149,8 @@ internal static class Program
         }
     }
 
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
+    public static AppBuilder BuildAvaloniaApp(IServiceProvider services) =>
+        AppBuilder.Configure(() => new App(services))
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
@@ -188,8 +182,11 @@ internal static class Program
                               ErganiManager.UI.Localization.LocalizationService>();
 
         services.AddErganiManagerCore();
+        services.AddSingleton<ErganiManager.UI.Services.ILicenseService, ErganiManager.UI.Services.LicenseManager>();
+        services.AddSingleton<ErganiManager.UI.Services.IAppearanceService, ErganiManager.UI.Services.AppearanceService>();
         services.AddSingleton<ErganiManager.UI.Services.CompanyLogoService>();
         services.AddSingleton<ErganiManager.UI.Services.AutoClockOutMonitor>();
+        services.AddSingleton<ErganiManager.UI.Services.SchedulesViewModelCoordinator>();
         services.AddSingleton<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>();
         services.AddSingleton<ErganiManager.UI.Services.AutomaticDatabaseBackupService>();
         services.AddSingleton<ErganiManager.UI.Services.DailyReconciliationService>();
@@ -209,6 +206,36 @@ internal static class Program
         services.AddTransient<ViewModels.SchedulesViewModel>();
         services.AddTransient<ViewModels.WorkCardHistoryViewModel>();
         services.AddTransient<ViewModels.WorkCardScanViewModel>();
+        services.AddTransient<Func<ViewModels.WorkCardScanViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.WorkCardScanViewModel>());
+        services.AddTransient<Func<ViewModels.DashboardViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.DashboardViewModel>());
+        services.AddTransient<Func<ViewModels.CompaniesViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.CompaniesViewModel>());
+        services.AddTransient<Func<ViewModels.BranchesViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.BranchesViewModel>());
+        services.AddTransient<Func<ViewModels.EmployeesViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.EmployeesViewModel>());
+        services.AddTransient<Func<ViewModels.UsersViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.UsersViewModel>());
+        services.AddTransient<Func<ViewModels.SchedulesViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.SchedulesViewModel>());
+        services.AddTransient<Func<ViewModels.WorkCardHistoryViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.WorkCardHistoryViewModel>());
+        services.AddTransient<Func<ViewModels.TodayBoardViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.TodayBoardViewModel>());
+        services.AddTransient<Func<ViewModels.ReportsViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.ReportsViewModel>());
+        services.AddTransient<Func<ViewModels.OvertimeViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.OvertimeViewModel>());
+        services.AddTransient<Func<ViewModels.SubmissionLogViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.SubmissionLogViewModel>());
+        services.AddTransient<Func<ViewModels.EmailLogViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.EmailLogViewModel>());
+        services.AddTransient<Func<ViewModels.HelpViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.HelpViewModel>());
+        services.AddTransient<Func<ViewModels.AdministrationViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.AdministrationViewModel>());
         services.AddTransient<ViewModels.TodayBoardViewModel>();
         services.AddTransient<ViewModels.OvertimeViewModel>();
         services.AddTransient<ViewModels.ReportsViewModel>();

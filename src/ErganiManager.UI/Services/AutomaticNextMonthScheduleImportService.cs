@@ -8,7 +8,6 @@ using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Models;
 using ErganiManager.ErganiApi.Services;
 using ErganiManager.UI.ViewModels;
-using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
 namespace ErganiManager.UI.Services;
@@ -23,7 +22,8 @@ public sealed class AutomaticNextMonthScheduleImportService : IDisposable
     private readonly IErganiPortalService _portal;
     private readonly ICompanyContext _companyContext;
     private readonly IOfficialHolidayCatalogService _holidays;
-    private readonly IServiceProvider _services;
+    private readonly Func<SchedulesViewModel> _scheduleViewModelFactory;
+    private readonly SchedulesViewModelCoordinator _coordinator;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Timer? _timer;
     private UserSession? _session;
@@ -81,7 +81,7 @@ public sealed class AutomaticNextMonthScheduleImportService : IDisposable
             var testCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _testCompletion = testCompletion;
 
-            _importViewModel ??= SchedulesViewModel.Latest ?? _services.GetRequiredService<SchedulesViewModel>();
+            _importViewModel ??= _coordinator.Current ?? _scheduleViewModelFactory();
             reportStatus($"Preparing the schedule importer for {targetMonth:MMMM yyyy}…");
             await RunOnUiAsync(async () =>
             {
@@ -131,13 +131,15 @@ public sealed class AutomaticNextMonthScheduleImportService : IDisposable
         IErganiPortalService portal,
         ICompanyContext companyContext,
         IOfficialHolidayCatalogService holidays,
-        IServiceProvider services)
+        Func<SchedulesViewModel> scheduleViewModelFactory,
+        SchedulesViewModelCoordinator coordinator)
     {
         _settings = settings;
         _portal = portal;
         _companyContext = companyContext;
         _holidays = holidays;
-        _services = services;
+        _scheduleViewModelFactory = scheduleViewModelFactory;
+        _coordinator = coordinator;
         _portal.ExcelDownloaded += OnExcelDownloaded;
     }
 
@@ -222,7 +224,7 @@ public sealed class AutomaticNextMonthScheduleImportService : IDisposable
                 AllowedMenus = activeSession.AllowedMenus
             };
 
-            _importViewModel ??= SchedulesViewModel.Latest ?? _services.GetRequiredService<SchedulesViewModel>();
+            _importViewModel ??= _coordinator.Current ?? _scheduleViewModelFactory();
             await RunOnUiAsync(async () =>
             {
                 await _importViewModel.InitializeForAutomaticImportAsync(sessionForCompany);
@@ -283,8 +285,40 @@ public sealed class AutomaticNextMonthScheduleImportService : IDisposable
 
     private void OnExcelDownloaded(string filePath)
     {
+        // Selenium raises this event from its worker thread. Process the callback on
+        // Avalonia's UI thread so it cannot race with the UI-thread Stop() sign-out path
+        // or touch the schedules ViewModel from the browser thread.
+        Dispatcher.UIThread.Post(() => HandleExcelDownloaded(filePath));
+    }
+
+    private void HandleExcelDownloaded(string filePath)
+    {
         if (!_awaitingDownload)
             return;
+
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            const string message = "The Ergani portal did not generate an Excel file. The automatic schedule import was stopped; no database changes were made.";
+            Log.Warning(message);
+            if (_testCompletion != null)
+            {
+                _testCompletion.TrySetException(new InvalidOperationException(message));
+                _testCompletion = null;
+                _testStatusReporter?.Invoke("❌ " + message);
+                _testStatusReporter = null;
+                _isTestRun = false;
+                _awaitingDownload = false;
+                _runningMonthKey = string.Empty;
+                _runningCompanyId = 0;
+                _importViewModel?.SetAutomaticPortalImportMode(false);
+            }
+            else
+            {
+                FailAttempt(message);
+            }
+            return;
+        }
+
         _ = ImportDownloadedFileAsync(filePath);
     }
 
@@ -324,7 +358,7 @@ public sealed class AutomaticNextMonthScheduleImportService : IDisposable
             vm.SetAutomaticPortalImportMode(false);
             await RunOnUiAsync(async () =>
             {
-                await SchedulesViewModel.RefreshLatestCalendarAsync();
+                await _coordinator.RefreshCurrentCalendarAsync();
                 return true;
             });
             if (wasTestRun)

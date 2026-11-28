@@ -18,7 +18,7 @@ namespace ErganiManager.UI.ViewModels;
 public enum ScheduleViewMode { Month, Week }
 
 /// <summary>One visual cell in the calendar grid.</summary>
-public partial class CalendarCellViewModel : ViewModelBase
+public partial class CalendarCellViewModel : ObservableObject
 {
     public bool IsInMonth { get; init; }
     public DateOnly? Date { get; init; }
@@ -43,9 +43,9 @@ public partial class CalendarCellViewModel : ViewModelBase
     /// <summary>Imported schedules are already submitted, but their old protocol must not be displayed as the current status.</summary>
     public bool ShowSubmissionProtocol => IsSubmitted && !IsErganiImported && HasSubmissionProtocol;
     /// <summary>Keep the submitted status concise; show the protocol on its own line below.</summary>
-    public string SubmittedStatusText => $"{Loc["Sent"]}";
+    public string SubmittedStatusText => $"{Tr.Loc["Sent"]}";
     public string ProtocolStatusText => HasSubmissionProtocol
-        ? string.Format(Loc["Vm.Protocol: {0}"], Protocol)
+        ? string.Format(Tr.Loc["Vm.Protocol: {0}"], Protocol)
         : string.Empty;
     [ObservableProperty] private string _officialHolidayText = string.Empty;
     [ObservableProperty] private string _userHolidayText = string.Empty;
@@ -133,60 +133,23 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     private readonly IConnectionStateService _connectionState;
     private readonly IRoundingSettingsService _roundingSettings;
     private readonly ILeaveService _leaveService;
+    private readonly ILeaveTypeService _leaveTypes;
     private readonly IOvertimeService _overtimeService;
     private readonly IImportLogService _importLogService;
     private readonly IErganiPortalService _portalService;
     private readonly ILeaveSubmitter _leaveSubmitter;
+    private readonly SchedulesViewModelCoordinator _coordinator;
     private UserSession? _session;
     // Company-wide daily threshold used by calendar overtime previews and submissions.
     private double _dailyOvertimeThresholdHours = ScheduleHours.NormalDailyHours;
+    // Prevent an older asynchronous calendar load from overwriting a newer employee selection.
+    private int _calendarRefreshVersion;
 
     // ── Employee / navigation ─────────────────────────────────────────────────
     // All company employees are available for individual calendar selection, including inactive employees.
     // AvailableEmployees remains active-only for bulk submission and other operational actions.
     public ObservableCollection<EmployeeDto> SchedulePickerEmployees { get; } = new();
     public ObservableCollection<EmployeeDto> AvailableEmployees { get; } = new();
-    public ObservableCollection<EmployeeDto> FilteredEmployees { get; } = new();
-    [ObservableProperty] private string _employeeSearchText = string.Empty;
-
-    partial void OnEmployeeSearchTextChanged(string value) => RefreshFilteredEmployees();
-
-    private bool _isRefreshingFilteredEmployees;
-
-    private void RefreshFilteredEmployees()
-    {
-        // Always start with the complete company employee list. AvailableEmployees is
-        // intentionally active-only and must not be used by the calendar picker.
-        var query = EmployeeSearchText?.Trim();
-        var source = SchedulePickerEmployees.ToList();
-        var matches = string.IsNullOrWhiteSpace(query)
-            ? source
-            : source.Where(e =>
-                    (!string.IsNullOrWhiteSpace(e.FullName) &&
-                     e.FullName.Contains(query, StringComparison.CurrentCultureIgnoreCase)) ||
-                    (!string.IsNullOrWhiteSpace(e.TaxId) &&
-                     e.TaxId.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
-                    e.Id.ToString().Contains(query, StringComparison.Ordinal))
-                .ToList();
-
-        if (_isRefreshingFilteredEmployees)
-            return;
-
-        if (FilteredEmployees.Select(e => e.Id).SequenceEqual(matches.Select(e => e.Id)))
-            return;
-
-        _isRefreshingFilteredEmployees = true;
-        try
-        {
-            FilteredEmployees.Clear();
-            foreach (var employee in matches)
-                FilteredEmployees.Add(employee);
-        }
-        finally
-        {
-            _isRefreshingFilteredEmployees = false;
-        }
-    }
     public ObservableCollection<ErganiManager.Data.Entities.OvertimeJustification> AvailableOvertimeJustifications { get; } =
         new(Enum.GetValues<ErganiManager.Data.Entities.OvertimeJustification>());
     [ObservableProperty] private ErganiManager.Data.Entities.OvertimeJustification _editingOvertimeJustification =
@@ -252,10 +215,6 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty] private bool _isImportHistoryOpen;
     public ObservableCollection<ImportLogDto> ImportHistory { get; } = new();
 
-    // The portal service is a singleton; only the most recently created view model reacts to a download.
-    private static SchedulesViewModel? _latest;
-    private static bool _automaticPortalImportActive;
-    public static SchedulesViewModel? Latest => _latest;
     private string _portalDownloadedFile = string.Empty;
     private bool _automaticPortalImportInProgress;
     public bool LastAutomaticImportSucceeded { get; private set; }
@@ -494,21 +453,28 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         IEmployeeService employeeService, IBranchService branchService,
         IScheduleSubmitter scheduleSubmitter, IErganiDocumentService documentService,
         ILeaveService leaveService, ILeaveSubmitter leaveSubmitter,
+        ILeaveTypeService leaveTypes,
         IErganiPortalService portalService, IRoundingSettingsService roundingSettings,
         IOvertimeService overtimeService, IImportLogService importLogService,
-        IConnectionStateService connectionState)
+        IConnectionStateService connectionState,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo,
+        SchedulesViewModelCoordinator coordinator)
+    : base(localization, logo)
     {
         _overtimeService = overtimeService;
         _importLogService = importLogService;
         _portalService  = portalService;
+        _coordinator = coordinator;
+        _coordinator.Register(this);
         _portalService.Progress += message =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() => StatusMessage = message);
-        _latest = this;
         _portalService.ExcelDownloaded += filePath =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() => OnPortalExcelDownloaded(filePath));
         _leaveService   = leaveService;
         _leaveSubmitter = leaveSubmitter;
-        Holidays = new HolidayDialogViewModel(leaveService, leaveSubmitter, documentService);
+        _leaveTypes = leaveTypes;
+        Holidays = new HolidayDialogViewModel(leaveService, leaveSubmitter, documentService, leaveTypes, localization, logo);
         Holidays.HolidaysChanged += (_, _) => _ = RefreshCalendarAsync();
         _scheduleService   = scheduleService;
         _employeeService   = employeeService;
@@ -575,7 +541,10 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         if (!HasActiveCompany)
             throw new InvalidOperationException("No active company is selected for the automatic schedule import.");
 
-        await LoadFiltersAsync();
+        // Automatic schedule imports are company-wide. Load the complete employee
+        // directory for AFM matching, but do not select a single employee or rebuild
+        // that employee's calendar as part of the background import workflow.
+        await LoadFiltersAsync(refreshCalendar: false, selectEmployee: false);
         if (SchedulePickerEmployees.Count == 0)
             throw new InvalidOperationException("No employees were loaded for the automatic schedule import.");
     }
@@ -583,10 +552,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     public void SetAutomaticPortalImportMode(bool enabled)
     {
         _automaticPortalImportInProgress = enabled;
-        _automaticPortalImportActive = enabled;
+        _coordinator.SetAutomaticPortalImportActive(enabled);
     }
-
-    public static Task RefreshLatestCalendarAsync() => _latest?.RefreshAsync() ?? Task.CompletedTask;
 
     /// <summary>Imports a downloaded portal workbook through the same authoritative path as the manual import.</summary>
     public async Task<bool> ImportDownloadedAutomaticallyAsync(string filePath)
@@ -604,7 +571,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         }
     }
 
-    private async Task LoadFiltersAsync()
+    private async Task LoadFiltersAsync(bool refreshCalendar = true, bool selectEmployee = true)
     {
         if (_session?.CompanyId is not int companyId) return;
 
@@ -618,16 +585,17 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         {
             SchedulePickerEmployees.Clear();
             foreach (var e in allCompanyEmployees) SchedulePickerEmployees.Add(e);
-            RefreshFilteredEmployees();
             AvailableEmployees.Clear();
             foreach (var e in activeEmployees) AvailableEmployees.Add(e);
             AvailableBranches.Clear();
             foreach (var b in branches) AvailableBranches.Add(b);
-            SelectedEmployee = SchedulePickerEmployees.FirstOrDefault();
-            EditingBranch    = AvailableBranches.FirstOrDefault();
+            if (selectEmployee && SelectedEmployee == null)
+                SelectedEmployee = SchedulePickerEmployees.FirstOrDefault();
+            EditingBranch = AvailableBranches.FirstOrDefault();
         });
 
-        await RefreshCalendarAsync();
+        if (refreshCalendar)
+            await RefreshCalendarAsync();
     }
 
     // ── Navigation ────────────────────────────────────────────────────────────
@@ -675,6 +643,13 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
     partial void OnSelectedEmployeeChanged(EmployeeDto? value)
     {
+
+        // AutoCompleteBox can briefly clear SelectedItem while committing a new
+        // selection. Keep the current calendar during that transient null state;
+        // the next non-null selection will trigger the actual refresh.
+        if (value == null)
+            return;
+
         // Do not copy the selected employee's display name into the filter query:
         // doing so reduces the ItemsSource to that one employee and makes the
         // dropdown appear to contain no other employees when it is reopened.
@@ -685,16 +660,53 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
     private async Task RefreshCalendarAsync()
     {
-        if (SelectedEmployee == null) return;
-        await LoadDailyOvertimeThresholdAsync();
+        // Capture the selection and displayed period before starting asynchronous work.
+        // Never leave another employee's calendar visible while this request is loading.
+        var selectedEmployee = SelectedEmployee;
+        if (selectedEmployee == null)
+            return;
 
-        _selectedDates.Clear();
-        NotifySelectionChanged();
+        var refreshVersion = ++_calendarRefreshVersion;
+        var year = Year;
+        var month = Month;
+        var viewMode = ViewMode;
 
-        if (ViewMode == ScheduleViewMode.Month)
-            await BuildMonthCalendarAsync();
-        else
-            await BuildWeekCalendarAsync();
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (refreshVersion != _calendarRefreshVersion)
+                return;
+
+            Cells.Clear();
+                _selectedDates.Clear();
+            NotifySelectionChanged();
+        });
+
+        try
+        {
+            await LoadDailyOvertimeThresholdAsync();
+
+            // A newer employee/month/view selection superseded this request.
+            if (refreshVersion != _calendarRefreshVersion ||
+                SelectedEmployee?.Id != selectedEmployee.Id ||
+                Year != year || Month != month || ViewMode != viewMode)
+                return;
+
+            if (viewMode == ScheduleViewMode.Month)
+                await BuildMonthCalendarAsync(selectedEmployee, refreshVersion, year, month);
+            else
+                await BuildWeekCalendarAsync(selectedEmployee, refreshVersion);
+        }
+        catch (Exception ex)
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (refreshVersion != _calendarRefreshVersion)
+                    return;
+
+                Cells.Clear();
+                StatusMessage = $"❌ {string.Format(Loc["Vm.Calendar refresh failed: {0}"], ex.Message)}";
+            });
+        }
     }
 
     private async Task LoadDailyOvertimeThresholdAsync()
@@ -720,14 +732,15 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     }
 
     /// <summary>Overtime records (not cancelled) of the selected employee, grouped by day.</summary>
-    private async Task<Dictionary<DateOnly, List<OvertimeDto>>> LoadOvertimeByDateAsync(DateOnly from, DateOnly to)
+    private async Task<Dictionary<DateOnly, List<OvertimeDto>>> LoadOvertimeByDateAsync(
+        int employeeId, DateOnly from, DateOnly to)
     {
-        if (SelectedEmployee == null || _session?.CompanyId is not int companyId)
+        if (_session?.CompanyId is not int companyId)
             return new Dictionary<DateOnly, List<OvertimeDto>>();
 
         var list = await _overtimeService.GetByCompanyAsync(companyId, from, to).ConfigureAwait(false);
         return list
-            .Where(o => o.EmployeeId == SelectedEmployee.Id && !o.IsCancelled)
+            .Where(o => o.EmployeeId == employeeId && !o.IsCancelled)
             .GroupBy(o => o.OvertimeDate)
             .ToDictionary(g => g.Key, g => g.OrderBy(o => o.StartTime).ToList());
     }
@@ -926,31 +939,31 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         return warnings;
     }
 
-    private async Task BuildMonthCalendarAsync()
+    private async Task BuildMonthCalendarAsync(EmployeeDto selectedEmployee, int refreshVersion, int year, int month)
     {
-        var first = new DateOnly(Year, Month, 1);
-        var days  = DateTime.DaysInMonth(Year, Month);
-        var last  = new DateOnly(Year, Month, days);
+        var first = new DateOnly(year, month, 1);
+        var days  = DateTime.DaysInMonth(year, month);
+        var last  = new DateOnly(year, month, days);
 
         var schedules = await _scheduleService
-            .GetMonthAsync(SelectedEmployee!.Id, Year, Month).ConfigureAwait(false);
+            .GetMonthAsync(selectedEmployee.Id, year, month).ConfigureAwait(false);
         // Include adjacent months so the first/last day also receives a rest-gap check.
         var previousMonth = first.AddMonths(-1);
         var nextMonth = first.AddMonths(1);
-        schedules = (await _scheduleService.GetMonthAsync(SelectedEmployee.Id, previousMonth.Year, previousMonth.Month).ConfigureAwait(false))
+        schedules = (await _scheduleService.GetMonthAsync(selectedEmployee.Id, previousMonth.Year, previousMonth.Month).ConfigureAwait(false))
             .Concat(schedules)
-            .Concat(await _scheduleService.GetMonthAsync(SelectedEmployee.Id, nextMonth.Year, nextMonth.Month).ConfigureAwait(false))
+            .Concat(await _scheduleService.GetMonthAsync(selectedEmployee.Id, nextMonth.Year, nextMonth.Month).ConfigureAwait(false))
             .GroupBy(s => s.ScheduleDate).Select(g => g.First()).ToList();
         var restWarnings = BuildRestWarnings(schedules);
         foreach (var scheduledDay in schedules.Where(d => d.ScheduleDate >= first && d.ScheduleDate <= last))
             await EnsureScheduleOvertimePendingAsync(scheduledDay).ConfigureAwait(false);
         var leaves = _session?.CompanyId is int companyId
-            ? await Holidays.GetCalendarLeavesAsync(companyId, SelectedEmployee.Id, first, last).ConfigureAwait(false)
+            ? await Holidays.GetCalendarLeavesAsync(companyId, selectedEmployee.Id, first, last).ConfigureAwait(false)
             : new List<LeaveDto>();
         var byDate = schedules.ToDictionary(s => s.ScheduleDate);
-        var overtimeByDate = await LoadOvertimeByDateAsync(first, last).ConfigureAwait(false);
+        var overtimeByDate = await LoadOvertimeByDateAsync(selectedEmployee.Id, first, last).ConfigureAwait(false);
         var leavesByDate = leaves.GroupBy(l => l.LeaveDate).ToDictionary(g => g.Key, g => g.ToList());
-        var official = GreekHolidays.ForYear(Year).ToDictionary(h => h.Date, h => h.Name);
+        var official = GreekHolidays.ForYear(year).ToDictionary(h => h.Date, h => h.Name);
         var today  = DateOnly.FromDateTime(DateTime.Today);
         int startDow = ((int)first.DayOfWeek + 6) % 7; // Mon=0
 
@@ -960,7 +973,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
         for (int d = 1; d <= days; d++)
         {
-            var date = new DateOnly(Year, Month, d);
+            var date = new DateOnly(year, month, d);
             byDate.TryGetValue(date, out var sched);
             leavesByDate.TryGetValue(date, out var dayLeaves);
             overtimeByDate.TryGetValue(date, out var dayOvertime);
@@ -971,8 +984,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                 : BuildOvertimeStatusText(sched, dayOvertime);
             official.TryGetValue(date, out var officialName);
             var userHolidayText = dayLeaves is null ? string.Empty : string.Join(" · ", dayLeaves.Select(l =>
-                (LeaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode) +
-                (LeaveTypes.Find(l.LeaveTypeCode)?.IsPaid == false ? $" ({Loc["Vm.Unpaid"]})" : string.Empty)));
+                (_leaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode) +
+                (_leaveTypes.Find(l.LeaveTypeCode)?.IsPaid == false ? $" ({Loc["Vm.Unpaid"]})" : string.Empty)));
             // Annual leave takes precedence over the imported work-schedule status in the calendar.
             var hasAnnualLeave = dayLeaves?.Any(l => string.Equals(l.LeaveTypeCode, "ΑΔΚΑΝ", StringComparison.OrdinalIgnoreCase)) == true;
             var tooltip = string.Join("\n", new[]
@@ -1013,41 +1026,45 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (refreshVersion != _calendarRefreshVersion)
+                return;
+
             Cells.Clear();
             foreach (var c in cells) Cells.Add(c);
-        });
+            });
     }
 
-    private async Task BuildWeekCalendarAsync()
+    private async Task BuildWeekCalendarAsync(EmployeeDto selectedEmployee, int refreshVersion)
     {
+
         var (from, to) = CurrentWeekRange;
         var schedules  = await _scheduleService
-            .GetMonthAsync(SelectedEmployee!.Id, from.Year, from.Month).ConfigureAwait(false);
+            .GetMonthAsync(selectedEmployee.Id, from.Year, from.Month).ConfigureAwait(false);
 
         // If week spans two months, also fetch next month
         if (to.Month != from.Month)
         {
             var extra = await _scheduleService
-                .GetMonthAsync(SelectedEmployee.Id, to.Year, to.Month).ConfigureAwait(false);
+                .GetMonthAsync(selectedEmployee.Id, to.Year, to.Month).ConfigureAwait(false);
             schedules = schedules.Concat(extra).ToList();
         }
 
         // Include neighbouring months when the visible week crosses a month boundary.
         var previousDate = from.AddDays(-1);
         if (previousDate.Month != from.Month)
-            schedules = schedules.Concat(await _scheduleService.GetMonthAsync(SelectedEmployee.Id, previousDate.Year, previousDate.Month).ConfigureAwait(false)).ToList();
+            schedules = schedules.Concat(await _scheduleService.GetMonthAsync(selectedEmployee.Id, previousDate.Year, previousDate.Month).ConfigureAwait(false)).ToList();
         var nextDate = to.AddDays(1);
         if (nextDate.Month != to.Month)
-            schedules = schedules.Concat(await _scheduleService.GetMonthAsync(SelectedEmployee.Id, nextDate.Year, nextDate.Month).ConfigureAwait(false)).ToList();
+            schedules = schedules.Concat(await _scheduleService.GetMonthAsync(selectedEmployee.Id, nextDate.Year, nextDate.Month).ConfigureAwait(false)).ToList();
         schedules = schedules.GroupBy(s => s.ScheduleDate).Select(g => g.First()).ToList();
         var restWarnings = BuildRestWarnings(schedules);
         foreach (var scheduledDay in schedules.Where(d => d.ScheduleDate >= from && d.ScheduleDate <= to))
             await EnsureScheduleOvertimePendingAsync(scheduledDay).ConfigureAwait(false);
         var byDate = schedules.ToDictionary(s => s.ScheduleDate);
         var leaves = _session?.CompanyId is int companyId
-            ? await Holidays.GetCalendarLeavesAsync(companyId, SelectedEmployee.Id, from, to).ConfigureAwait(false)
+            ? await Holidays.GetCalendarLeavesAsync(companyId, selectedEmployee.Id, from, to).ConfigureAwait(false)
             : new List<LeaveDto>();
-        var overtimeByDate = await LoadOvertimeByDateAsync(from, to).ConfigureAwait(false);
+        var overtimeByDate = await LoadOvertimeByDateAsync(selectedEmployee.Id, from, to).ConfigureAwait(false);
         var leavesByDate = leaves.GroupBy(l => l.LeaveDate).ToDictionary(g => g.Key, g => g.ToList());
         var officialByDate = Enumerable.Range(from.Year, to.Year - from.Year + 1)
             .SelectMany(y => GreekHolidays.ForYear(y))
@@ -1066,7 +1083,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                 ? string.Empty
                 : BuildOvertimeStatusText(sched, dayOvertime);
             officialByDate.TryGetValue(d, out var officialName);
-            var userHolidayText = dayLeaves is null ? string.Empty : string.Join(" · ", dayLeaves.Select(l => LeaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode));
+            var userHolidayText = dayLeaves is null ? string.Empty : string.Join(" · ", dayLeaves.Select(l => _leaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode));
             // Annual leave takes precedence over the imported work-schedule status in the calendar.
             var hasAnnualLeave = dayLeaves?.Any(l => string.Equals(l.LeaveTypeCode, "ΑΔΚΑΝ", StringComparison.OrdinalIgnoreCase)) == true;
             var tooltip = string.Join("\n", new[]
@@ -1107,9 +1124,12 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (refreshVersion != _calendarRefreshVersion)
+                return;
+
             Cells.Clear();
             foreach (var c in cells) Cells.Add(c);
-        });
+            });
     }
 
     // ── Cell click — multi-select with Ctrl support ───────────────────────────
@@ -1931,7 +1951,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     /// <summary>The portal finished downloading the schedule Excel: ask whether to import it right away.</summary>
     private void OnPortalExcelDownloaded(string filePath)
     {
-        if (!ReferenceEquals(_latest, this) || _automaticPortalImportActive || _automaticPortalImportInProgress) return;
+        if (!_coordinator.IsCurrent(this) || _coordinator.AutomaticPortalImportActive || _automaticPortalImportInProgress) return;
 
         _portalDownloadedFile = filePath;
         PortalImportPromptText =
@@ -1971,7 +1991,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
             StatusMessage = Loc["Vm.Reading Ergani Excel export…"];
 
             var result = await Task.Run(() =>
-                ExcelImportExportService.ParseErganiScheduleExport(filePath));
+                ExcelImportExportService.ParseErganiScheduleExport(filePath, _leaveTypes.All));
 
             if (result.Rows.Count == 0)
             {

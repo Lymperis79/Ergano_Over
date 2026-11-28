@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ErganiManager.UI.ViewModels;
+using ErganiManager.Core.Interfaces;
 
 namespace ErganiManager.UI.Views;
 
@@ -19,6 +20,25 @@ public partial class SchedulesView : UserControl
     public SchedulesView()
     {
         InitializeComponent();
+
+        // Filter the stable source in place, without rebuilding ItemsSource.
+        // This keeps SelectedItem binding intact while supporting name, AFM and employee ID searches.
+        ScheduleEmployeePicker.ItemFilter = (search, item) =>
+        {
+            if (string.IsNullOrWhiteSpace(search))
+                return true;
+
+            if (item is not EmployeeDto employee)
+                return false;
+
+            var query = search.Trim();
+            return (!string.IsNullOrWhiteSpace(employee.FullName) &&
+                    employee.FullName.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(employee.TaxId) &&
+                    employee.TaxId.Contains(query, StringComparison.OrdinalIgnoreCase))
+                || employee.Id.ToString().Contains(query, StringComparison.OrdinalIgnoreCase);
+        };
+
         _menuCloseTimer.Tick += (_, _) =>
         {
             _menuCloseTimer.Stop();
@@ -80,25 +100,16 @@ public partial class SchedulesView : UserControl
         _menuCloseTimer.Start();
     }
 
-    private void OnScheduleEmployeePickerPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (DataContext is not SchedulesViewModel vm)
-            return;
-
-        // Start a new search immediately when the user clicks into the picker,
-        // rather than making them manually delete the previous search text.
-        vm.EmployeeSearchText = string.Empty;
-    }
-
     private void OnScheduleEmployeePickerDropdownClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SchedulesViewModel vm)
             return;
 
-        // Arrow click also resets the search so the user sees the full list.
-        vm.EmployeeSearchText = string.Empty;
+        // Clear only the AutoCompleteBox query so the full employee list is
+        // shown again. Keep ItemsSource stable to protect the selection binding.
         Dispatcher.UIThread.Post(() =>
         {
+            ScheduleEmployeePicker.Text = string.Empty;
             ScheduleEmployeePicker.IsDropDownOpen = true;
             var editor = ScheduleEmployeePicker.GetVisualDescendants()
                 .OfType<TextBox>()

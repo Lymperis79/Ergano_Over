@@ -11,7 +11,6 @@ using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Models;
 using ErganiManager.ErganiApi.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ErganiManager.UI.ViewModels;
 
@@ -44,11 +43,15 @@ public enum AdminSection
 /// </summary>
 public partial class AdminShellViewModel : ViewModelBase
 {
-    private readonly IServiceProvider _services;
+    private readonly IConnectionStateService _connectionState;
+    private readonly ICredentialProtector _credentialProtector;
+    private readonly Func<WorkCardScanViewModel> _workCardScanFactory;
+    private readonly Dictionary<AdminSection, Func<ViewModelBase>> _sectionFactories;
     private readonly ICompanyContext _companyContext;
     private readonly ICompanyService _companyService;
     private readonly ICacheSyncService _cacheSync;
     private readonly IErganiHealthCheckService _erganiHealth;
+    private readonly ErganiManager.UI.Services.ILicenseService _licenseService;
 
     private readonly Dictionary<AdminSection, ViewModelBase> _sectionCache = new();
     private bool _skipNextWorkCardAutoLoad;
@@ -250,9 +253,7 @@ public partial class AdminShellViewModel : ViewModelBase
         {
             await using var db =
                 new ErganiManager.Data.AppDbContext(
-                    _services
-                        .GetRequiredService<IConnectionStateService>()
-                        .GetDbOptions());
+                    _connectionState.GetDbOptions());
 
             var company =
                 await db.Companies.FindAsync(companyId.Value);
@@ -260,15 +261,12 @@ public partial class AdminShellViewModel : ViewModelBase
             if (company == null)
                 return;
 
-            var protector =
-                _services.GetRequiredService<ICredentialProtector>();
-
             var credentials =
                 new ErganiManager.ErganiApi.Models.ErganiCredentials
                 {
                     Username = company.ErganiUsername,
 
-                    Password = protector.Unprotect(
+                    Password = _credentialProtector.Unprotect(
                         company.ErganiPasswordEncrypted),
 
                     BaseUrl = company.ErganiBaseUrl
@@ -349,8 +347,7 @@ public partial class AdminShellViewModel : ViewModelBase
     [RelayCommand]
     private void OpenScanWindow()
     {
-        var vm =
-            _services.GetRequiredService<WorkCardScanViewModel>();
+        var vm = _workCardScanFactory();
 
         /*
          * IMPORTANT:
@@ -380,21 +377,61 @@ public partial class AdminShellViewModel : ViewModelBase
     private UserSession? _session;
 
     public AdminShellViewModel(
-        IServiceProvider services,
         ICompanyContext companyContext,
         ICompanyService companyService,
         ICacheSyncService cacheSync,
-        IErganiHealthCheckService erganiHealth)
+        IErganiHealthCheckService erganiHealth,
+        ErganiManager.UI.Services.ILicenseService licenseService,
+        IConnectionStateService connectionState,
+        ICredentialProtector credentialProtector,
+        Func<WorkCardScanViewModel> workCardScanFactory,
+        LanguageSelectorViewModel languageSelector,
+        Func<DashboardViewModel> dashboardFactory,
+        Func<CompaniesViewModel> companiesFactory,
+        Func<BranchesViewModel> branchesFactory,
+        Func<EmployeesViewModel> employeesFactory,
+        Func<UsersViewModel> usersFactory,
+        Func<SchedulesViewModel> schedulesFactory,
+        Func<WorkCardHistoryViewModel> workCardsFactory,
+        Func<TodayBoardViewModel> todayFactory,
+        Func<ReportsViewModel> reportsFactory,
+        Func<OvertimeViewModel> overtimeFactory,
+        Func<SubmissionLogViewModel> submissionLogFactory,
+        Func<EmailLogViewModel> emailLogFactory,
+        Func<HelpViewModel> helpFactory,
+        Func<AdministrationViewModel> administrationFactory,
+        Func<AdministrationViewModel> databaseOptionsFactory,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
-        _services = services;
         _companyContext = companyContext;
         _companyService = companyService;
         _cacheSync = cacheSync;
         _erganiHealth = erganiHealth;
-
-        LanguageSelector =
-            services.GetRequiredService<
-                LanguageSelectorViewModel>();
+        _licenseService = licenseService;
+        _connectionState = connectionState;
+        _credentialProtector = credentialProtector;
+        _workCardScanFactory = workCardScanFactory;
+        LanguageSelector = languageSelector;
+        _sectionFactories = new Dictionary<AdminSection, Func<ViewModelBase>>
+        {
+            [AdminSection.Dashboard] = () => dashboardFactory(),
+            [AdminSection.Companies] = () => companiesFactory(),
+            [AdminSection.Branches] = () => branchesFactory(),
+            [AdminSection.Employees] = () => employeesFactory(),
+            [AdminSection.Users] = () => usersFactory(),
+            [AdminSection.Schedules] = () => schedulesFactory(),
+            [AdminSection.WorkCards] = () => workCardsFactory(),
+            [AdminSection.Today] = () => todayFactory(),
+            [AdminSection.Reports] = () => reportsFactory(),
+            [AdminSection.Overtime] = () => overtimeFactory(),
+            [AdminSection.SubmissionLog] = () => submissionLogFactory(),
+            [AdminSection.EmailLog] = () => emailLogFactory(),
+            [AdminSection.Help] = () => helpFactory(),
+            [AdminSection.Administration] = () => administrationFactory(),
+            [AdminSection.DatabaseOptions] = () => databaseOptionsFactory()
+        };
 
         ApplyErganiKind(ErganiKind.Unknown);
         Loc.LanguageChanged += (_, _) =>
@@ -430,7 +467,7 @@ public partial class AdminShellViewModel : ViewModelBase
     [ObservableProperty] private bool _showEmailLog = true;
 
     /// <summary>The scan window belongs to the work card module of the license.</summary>
-    public bool ShowScanWindowButton => ErganiManager.Licensing.LicenseState.IsMenuLicensed(MenuKeys.Scan);
+    public bool ShowScanWindowButton => _licenseService.IsMenuLicensed(MenuKeys.Scan);
     [ObservableProperty] private bool _showHelp = true;
     [ObservableProperty] private bool _showAdministration;
 
@@ -473,20 +510,20 @@ public partial class AdminShellViewModel : ViewModelBase
     /// <summary>Shows only the menus the logged-in user is allowed to see.</summary>
     private void ApplyMenuAccess(UserSession session)
     {
-        ShowCompanies      = session.CanSee(MenuKeys.Companies);
-        ShowBranches       = session.CanSee(MenuKeys.Branches);
-        ShowEmployees      = session.CanSee(MenuKeys.Employees);
-        ShowUsers          = session.CanSee(MenuKeys.Users);
-        ShowSchedules      = session.CanSee(MenuKeys.Schedules);
-        ShowWorkCards      = session.CanSee(MenuKeys.WorkCards);
-        ShowScan           = session.CanSee(MenuKeys.Scan);
-        ShowToday          = session.CanSee(MenuKeys.Today);
-        ShowOvertime       = session.CanSee(MenuKeys.Overtime);
-        ShowReports        = session.CanSee(MenuKeys.Reports);
-        ShowApiLog         = session.CanSee(MenuKeys.ApiLog);
-        ShowEmailLog       = session.CanSee(MenuKeys.ApiLog);   // same permission as the API log
-        ShowHelp           = session.CanSee(MenuKeys.Help);
-        ShowAdministration = session.CanSee(MenuKeys.Administration);
+        ShowCompanies      = session.CanSee(MenuKeys.Companies, _licenseService.IsMenuLicensed);
+        ShowBranches       = session.CanSee(MenuKeys.Branches, _licenseService.IsMenuLicensed);
+        ShowEmployees      = session.CanSee(MenuKeys.Employees, _licenseService.IsMenuLicensed);
+        ShowUsers          = session.CanSee(MenuKeys.Users, _licenseService.IsMenuLicensed);
+        ShowSchedules      = session.CanSee(MenuKeys.Schedules, _licenseService.IsMenuLicensed);
+        ShowWorkCards      = session.CanSee(MenuKeys.WorkCards, _licenseService.IsMenuLicensed);
+        ShowScan           = session.CanSee(MenuKeys.Scan, _licenseService.IsMenuLicensed);
+        ShowToday          = session.CanSee(MenuKeys.Today, _licenseService.IsMenuLicensed);
+        ShowOvertime       = session.CanSee(MenuKeys.Overtime, _licenseService.IsMenuLicensed);
+        ShowReports        = session.CanSee(MenuKeys.Reports, _licenseService.IsMenuLicensed);
+        ShowApiLog         = session.CanSee(MenuKeys.ApiLog, _licenseService.IsMenuLicensed);
+        ShowEmailLog       = session.CanSee(MenuKeys.ApiLog, _licenseService.IsMenuLicensed);   // same permission as the API log
+        ShowHelp           = session.CanSee(MenuKeys.Help, _licenseService.IsMenuLicensed);
+        ShowAdministration = session.CanSee(MenuKeys.Administration, _licenseService.IsMenuLicensed);
 
         ShowMasterData = ShowCompanies || ShowBranches || ShowEmployees;
         ShowWorkingDay = ShowWorkCards || ShowScan || ShowToday;
@@ -496,8 +533,8 @@ public partial class AdminShellViewModel : ViewModelBase
     }
 
     /// <summary>The first menu the user can open (the section shown right after login).</summary>
-    private static string FirstAllowedSection(UserSession session)
-        => MenuKeys.Configurable.FirstOrDefault(session.CanSee) ?? MenuKeys.Help;
+    private string FirstAllowedSection(UserSession session)
+        => MenuKeys.Configurable.FirstOrDefault(key => session.CanSee(key, _licenseService.IsMenuLicensed)) ?? MenuKeys.Help;
 
     public async void Initialize(UserSession session)
     {
@@ -735,8 +772,8 @@ public partial class AdminShellViewModel : ViewModelBase
         // A menu hidden for this user cannot be opened (also not through a stale command).
         if (_session != null && section != AdminSection.Dashboard &&
             !(section == AdminSection.DatabaseOptions
-                ? _session.CanSee(MenuKeys.Administration)
-                : _session.CanSee(sectionName)))
+                ? _session.CanSee(MenuKeys.Administration, _licenseService.IsMenuLicensed)
+                : _session.CanSee(sectionName, _licenseService.IsMenuLicensed)))
             return;
 
         var wasCached = _sectionCache.ContainsKey(section);
@@ -751,91 +788,11 @@ public partial class AdminShellViewModel : ViewModelBase
                 section,
                 out var vm))
         {
-            vm = section switch
-            {
-                AdminSection.Dashboard =>
-                    (ViewModelBase)_services.GetRequiredService<DashboardViewModel>(),
-
-                AdminSection.Companies =>
-                    (ViewModelBase)
-                        _services
-                            .GetRequiredService<
-                                CompaniesViewModel>(),
-
-                AdminSection.Branches =>
-                    _services
-                        .GetRequiredService<
-                            BranchesViewModel>(),
-
-                AdminSection.Employees =>
-                    _services
-                        .GetRequiredService<
-                            EmployeesViewModel>(),
-
-                AdminSection.Users =>
-                    _services
-                        .GetRequiredService<
-                            UsersViewModel>(),
-
-                AdminSection.Schedules =>
-                    _services
-                        .GetRequiredService<
-                            SchedulesViewModel>(),
-
-                AdminSection.WorkCards =>
-                    _services
-                        .GetRequiredService<
-                            WorkCardHistoryViewModel>(),
-
-                AdminSection.WorkCardScan =>
-                    _services
-                        .GetRequiredService<
-                            WorkCardScanViewModel>(),
-
-                AdminSection.Today =>
-                    _services
-                        .GetRequiredService<
-                            TodayBoardViewModel>(),
-
-                AdminSection.Reports =>
-                    _services
-                        .GetRequiredService<
-                            ReportsViewModel>(),
-
-                AdminSection.Overtime =>
-                    _services
-                        .GetRequiredService<
-                            OvertimeViewModel>(),
-
-                AdminSection.SubmissionLog =>
-                    _services
-                        .GetRequiredService<
-                            SubmissionLogViewModel>(),
-
-                AdminSection.EmailLog =>
-                    _services
-                        .GetRequiredService<
-                            EmailLogViewModel>(),
-
-                AdminSection.Help =>
-                    _services
-                        .GetRequiredService<
-                            HelpViewModel>(),
-
-                AdminSection.Administration =>
-                    _services
-                        .GetRequiredService<
-                            AdministrationViewModel>(),
-
-                AdminSection.DatabaseOptions =>
-                    _services
-                        .GetRequiredService<
-                            AdministrationViewModel>(),
-
-                _ =>
-                    throw new ArgumentOutOfRangeException(
-                        nameof(section))
-            };
+            vm = section == AdminSection.WorkCardScan
+                ? _workCardScanFactory()
+                : _sectionFactories.TryGetValue(section, out var createSectionViewModel)
+                    ? createSectionViewModel()
+                    : throw new ArgumentOutOfRangeException(nameof(section));
 
             _sectionCache[section] = vm;
 

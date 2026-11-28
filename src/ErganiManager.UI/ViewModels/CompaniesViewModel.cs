@@ -258,7 +258,10 @@ IAdminSectionViewModel
         ICompanyService companyService,
         IErganiDataImportService erganiImport,
         ICacheSyncService cacheSyncService,
-        IEmailAlertService emailAlertService)
+        IEmailAlertService emailAlertService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _companyService =
             companyService;

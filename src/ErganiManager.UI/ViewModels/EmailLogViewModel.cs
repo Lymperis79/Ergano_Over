@@ -97,7 +97,10 @@ public partial class EmailLogViewModel : ViewModelBase, IAdminSectionViewModel
 
     public bool HasSelection => SelectedRow != null;
 
-    public EmailLogViewModel(IConnectionStateService connectionState)
+    public EmailLogViewModel(IConnectionStateService connectionState,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _connectionState = connectionState;
         StatusOptions.Add(Loc["EmailStatusAll"]);

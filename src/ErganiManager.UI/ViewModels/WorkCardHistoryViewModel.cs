@@ -131,7 +131,10 @@ public partial class WorkCardHistoryViewModel : ViewModelBase, IAdminSectionView
         IConnectionStateService connectionState,
         ErganiRetryService retryService,
         WorkCardLogRetryService logRetryService,
-        IErganiPortalService portalService)
+        IErganiPortalService portalService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _historyService = historyService;
         _employeeService = employeeService;

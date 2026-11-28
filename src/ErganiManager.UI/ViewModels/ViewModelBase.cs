@@ -1,5 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.Extensions.DependencyInjection;
+using System;
 
 namespace ErganiManager.UI.ViewModels;
 
@@ -16,10 +16,12 @@ public abstract class ViewModelBase : ObservableObject
     /// (bind to <c>Logo.Current</c> / <c>Logo.HasLogo</c>).</summary>
     public ErganiManager.UI.Services.CompanyLogoService Logo { get; }
 
-    protected ViewModelBase()
+    protected ViewModelBase(
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
     {
-        Loc = Program.Services.GetRequiredService<ILocalizationService>();
-        Logo = Program.Services.GetRequiredService<ErganiManager.UI.Services.CompanyLogoService>();
+        Loc = localization ?? throw new ArgumentNullException(nameof(localization));
+        Logo = logo ?? throw new ArgumentNullException(nameof(logo));
 
         // Raising PropertyChanged("Loc") alone isn't enough — Avalonia sees the same
         // ILocalizationService reference and skips re-evaluating the indexer.

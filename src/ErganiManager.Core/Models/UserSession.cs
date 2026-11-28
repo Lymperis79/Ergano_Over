@@ -56,10 +56,10 @@ public class UserSession
     public HashSet<string>? AllowedMenus { get; set; }
 
     /// <summary>Whether the menu/section with this key is available to the user.</summary>
-    public bool CanSee(string menuKey)
+    public bool CanSee(string menuKey, Func<string, bool> isMenuLicensed)
     {
         // A module that is not part of the license is closed for everybody, the super administrator included.
-        if (!ErganiManager.Licensing.LicenseState.IsMenuLicensed(menuKey)) return false;
+        if (!isMenuLicensed(menuKey)) return false;
 
         if (IsSuperAdmin) return true;                       // the super administrator can never be locked out
         if (menuKey == MenuKeys.Administration) return false; // database tools: super administrator only

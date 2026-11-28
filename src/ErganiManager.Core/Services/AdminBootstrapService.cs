@@ -10,11 +10,19 @@ public class AdminBootstrapService : IAdminBootstrapService
 {
     private readonly IConnectionStateService _connectionState;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IDbContextFactory<AppDbContext> _dbFactory;
+    private readonly IOfflineMenuStore _offlineMenuStore;
 
-    public AdminBootstrapService(IConnectionStateService connectionState, IPasswordHasher passwordHasher)
+    public AdminBootstrapService(
+        IConnectionStateService connectionState,
+        IPasswordHasher passwordHasher,
+        IDbContextFactory<AppDbContext> dbFactory,
+        IOfflineMenuStore offlineMenuStore)
     {
         _connectionState = connectionState;
         _passwordHasher = passwordHasher;
+        _dbFactory = dbFactory;
+        _offlineMenuStore = offlineMenuStore;
     }
 
     public async Task<bool> NeedsFirstAdminAsync()
@@ -23,10 +31,7 @@ public class AdminBootstrapService : IAdminBootstrapService
         if (config == null)
             return true;
 
-        var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-        DbProviderFactory.Configure(optionsBuilder, config);
-
-        await using var db = new AppDbContext(optionsBuilder.Options);
+        await using var db = await _dbFactory.CreateDbContextAsync();
         return !await db.Users.AnyAsync();
     }
 
@@ -42,10 +47,7 @@ public class AdminBootstrapService : IAdminBootstrapService
         if (config == null)
             return new BootstrapResult { Success = false, ErrorMessage = ErganiManager.Data.UiText.T("Database is not configured.") };
 
-        var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-        DbProviderFactory.Configure(optionsBuilder, config);
-
-        await using var db = new AppDbContext(optionsBuilder.Options);
+        await using var db = await _dbFactory.CreateDbContextAsync();
 
         // Guard against this ever being usable as a backdoor after go-live.
         if (await db.Users.AnyAsync())
@@ -72,9 +74,7 @@ public class AdminBootstrapService : IAdminBootstrapService
         var config = _connectionState.LoadConfig()
             ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("Database is not configured."));
 
-        var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-        DbProviderFactory.Configure(optionsBuilder, config);
-        await using var db = new AppDbContext(optionsBuilder.Options);
+        await using var db = await _dbFactory.CreateDbContextAsync();
 
         var users = await db.Users
             .Include(u => u.Company)
@@ -84,7 +84,7 @@ public class AdminBootstrapService : IAdminBootstrapService
 
         using var cache = LocalCacheDbContextFactory.Create();
         foreach (var user in users)
-            await OfflineUserCache.UpsertAsync(cache, user);
+            await OfflineUserCache.UpsertAsync(cache, user, _offlineMenuStore);
         await cache.SaveChangesAsync();
     }
 }

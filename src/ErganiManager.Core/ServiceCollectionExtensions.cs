@@ -1,5 +1,6 @@
 using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Services;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ErganiManager.Core;
@@ -15,8 +16,10 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddErganiManagerCore(this IServiceCollection services)
     {
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
+        services.AddSingleton<IOfflineMenuStore, OfflineMenuStore>();
         services.AddSingleton<ICompanyContext, CompanyContextService>();
         services.AddSingleton<IConnectionStateService, ConnectionStateService>();
+        services.AddSingleton<IDbContextFactory<ErganiManager.Data.AppDbContext>, ConfiguredAppDbContextFactory>();
         services.AddTransient<IAuthService, AuthService>();
         services.AddTransient<ICacheSyncService, CacheSyncService>();
         services.AddTransient<WorkCardIntervalAlertService>();
@@ -34,6 +37,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRoundingSettingsService, RoundingSettingsService>();
         services.AddSingleton<IPortalSettingsService, PortalSettingsService>();
         services.AddTransient<IReportService, ReportService>();
+        services.AddSingleton<ILeaveTypeService, LeaveTypeService>();
         services.AddTransient<ILeaveService, LeaveService>();
         services.AddTransient<IDatabaseMaintenanceService, DatabaseMaintenanceService>();
         services.AddTransient<IOfficialHolidayCatalogService, OfficialHolidayCatalogService>();

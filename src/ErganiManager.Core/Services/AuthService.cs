@@ -12,19 +12,25 @@ namespace ErganiManager.Core.Services;
 public class AuthService : IAuthService
 {
     private readonly IConnectionStateService _connectionState;
+    private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly ICompanyContext _companyContext;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IOfflineMenuStore _offlineMenuStore;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
         IConnectionStateService connectionState,
+        IDbContextFactory<AppDbContext> dbFactory,
         ICompanyContext companyContext,
         IPasswordHasher passwordHasher,
+        IOfflineMenuStore offlineMenuStore,
         ILogger<AuthService> logger)
     {
         _connectionState = connectionState;
+        _dbFactory = dbFactory;
         _companyContext = companyContext;
         _passwordHasher = passwordHasher;
+        _offlineMenuStore = offlineMenuStore;
         _logger = logger;
     }
 
@@ -85,14 +91,7 @@ public class AuthService : IAuthService
 
     private async Task<LoginResult> TryOnlineLoginAsync(string username, string password)
     {
-        var config = _connectionState.LoadConfig();
-        if (config == null)
-            return LoginResult.Fail(ErganiManager.Data.UiText.T("Database is not configured."));
-
-        var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-        DbProviderFactory.Configure(optionsBuilder, config);
-
-        await using var db = new AppDbContext(optionsBuilder.Options);
+        await using var db = await _dbFactory.CreateDbContextAsync();
 
         var user = await db.Users
             .Include(u => u.Company)
@@ -160,7 +159,7 @@ public class AuthService : IAuthService
             CompanyName = cachedUser.CompanyName,
             BranchId = cachedUser.BranchId,
             BranchName = cachedUser.BranchName,
-            AllowedMenus = MenuKeys.Parse(OfflineMenuStore.Get(cachedUser.SourceUserId)),
+            AllowedMenus = MenuKeys.Parse(_offlineMenuStore.Get(cachedUser.SourceUserId)),
             CanSaveCredentials = false,
             IsOfflineSession = true
         };
@@ -176,7 +175,7 @@ public class AuthService : IAuthService
         try
         {
             using var cache = LocalCacheDbContextFactory.Create();
-            await OfflineUserCache.UpsertAsync(cache, user);
+            await OfflineUserCache.UpsertAsync(cache, user, _offlineMenuStore);
             await cache.SaveChangesAsync();
         }
         catch (Exception ex)

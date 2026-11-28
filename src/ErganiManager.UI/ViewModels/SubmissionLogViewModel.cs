@@ -266,7 +266,10 @@ public partial class SubmissionLogViewModel
         IConnectionStateService connectionState,
         ErganiRetryService retryService,
         WorkCardLogRetryService logRetryService,
-        IErganiDocumentService documentService)
+        IErganiDocumentService documentService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _connectionState = connectionState;
         _retryService = retryService;

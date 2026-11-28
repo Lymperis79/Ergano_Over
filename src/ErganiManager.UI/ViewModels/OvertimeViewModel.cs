@@ -74,7 +74,10 @@ public partial class OvertimeViewModel : ViewModelBase, IAdminSectionViewModel
 
     public bool HasSelection => _selectedIds.Count > 0;
 
-    public OvertimeViewModel(IOvertimeService overtimeService, IOvertimeSubmitter overtimeSubmitter, IErganiDocumentService documentService, IEmployeeService employeeService, IBranchService branchService)
+    public OvertimeViewModel(IOvertimeService overtimeService, IOvertimeSubmitter overtimeSubmitter, IErganiDocumentService documentService, IEmployeeService employeeService, IBranchService branchService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _overtimeService = overtimeService; _overtimeSubmitter = overtimeSubmitter; _documentService = documentService; _employeeService = employeeService; _branchService = branchService;
     }

@@ -54,7 +54,9 @@ public partial class HelpViewModel : ViewModelBase, IAdminSectionViewModel
     private bool IsGreek => Loc.CurrentLanguage == AppLanguage.Greek;
     private string LanguageSuffix => IsGreek ? "el" : "en";
 
-    public HelpViewModel()
+    public HelpViewModel(ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         LoadTopics();
         Loc.LanguageChanged += (_, _) =>

@@ -153,7 +153,10 @@ public partial class TerminalViewModel : ViewModelBase
         ICacheSyncService cacheSync,
         IErganiHealthCheckService erganiHealthCheck,
         ICredentialProtector credentialProtector,
-        WorkCardIntervalAlertService intervalAlerts)
+        WorkCardIntervalAlertService intervalAlerts,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _connectionState = connectionState;
         _retryService = retryService;
