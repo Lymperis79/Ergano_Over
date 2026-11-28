@@ -79,7 +79,7 @@ public class TodayStatusService : ITodayStatusService
             .ToList();
     }
 
-    private static TodayEmployeeStatusDto Build(
+    private TodayEmployeeStatusDto Build(
         Entities.Employee emp, Entities.EmployeeSchedule? sched, List<Entities.Leave> leaves,
         List<WorkCardHistoryDto> cards, TimeOnly nowTime, bool isPastDay, TimeSpan grace, bool isOfficialHoliday, int earlyClockInWarningMinutes, int earlyClockOutWarningMinutes)
     {
