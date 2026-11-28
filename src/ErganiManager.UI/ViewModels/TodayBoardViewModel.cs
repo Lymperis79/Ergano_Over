@@ -51,7 +51,10 @@ public partial class TodayBoardViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty] private int _errorCount;
     [ObservableProperty] private int _warningCount;
 
-    public TodayBoardViewModel(ITodayStatusService statusService)
+    public TodayBoardViewModel(ITodayStatusService statusService,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _statusService = statusService;
 
