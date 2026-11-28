@@ -202,6 +202,9 @@ public static class DbSchemaUpdater
     /// </summary>
     public static async Task<IReadOnlyList<string>> EnsureUpToDateAsync(DbConfig config)
     {
+        if (config.DatabaseProvider != DatabaseProvider.SqlServer)
+            throw new NotSupportedException("Legacy main-database schema upgrades support SQL Server only.");
+
         // The connection state is re-evaluated regularly; only patch once per database.
         var key = $"{config.DatabaseProvider}|{config.SqlitePath}|{config.ConnectionString}";
         if (key == _lastCheckedKey) return Array.Empty<string>();
