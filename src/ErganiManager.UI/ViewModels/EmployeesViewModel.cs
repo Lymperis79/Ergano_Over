@@ -178,7 +178,7 @@ public partial class EmployeesViewModel : ViewModelBase, IAdminSectionViewModel
         if (_session?.CompanyId is not int companyId)
             return null;
 
-        return new EmployeeImportViewModel(_employeeService, _branchService, companyId);
+        return new EmployeeImportViewModel(_employeeService, _branchService, companyId, Loc, Logo);
     }
 
     public event EventHandler? ImportRequested;
