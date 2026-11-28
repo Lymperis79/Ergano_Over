@@ -18,7 +18,7 @@ namespace ErganiManager.UI.ViewModels;
 public enum ScheduleViewMode { Month, Week }
 
 /// <summary>One visual cell in the calendar grid.</summary>
-public partial class CalendarCellViewModel : ViewModelBase
+public partial class CalendarCellViewModel : ObservableObject
 {
     public bool IsInMonth { get; init; }
     public DateOnly? Date { get; init; }
@@ -514,7 +514,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         _leaveService   = leaveService;
         _leaveSubmitter = leaveSubmitter;
         _leaveTypes = leaveTypes;
-        Holidays = new HolidayDialogViewModel(leaveService, leaveSubmitter, documentService, leaveTypes);
+        Holidays = new HolidayDialogViewModel(leaveService, leaveSubmitter, documentService, leaveTypes, localization, logo);
         Holidays.HolidaysChanged += (_, _) => _ = RefreshCalendarAsync();
         _scheduleService   = scheduleService;
         _employeeService   = employeeService;
