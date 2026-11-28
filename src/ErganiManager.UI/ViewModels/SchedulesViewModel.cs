@@ -133,6 +133,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     private readonly IConnectionStateService _connectionState;
     private readonly IRoundingSettingsService _roundingSettings;
     private readonly ILeaveService _leaveService;
+    private readonly ILeaveTypeService _leaveTypes;
     private readonly IOvertimeService _overtimeService;
     private readonly IImportLogService _importLogService;
     private readonly IErganiPortalService _portalService;
@@ -494,6 +495,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         IEmployeeService employeeService, IBranchService branchService,
         IScheduleSubmitter scheduleSubmitter, IErganiDocumentService documentService,
         ILeaveService leaveService, ILeaveSubmitter leaveSubmitter,
+        ILeaveTypeService leaveTypes,
         IErganiPortalService portalService, IRoundingSettingsService roundingSettings,
         IOvertimeService overtimeService, IImportLogService importLogService,
         IConnectionStateService connectionState)
@@ -508,7 +510,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
             Avalonia.Threading.Dispatcher.UIThread.Post(() => OnPortalExcelDownloaded(filePath));
         _leaveService   = leaveService;
         _leaveSubmitter = leaveSubmitter;
-        Holidays = new HolidayDialogViewModel(leaveService, leaveSubmitter, documentService);
+        _leaveTypes = leaveTypes;
+        Holidays = new HolidayDialogViewModel(leaveService, leaveSubmitter, documentService, leaveTypes);
         Holidays.HolidaysChanged += (_, _) => _ = RefreshCalendarAsync();
         _scheduleService   = scheduleService;
         _employeeService   = employeeService;
@@ -989,8 +992,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                 : BuildOvertimeStatusText(sched, dayOvertime);
             official.TryGetValue(date, out var officialName);
             var userHolidayText = dayLeaves is null ? string.Empty : string.Join(" · ", dayLeaves.Select(l =>
-                (LeaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode) +
-                (LeaveTypes.Find(l.LeaveTypeCode)?.IsPaid == false ? $" ({Loc["Vm.Unpaid"]})" : string.Empty)));
+                (_leaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode) +
+                (_leaveTypes.Find(l.LeaveTypeCode)?.IsPaid == false ? $" ({Loc["Vm.Unpaid"]})" : string.Empty)));
             // Annual leave takes precedence over the imported work-schedule status in the calendar.
             var hasAnnualLeave = dayLeaves?.Any(l => string.Equals(l.LeaveTypeCode, "ΑΔΚΑΝ", StringComparison.OrdinalIgnoreCase)) == true;
             var tooltip = string.Join("\n", new[]
@@ -1091,7 +1094,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                 ? string.Empty
                 : BuildOvertimeStatusText(sched, dayOvertime);
             officialByDate.TryGetValue(d, out var officialName);
-            var userHolidayText = dayLeaves is null ? string.Empty : string.Join(" · ", dayLeaves.Select(l => LeaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode));
+            var userHolidayText = dayLeaves is null ? string.Empty : string.Join(" · ", dayLeaves.Select(l => _leaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode));
             // Annual leave takes precedence over the imported work-schedule status in the calendar.
             var hasAnnualLeave = dayLeaves?.Any(l => string.Equals(l.LeaveTypeCode, "ΑΔΚΑΝ", StringComparison.OrdinalIgnoreCase)) == true;
             var tooltip = string.Join("\n", new[]
