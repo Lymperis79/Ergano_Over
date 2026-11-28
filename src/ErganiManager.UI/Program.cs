@@ -98,6 +98,7 @@ internal static class Program
             // Messages produced by the lower layers (Data / Core / ErganiApi) are written in English
             // and translated here, in the language that is active when the message is created.
             var localization = services.GetRequiredService<ILocalizationService>();
+            ErganiManager.UI.Localization.Tr.Initialize(localization);
             ErganiManager.Data.UiText.Translator = english => localization["Core." + english];
 
             // Start the background Ergani retry service before the UI opens
