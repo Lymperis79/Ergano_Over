@@ -117,6 +117,8 @@ public class AppDbContext : DbContext
             e.Property(u => u.Role)
                 .HasConversion(v => v.ToString(), s => UserRoleText.Parse(s))
                 .HasMaxLength(20);
+
+            e.Property(u => u.CanSaveCredentials).HasDefaultValue(false).ValueGeneratedNever();
         });
 
         // ── Employee ──────────────────────────────────────────
@@ -158,6 +160,7 @@ public class AppDbContext : DbContext
             e.Property(s => s.WorkType).HasConversion<string>();
             e.Property(s => s.ScheduleType).HasConversion<string>();
             e.Property(s => s.Source).HasConversion<string>();
+            e.Property(s => s.HasPendingChange).HasDefaultValue(false).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<ScheduleChangeHistory>(e =>
@@ -197,6 +200,10 @@ public class AppDbContext : DbContext
             e.Property(b => b.OvertimeSnapshotJson).HasDefaultValue("[]").ValueGeneratedNever();
             e.Property(b => b.LeaveSnapshotJson).HasDefaultValue("[]").ValueGeneratedNever();
             e.Property(b => b.SnapshotJson).HasDefaultValue("[]").ValueGeneratedNever();
+            e.Property(b => b.IncludesHolidays).HasDefaultValue(false).ValueGeneratedNever();
+            e.Property(b => b.CopiedLeaveEntries).HasDefaultValue(0).ValueGeneratedNever();
+            e.Property(b => b.ReplacedLeaveEntries).HasDefaultValue(0).ValueGeneratedNever();
+            e.Property(b => b.ReplacedOvertimeEntries).HasDefaultValue(0).ValueGeneratedNever();
         });
 
         // ── WorkCard ──────────────────────────────────────────
@@ -215,6 +222,7 @@ public class AppDbContext : DbContext
             e.HasIndex(w => new { w.EmployeeId, w.MovementDateTime });
 
             e.Property(w => w.MovementType).HasConversion<string>();
+            e.Property(w => w.IsAutomatic).HasDefaultValue(false).ValueGeneratedNever();
         });
 
         // ── Overtime ──────────────────────────────────────────
