@@ -18,7 +18,7 @@ namespace ErganiManager.UI.Views;
 public partial class ActivationWindow : Window
 {
     private readonly bool _startup;
-    private readonly ILicenseService _licenseService;
+    private readonly ILicenseService _licenseService = null!;
 
     // Required by Avalonia's runtime XAML loader; application code uses the injected constructor below.
     public ActivationWindow()
