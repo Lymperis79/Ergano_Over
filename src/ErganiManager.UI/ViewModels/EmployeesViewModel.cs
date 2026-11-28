@@ -173,6 +173,14 @@ public partial class EmployeesViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty]
     private bool _formIsActive = true;
 
+    public EmployeeImportViewModel? CreateImportViewModel()
+    {
+        if (_session?.CompanyId is not int companyId)
+            return null;
+
+        return new EmployeeImportViewModel(_employeeService, _branchService, companyId);
+    }
+
     public event EventHandler? ImportRequested;
 
     public EmployeesViewModel(
