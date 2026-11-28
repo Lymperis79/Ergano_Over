@@ -61,7 +61,10 @@ public partial class HolidayDialogViewModel : ViewModelBase
     private int? _editingLeaveId;
 
     public HolidayDialogViewModel(
-        ILeaveService leaveService, ILeaveSubmitter leaveSubmitter, IErganiDocumentService documentService, ILeaveTypeService leaveTypes)
+        ILeaveService leaveService, ILeaveSubmitter leaveSubmitter, IErganiDocumentService documentService, ILeaveTypeService leaveTypes,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _leaveService     = leaveService;
         _leaveSubmitter   = leaveSubmitter;
