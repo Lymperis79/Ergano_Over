@@ -1085,18 +1085,28 @@ public partial class WorkCardScanViewModel :
             if (log.Success)
                 return;
 
-            log.RequestPayloadJson = System.Text.Json.JsonSerializer.Serialize(new
+            // Do not replace a real failed API attempt with a synthetic
+            // queuedOffline payload. The failed request/response, HTTP status,
+            // duration and original error are the audit details administrators
+            // need in API Log and for a later manual retry.
+            //
+            // A placeholder is created only when no API attempt/log existed
+            // (for example, a scan queued while the main API was unavailable).
+            if (string.IsNullOrWhiteSpace(log.RequestPayloadJson))
             {
-                queuedOffline = true,
-                employeeId,
-                companyId,
-                branchId,
-                movement,
-                movementDateTime = scanTime
-            });
+                log.RequestPayloadJson = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    queuedOffline = true,
+                    employeeId,
+                    companyId,
+                    branchId,
+                    movement,
+                    movementDateTime = scanTime
+                });
+                log.ErrorMessage = "Saved locally; queued and awaiting automatic submission.";
+            }
+
             log.Success = false;
-            log.ErrorMessage = "Saved locally; queued and awaiting automatic submission.";
-            log.HttpStatusCode = null;
             log.Protocol = null;
             log.SubmissionId = null;
             await db.SaveChangesAsync();
@@ -1377,8 +1387,8 @@ public partial class WorkCardScanViewModel :
             RecentScans.RemoveAt(RecentScans.Count - 1);
 
         ShowResponse(
-            true,
-            string.Format(Loc["Vm.⏳ Saved for automatic retry — {0}"], RetryEmployeeName),
+            false,
+            string.Format(Loc["Vm.⏳ Saved locally — awaiting Ergani submission — {0}"], RetryEmployeeName),
             Loc["Vm.The manual clock-in/out and selected reason have been saved locally. Ergani will be retried automatically when the connection is available."]);
 
         ClearRetryState();
