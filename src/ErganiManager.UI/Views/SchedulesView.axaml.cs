@@ -80,16 +80,6 @@ public partial class SchedulesView : UserControl
         _menuCloseTimer.Start();
     }
 
-    private void OnScheduleEmployeePickerPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (DataContext is not SchedulesViewModel vm)
-            return;
-
-        // Start a new search immediately when the user clicks into the picker,
-        // rather than making them manually delete the previous search text.
-        vm.EmployeeSearchText = string.Empty;
-    }
-
     private void OnScheduleEmployeePickerDropdownClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SchedulesViewModel vm)
