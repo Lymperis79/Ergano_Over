@@ -205,6 +205,34 @@ internal static class Program
         services.AddTransient<ViewModels.WorkCardScanViewModel>();
         services.AddTransient<Func<ViewModels.WorkCardScanViewModel>>(sp =>
             () => sp.GetRequiredService<ViewModels.WorkCardScanViewModel>());
+        services.AddTransient<Func<ViewModels.DashboardViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.DashboardViewModel>());
+        services.AddTransient<Func<ViewModels.CompaniesViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.CompaniesViewModel>());
+        services.AddTransient<Func<ViewModels.BranchesViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.BranchesViewModel>());
+        services.AddTransient<Func<ViewModels.EmployeesViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.EmployeesViewModel>());
+        services.AddTransient<Func<ViewModels.UsersViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.UsersViewModel>());
+        services.AddTransient<Func<ViewModels.SchedulesViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.SchedulesViewModel>());
+        services.AddTransient<Func<ViewModels.WorkCardHistoryViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.WorkCardHistoryViewModel>());
+        services.AddTransient<Func<ViewModels.TodayBoardViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.TodayBoardViewModel>());
+        services.AddTransient<Func<ViewModels.ReportsViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.ReportsViewModel>());
+        services.AddTransient<Func<ViewModels.OvertimeViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.OvertimeViewModel>());
+        services.AddTransient<Func<ViewModels.SubmissionLogViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.SubmissionLogViewModel>());
+        services.AddTransient<Func<ViewModels.EmailLogViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.EmailLogViewModel>());
+        services.AddTransient<Func<ViewModels.HelpViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.HelpViewModel>());
+        services.AddTransient<Func<ViewModels.AdministrationViewModel>>(sp =>
+            () => sp.GetRequiredService<ViewModels.AdministrationViewModel>());
         services.AddTransient<ViewModels.TodayBoardViewModel>();
         services.AddTransient<ViewModels.OvertimeViewModel>();
         services.AddTransient<ViewModels.ReportsViewModel>();
