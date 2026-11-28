@@ -138,6 +138,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     private readonly IImportLogService _importLogService;
     private readonly IErganiPortalService _portalService;
     private readonly ILeaveSubmitter _leaveSubmitter;
+    private readonly SchedulesViewModelCoordinator _coordinator;
     private UserSession? _session;
     // Company-wide daily threshold used by calendar overtime previews and submissions.
     private double _dailyOvertimeThresholdHours = ScheduleHours.NormalDailyHours;
@@ -253,10 +254,6 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty] private bool _isImportHistoryOpen;
     public ObservableCollection<ImportLogDto> ImportHistory { get; } = new();
 
-    // The portal service is a singleton; only the most recently created view model reacts to a download.
-    private static SchedulesViewModel? _latest;
-    private static bool _automaticPortalImportActive;
-    public static SchedulesViewModel? Latest => _latest;
     private string _portalDownloadedFile = string.Empty;
     private bool _automaticPortalImportInProgress;
     public bool LastAutomaticImportSucceeded { get; private set; }
@@ -500,15 +497,17 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         IOvertimeService overtimeService, IImportLogService importLogService,
         IConnectionStateService connectionState,
         ILocalizationService localization,
-        ErganiManager.UI.Services.CompanyLogoService logo)
+        ErganiManager.UI.Services.CompanyLogoService logo,
+        SchedulesViewModelCoordinator coordinator)
     : base(localization, logo)
     {
         _overtimeService = overtimeService;
         _importLogService = importLogService;
         _portalService  = portalService;
+        _coordinator = coordinator;
+        _coordinator.Register(this);
         _portalService.Progress += message =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() => StatusMessage = message);
-        _latest = this;
         _portalService.ExcelDownloaded += filePath =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() => OnPortalExcelDownloaded(filePath));
         _leaveService   = leaveService;
@@ -592,10 +591,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     public void SetAutomaticPortalImportMode(bool enabled)
     {
         _automaticPortalImportInProgress = enabled;
-        _automaticPortalImportActive = enabled;
+        _coordinator.SetAutomaticPortalImportActive(enabled);
     }
-
-    public static Task RefreshLatestCalendarAsync() => _latest?.RefreshAsync() ?? Task.CompletedTask;
 
     /// <summary>Imports a downloaded portal workbook through the same authoritative path as the manual import.</summary>
     public async Task<bool> ImportDownloadedAutomaticallyAsync(string filePath)
@@ -1962,7 +1959,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     /// <summary>The portal finished downloading the schedule Excel: ask whether to import it right away.</summary>
     private void OnPortalExcelDownloaded(string filePath)
     {
-        if (!ReferenceEquals(_latest, this) || _automaticPortalImportActive || _automaticPortalImportInProgress) return;
+        if (!_coordinator.IsCurrent(this) || _coordinator.AutomaticPortalImportActive || _automaticPortalImportInProgress) return;
 
         _portalDownloadedFile = filePath;
         PortalImportPromptText =
