@@ -201,6 +201,12 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     [ObservableProperty] private int _month = DateTime.Today.Month;
     [ObservableProperty] private int _weekOffset = 0; // 0 = current week
     public string MonthLabel => new DateOnly(Year, Month, 1).ToString("MMMM yyyy");
+    /// <summary>Temporary diagnostic confirming which selection and calendar collection are displayed.</summary>
+    public string CalendarDiagnosticText =>
+        $"DEBUG — Employee: {(SelectedEmployee is null ? "none" : $"{SelectedEmployee.FullName} (ID {SelectedEmployee.Id})")} | Period: {Month:00}/{Year} | Cells: {Cells.Count}";
+
+    partial void OnYearChanged(int value) => OnPropertyChanged(nameof(CalendarDiagnosticText));
+    partial void OnMonthChanged(int value) => OnPropertyChanged(nameof(CalendarDiagnosticText));
     public string WeekLabel
     {
         get
@@ -685,6 +691,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
     partial void OnSelectedEmployeeChanged(EmployeeDto? value)
     {
+        OnPropertyChanged(nameof(CalendarDiagnosticText));
+
         // AutoCompleteBox can briefly clear SelectedItem while committing a new
         // selection. Keep the current calendar during that transient null state;
         // the next non-null selection will trigger the actual refresh.
@@ -718,6 +726,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                 return;
 
             Cells.Clear();
+            OnPropertyChanged(nameof(CalendarDiagnosticText));
             _selectedDates.Clear();
             NotifySelectionChanged();
         });
@@ -1072,6 +1081,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
             Cells.Clear();
             foreach (var c in cells) Cells.Add(c);
+            OnPropertyChanged(nameof(CalendarDiagnosticText));
         });
     }
 
@@ -1170,6 +1180,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
             Cells.Clear();
             foreach (var c in cells) Cells.Add(c);
+            OnPropertyChanged(nameof(CalendarDiagnosticText));
         });
     }
 
