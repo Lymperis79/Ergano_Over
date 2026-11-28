@@ -142,6 +142,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
     private UserSession? _session;
     // Company-wide daily threshold used by calendar overtime previews and submissions.
     private double _dailyOvertimeThresholdHours = ScheduleHours.NormalDailyHours;
+    // Prevent an older asynchronous calendar load from overwriting a newer employee selection.
+    private int _calendarRefreshVersion;
 
     // ── Employee / navigation ─────────────────────────────────────────────────
     // All company employees are available for individual calendar selection, including inactive employees.
@@ -693,20 +695,43 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
     private async Task RefreshCalendarAsync()
     {
-        if (SelectedEmployee == null) return;
+        var refreshVersion = ++_calendarRefreshVersion;
+        var selectedEmployee = SelectedEmployee;
+        if (selectedEmployee == null)
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (refreshVersion == _calendarRefreshVersion)
+                    Cells.Clear();
+            });
+            return;
+        }
+
         await LoadDailyOvertimeThresholdAsync();
 
-        // The employee selection can change while the database settings are loading.
-        // Never start a calendar build with a cleared selection.
-        if (SelectedEmployee == null) return;
+        // A newer employee selection may have started another refresh while settings
+        // were loading. Only the newest request is allowed to build/update the calendar.
+        if (refreshVersion != _calendarRefreshVersion)
+            return;
+
+        selectedEmployee = SelectedEmployee;
+        if (selectedEmployee == null)
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (refreshVersion == _calendarRefreshVersion)
+                    Cells.Clear();
+            });
+            return;
+        }
 
         _selectedDates.Clear();
         NotifySelectionChanged();
 
         if (ViewMode == ScheduleViewMode.Month)
-            await BuildMonthCalendarAsync();
+            await BuildMonthCalendarAsync(selectedEmployee, refreshVersion);
         else
-            await BuildWeekCalendarAsync();
+            await BuildWeekCalendarAsync(selectedEmployee, refreshVersion);
     }
 
     private async Task LoadDailyOvertimeThresholdAsync()
@@ -938,16 +963,8 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         return warnings;
     }
 
-    private async Task BuildMonthCalendarAsync()
+    private async Task BuildMonthCalendarAsync(EmployeeDto selectedEmployee, int refreshVersion)
     {
-        // Keep a stable employee reference for the complete asynchronous build.
-        // Automatic imports can refresh the calendar while the employee picker is being updated.
-        var selectedEmployee = SelectedEmployee;
-        if (selectedEmployee == null)
-        {
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(Cells.Clear);
-            return;
-        }
 
         var first = new DateOnly(Year, Month, 1);
         var days  = DateTime.DaysInMonth(Year, Month);
@@ -1034,19 +1051,16 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (refreshVersion != _calendarRefreshVersion)
+                return;
+
             Cells.Clear();
             foreach (var c in cells) Cells.Add(c);
         });
     }
 
-    private async Task BuildWeekCalendarAsync()
+    private async Task BuildWeekCalendarAsync(EmployeeDto selectedEmployee, int refreshVersion)
     {
-        var selectedEmployee = SelectedEmployee;
-        if (selectedEmployee == null)
-        {
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(Cells.Clear);
-            return;
-        }
 
         var (from, to) = CurrentWeekRange;
         var schedules  = await _scheduleService
@@ -1135,6 +1149,9 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
 
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (refreshVersion != _calendarRefreshVersion)
+                return;
+
             Cells.Clear();
             foreach (var c in cells) Cells.Add(c);
         });
