@@ -482,7 +482,10 @@ public partial class AdministrationViewModel : ViewModelBase, IAdminSectionViewM
         IOfficialHolidayCatalogService holidayCatalog, ILeaveTypeService leaveTypes, IEmailAlertService emailAlertService,
         IInternetCheckService internetCheckService, IHttpClientFactory httpClientFactory,
         IErganiHealthCheckService erganiHealthCheckService, IConnectionStateService connectionState,
-        ICredentialProtector credentialProtector, ErganiManager.UI.Services.AutomaticDatabaseBackupService automaticBackup, ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService automaticScheduleImport)
+        ICredentialProtector credentialProtector, ErganiManager.UI.Services.AutomaticDatabaseBackupService automaticBackup, ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService automaticScheduleImport,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _maintenance = maintenance;
         _rounding = rounding;
