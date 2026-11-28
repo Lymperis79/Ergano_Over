@@ -103,7 +103,10 @@ public partial class DashboardViewModel : ViewModelBase, IAdminSectionViewModel
         IInternetCheckService internetCheck,
         IErganiHealthCheckService erganiHealth,
         ICredentialProtector credentialProtector,
-        DailyReconciliationService reconciliation)
+        DailyReconciliationService reconciliation,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _connectionState = connectionState;
         _automaticBackup = automaticBackup;
