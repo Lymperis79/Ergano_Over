@@ -42,7 +42,13 @@ public static class InstallationSettingsTransfer
             if (entry.Name == "connection.json")
             {
                 var config = JsonSerializer.Deserialize<DbConfig>(content);
-                if (config?.DatabaseProvider == DatabaseProvider.Sqlite) config.SqlitePath = Path.Combine(AppPaths.GetAppDataFolder(), "erganimanager.db");
+                if (config == null || config.DatabaseProvider != DatabaseProvider.SqlServer ||
+                    string.IsNullOrWhiteSpace(config.ConnectionString))
+                {
+                    // Older packages may contain a SQLite main-database configuration.
+                    // Do not import it into the SQL Server-only application.
+                    continue;
+                }
                 content = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
             }
             await File.WriteAllTextAsync(Path.Combine(Folder, entry.Name), content);
