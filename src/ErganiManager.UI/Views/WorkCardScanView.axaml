@@ -82,7 +82,7 @@
 
                         <Button Content="{Binding Loc[SubmitSelected]}"
                                 Command="{Binding SubmitScanCommand}"
-                                IsEnabled="{Binding !IsProcessing}"
+                                IsEnabled="{Binding CanSubmit}"
                                 Classes="accent"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
