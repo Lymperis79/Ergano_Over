@@ -46,7 +46,7 @@ public partial class AdminShellViewModel : ViewModelBase
     private readonly IConnectionStateService _connectionState;
     private readonly ICredentialProtector _credentialProtector;
     private readonly Func<WorkCardScanViewModel> _workCardScanFactory;
-    private readonly Dictionary<AdminSection, ViewModelBase> _availableSections;
+    private readonly Dictionary<AdminSection, Func<ViewModelBase>> _sectionFactories;
     private readonly ICompanyContext _companyContext;
     private readonly ICompanyService _companyService;
     private readonly ICacheSyncService _cacheSync;
@@ -384,21 +384,21 @@ public partial class AdminShellViewModel : ViewModelBase
         ICredentialProtector credentialProtector,
         Func<WorkCardScanViewModel> workCardScanFactory,
         LanguageSelectorViewModel languageSelector,
-        DashboardViewModel dashboard,
-        CompaniesViewModel companies,
-        BranchesViewModel branches,
-        EmployeesViewModel employees,
-        UsersViewModel users,
-        SchedulesViewModel schedules,
-        WorkCardHistoryViewModel workCards,
-        TodayBoardViewModel today,
-        ReportsViewModel reports,
-        OvertimeViewModel overtime,
-        SubmissionLogViewModel submissionLog,
-        EmailLogViewModel emailLog,
-        HelpViewModel help,
-        AdministrationViewModel administration,
-        AdministrationViewModel databaseOptions,
+        Func<DashboardViewModel> dashboardFactory,
+        Func<CompaniesViewModel> companiesFactory,
+        Func<BranchesViewModel> branchesFactory,
+        Func<EmployeesViewModel> employeesFactory,
+        Func<UsersViewModel> usersFactory,
+        Func<SchedulesViewModel> schedulesFactory,
+        Func<WorkCardHistoryViewModel> workCardsFactory,
+        Func<TodayBoardViewModel> todayFactory,
+        Func<ReportsViewModel> reportsFactory,
+        Func<OvertimeViewModel> overtimeFactory,
+        Func<SubmissionLogViewModel> submissionLogFactory,
+        Func<EmailLogViewModel> emailLogFactory,
+        Func<HelpViewModel> helpFactory,
+        Func<AdministrationViewModel> administrationFactory,
+        Func<AdministrationViewModel> databaseOptionsFactory,
         ILocalizationService localization,
         ErganiManager.UI.Services.CompanyLogoService logo)
     : base(localization, logo)
@@ -411,23 +411,23 @@ public partial class AdminShellViewModel : ViewModelBase
         _credentialProtector = credentialProtector;
         _workCardScanFactory = workCardScanFactory;
         LanguageSelector = languageSelector;
-        _availableSections = new Dictionary<AdminSection, ViewModelBase>
+        _sectionFactories = new Dictionary<AdminSection, Func<ViewModelBase>>
         {
-            [AdminSection.Dashboard] = dashboard,
-            [AdminSection.Companies] = companies,
-            [AdminSection.Branches] = branches,
-            [AdminSection.Employees] = employees,
-            [AdminSection.Users] = users,
-            [AdminSection.Schedules] = schedules,
-            [AdminSection.WorkCards] = workCards,
-            [AdminSection.Today] = today,
-            [AdminSection.Reports] = reports,
-            [AdminSection.Overtime] = overtime,
-            [AdminSection.SubmissionLog] = submissionLog,
-            [AdminSection.EmailLog] = emailLog,
-            [AdminSection.Help] = help,
-            [AdminSection.Administration] = administration,
-            [AdminSection.DatabaseOptions] = databaseOptions
+            [AdminSection.Dashboard] = () => dashboardFactory(),
+            [AdminSection.Companies] = () => companiesFactory(),
+            [AdminSection.Branches] = () => branchesFactory(),
+            [AdminSection.Employees] = () => employeesFactory(),
+            [AdminSection.Users] = () => usersFactory(),
+            [AdminSection.Schedules] = () => schedulesFactory(),
+            [AdminSection.WorkCards] = () => workCardsFactory(),
+            [AdminSection.Today] = () => todayFactory(),
+            [AdminSection.Reports] = () => reportsFactory(),
+            [AdminSection.Overtime] = () => overtimeFactory(),
+            [AdminSection.SubmissionLog] = () => submissionLogFactory(),
+            [AdminSection.EmailLog] = () => emailLogFactory(),
+            [AdminSection.Help] = () => helpFactory(),
+            [AdminSection.Administration] = () => administrationFactory(),
+            [AdminSection.DatabaseOptions] = () => databaseOptionsFactory()
         };
 
         ApplyErganiKind(ErganiKind.Unknown);
@@ -787,8 +787,8 @@ public partial class AdminShellViewModel : ViewModelBase
         {
             vm = section == AdminSection.WorkCardScan
                 ? _workCardScanFactory()
-                : _availableSections.TryGetValue(section, out var sectionViewModel)
-                    ? sectionViewModel
+                : _sectionFactories.TryGetValue(section, out var createSectionViewModel)
+                    ? createSectionViewModel()
                     : throw new ArgumentOutOfRangeException(nameof(section));
 
             _sectionCache[section] = vm;
