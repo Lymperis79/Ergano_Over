@@ -116,6 +116,7 @@ public partial class WorkCardScanViewModel :
      * dialog can submit exactly the same employee/movement again.
      */
     private WorkCardSubmissionRequest? _retryRequest;
+    private bool _retryIsBusinessError;
 
     private static readonly TimeSpan ScanCooldown =
         TimeSpan.FromSeconds(20);
@@ -1156,6 +1157,7 @@ public partial class WorkCardScanViewModel :
                 result.ErrorMessage ?? Loc["Vm.Ergani rejected the retry submission."]);
 
             // The retry dialog lets the operator pick a reason and send the same card again.
+            _retryIsBusinessError = result.IsBusinessError;
             OpenRetryDialog(request, name, movement, scanTime);
         }
     }
@@ -1226,6 +1228,15 @@ public partial class WorkCardScanViewModel :
         {
             var request =
                 _retryRequest;
+
+            // A transport/service failure is not retried directly from the dialog.
+            // Persist it in the same durable queue used by automatic scans, together
+            // with the operator-selected reason, then let ErganiRetryService deliver it.
+            if (!_retryIsBusinessError)
+            {
+                await QueueManualRetryAsync(request, RetryAitiologia!);
+                return;
+            }
 
             var result =
                 await _workCardSubmitter
@@ -1304,10 +1315,81 @@ public partial class WorkCardScanViewModel :
         }
     }
 
+    private async Task QueueManualRetryAsync(
+        WorkCardSubmissionRequest request, string justification)
+    {
+        using var cache = LocalCacheDbContextFactory.Create();
+        var employee = await cache.CachedEmployees
+            .FirstOrDefaultAsync(e => e.Id == request.EmployeeId);
+
+        if (employee == null || string.IsNullOrWhiteSpace(employee.BarcodeId))
+            throw new InvalidOperationException(
+                Loc["Vm.Employee barcode ID is missing. The manual scan cannot be queued."]);
+
+        var from = request.MovementDateTime.AddSeconds(-1);
+        var to = request.MovementDateTime.AddSeconds(1);
+        var queued = await cache.PendingSubmissions.FirstOrDefaultAsync(p =>
+            p.CompanyId == request.CompanyId &&
+            p.EmployeeId == request.EmployeeId &&
+            p.MovementType == request.MovementType &&
+            p.ScannedAt >= from && p.ScannedAt <= to);
+
+        if (queued == null)
+        {
+            queued = new PendingSubmission
+            {
+                EmployeeId = request.EmployeeId,
+                CompanyId = request.CompanyId,
+                BranchId = request.BranchId,
+                EmployeeBarcodeId = employee.BarcodeId,
+                MovementType = request.MovementType,
+                ScannedAt = request.MovementDateTime,
+                Synced = false,
+                LateJustification = justification
+            };
+            cache.PendingSubmissions.Add(queued);
+        }
+        else
+        {
+            if (queued.Synced || !string.IsNullOrWhiteSpace(queued.ErganiProtocol))
+                throw new InvalidOperationException(
+                    Loc["Vm.This movement has already been acknowledged by Ergani."]);
+            queued.LateJustification = justification;
+            queued.LastSyncError = null;
+            queued.ProcessingUntilUtc = null;
+        }
+
+        await cache.SaveChangesAsync();
+
+        await TryCreateQueuedWorkCardLogAsync(
+            request.EmployeeId, request.CompanyId, request.BranchId,
+            request.MovementType, request.MovementDateTime);
+
+        RecentScans.Insert(0, new ScanResultRow
+        {
+            PendingId = queued.Id,
+            ScannedAt = request.MovementDateTime,
+            EmployeeName = RetryEmployeeName,
+            MovementType = request.MovementType,
+            IsPending = true
+        });
+        while (RecentScans.Count > 50)
+            RecentScans.RemoveAt(RecentScans.Count - 1);
+
+        ShowResponse(
+            true,
+            string.Format(Loc["Vm.⏳ Saved for automatic retry — {0}"], RetryEmployeeName),
+            Loc["Vm.The manual clock-in/out and selected reason have been saved locally. Ergani will be retried automatically when the connection is available."]);
+
+        ClearRetryState();
+        _retryService.TriggerNow();
+    }
+
     private void ClearRetryState()
     {
         _retryRequest =
             null;
+        _retryIsBusinessError = false;
 
         RetryEmployeeName =
             string.Empty;
