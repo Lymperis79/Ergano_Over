@@ -498,7 +498,10 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         ILeaveTypeService leaveTypes,
         IErganiPortalService portalService, IRoundingSettingsService roundingSettings,
         IOvertimeService overtimeService, IImportLogService importLogService,
-        IConnectionStateService connectionState)
+        IConnectionStateService connectionState,
+        ILocalizationService localization,
+        ErganiManager.UI.Services.CompanyLogoService logo)
+    : base(localization, logo)
     {
         _overtimeService = overtimeService;
         _importLogService = importLogService;
