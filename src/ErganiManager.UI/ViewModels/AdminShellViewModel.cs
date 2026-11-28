@@ -773,7 +773,7 @@ public partial class AdminShellViewModel : ViewModelBase
         if (_session != null && section != AdminSection.Dashboard &&
             !(section == AdminSection.DatabaseOptions
                 ? _session.CanSee(MenuKeys.Administration, _licenseService.IsMenuLicensed)
-                : _session.CanSee(sectionName)))
+                : _session.CanSee(sectionName, _licenseService.IsMenuLicensed)))
             return;
 
         var wasCached = _sectionCache.ContainsKey(section);
