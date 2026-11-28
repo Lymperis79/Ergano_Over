@@ -182,6 +182,7 @@ internal static class Program
                               ErganiManager.UI.Localization.LocalizationService>();
 
         services.AddErganiManagerCore();
+        services.AddSingleton<ErganiManager.UI.Services.ILicenseService, ErganiManager.UI.Services.LicenseManager>();
         services.AddSingleton<ErganiManager.UI.Services.CompanyLogoService>();
         services.AddSingleton<ErganiManager.UI.Services.AutoClockOutMonitor>();
         services.AddSingleton<ErganiManager.UI.Services.AutomaticNextMonthScheduleImportService>();
