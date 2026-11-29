@@ -441,23 +441,68 @@ public sealed class ReportsWindow : UserControl
 
         customerSummaryLines = new List<string>();
         customerDetailLines = new List<string>();
+
+        // Calculate every customer's totals in two grouped database queries instead
+        // of issuing separate ledger and payment queries inside the customer loop.
+        // This removes the N+1 query pattern that made large customer lists slow.
+        var ledgerTotals = await db.LedgerEntries.AsNoTracking()
+            .GroupBy(entry => entry.CustomerId)
+            .Select(group => new
+            {
+                CustomerId = group.Key,
+                Charges = group.Sum(entry =>
+                    entry.Type == LedgerEntryType.Charge || entry.Type == LedgerEntryType.Adjustment
+                        ? entry.Amount : 0m),
+                Credits = group.Sum(entry =>
+                    entry.Type == LedgerEntryType.Payment || entry.Type == LedgerEntryType.Reversal
+                        ? entry.Amount : 0m)
+            })
+            .ToDictionaryAsync(item => item.CustomerId);
+
+        var paymentTotals = await db.Payments.AsNoTracking()
+            .GroupBy(payment => payment.CustomerId)
+            .Select(group => new
+            {
+                CustomerId = group.Key,
+                TotalPaid = group.Sum(payment => payment.Amount)
+            })
+            .ToDictionaryAsync(item => item.CustomerId);
+
+        // Fetch the detailed histories only when the user explicitly requests them.
+        // When requested, load each table once and group in memory rather than querying
+        // once per customer.
+        var ledgerDetailsByCustomer = new Dictionary<int, List<LedgerEntry>>();
+        var paymentDetailsByCustomer = new Dictionary<int, List<Payment>>();
+        if (showCustomerDetails.IsChecked == true)
+        {
+            var allLedgerDetails = await db.LedgerEntries.AsNoTracking()
+                .OrderBy(entry => entry.CustomerId)
+                .ThenBy(entry => entry.EntryDate)
+                .ToListAsync();
+            ledgerDetailsByCustomer = allLedgerDetails
+                .GroupBy(entry => entry.CustomerId)
+                .ToDictionary(group => group.Key, group => group.ToList());
+
+            var allPaymentDetails = await db.Payments.AsNoTracking()
+                .OrderBy(payment => payment.CustomerId)
+                .ThenBy(payment => payment.PaidAt)
+                .ToListAsync();
+            paymentDetailsByCustomer = allPaymentDetails
+                .GroupBy(payment => payment.CustomerId)
+                .ToDictionary(group => group.Key, group => group.ToList());
+        }
+
         decimal grandBalance = 0;
         decimal grandPayments = 0;
         var displayedCustomerCount = 0;
         foreach (var customer in customers)
         {
-            var ledger = await db.LedgerEntries.AsNoTracking()
-                .Where(entry => entry.CustomerId == customer.Id)
-                .OrderBy(entry => entry.EntryDate)
-                .ToListAsync();
-            var payments = await db.Payments.AsNoTracking()
-                .Where(payment => payment.CustomerId == customer.Id)
-                .OrderBy(payment => payment.PaidAt)
-                .ToListAsync();
-            var charges = ledger.Where(entry => entry.Type == LedgerEntryType.Charge || entry.Type == LedgerEntryType.Adjustment).Sum(entry => entry.Amount);
-            var credits = ledger.Where(entry => entry.Type == LedgerEntryType.Payment || entry.Type == LedgerEntryType.Reversal).Sum(entry => entry.Amount);
+            var charges = ledgerTotals.TryGetValue(customer.Id, out var ledgerTotal)
+                ? ledgerTotal.Charges : 0m;
+            var credits = ledgerTotal?.Credits ?? 0m;
+            var paid = paymentTotals.TryGetValue(customer.Id, out var paymentTotal)
+                ? paymentTotal.TotalPaid : 0m;
             var balance = charges - credits;
-            var paid = payments.Sum(payment => payment.Amount);
 
             if (hideZeroBalanceCustomers.IsChecked == true && balance == 0m)
                 continue;
@@ -467,6 +512,14 @@ public sealed class ReportsWindow : UserControl
             grandPayments += paid;
 
             customerSummaryLines.Add($"{customer.CustomerNumber} | {customer.FullName} | {Tr.Loc.TranslateText("Total charges")}: {charges:C} | {Tr.Loc.TranslateText("Total payments")}: {paid:C} | {Tr.Loc.TranslateText("Balance owed")}: {balance:C}");
+
+            if (showCustomerDetails.IsChecked != true)
+                continue;
+
+            ledgerDetailsByCustomer.TryGetValue(customer.Id, out var ledger);
+            paymentDetailsByCustomer.TryGetValue(customer.Id, out var payments);
+            ledger ??= new List<LedgerEntry>();
+            payments ??= new List<Payment>();
 
             customerDetailLines.Add("============================================================");
             customerDetailLines.Add($"{customer.CustomerNumber} | {customer.FullName}");
