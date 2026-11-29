@@ -20,7 +20,7 @@ namespace SPharmacyLog.UI.Views;
 public sealed class ReportsWindow : UserControl
 {
     private readonly ComboBox reportType = new() { MinWidth = 250 };
-    private readonly TextBox customerSearch = new() { MinWidth = 300, PlaceholderText = "Search customer..." };
+    private readonly TextBox customerSearch = new() { MinWidth = 300, PlaceholderText = Tr.Loc.TranslateText("Search customer...") };
     private readonly ListBox customerSuggestions = new() { MaxHeight = 190, MinWidth = 300 };
     private List<CustomerFilterOption> customerOptions = new();
     private List<CustomerFilterOption> visibleCustomerMatches = new();
