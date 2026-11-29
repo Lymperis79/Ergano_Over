@@ -209,6 +209,7 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.Property(movement => movement.PerformedBy).IsRequired().HasMaxLength(255);
             entity.Property(movement => movement.Notes);
             entity.HasIndex(movement => new { movement.MedicineId, movement.ExpiryDate, movement.MovementDate });
+            entity.HasIndex(movement => new { movement.MedicineId, movement.Id });
             entity.HasOne(movement => movement.Medicine)
                 .WithMany()
                 .HasForeignKey(movement => movement.MedicineId)
