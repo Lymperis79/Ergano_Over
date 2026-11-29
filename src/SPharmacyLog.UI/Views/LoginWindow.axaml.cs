@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using SPharmacyLog.UI.Localization;
 using SPharmacyLog.UI.ViewModels;
+using Serilog;
 
 namespace SPharmacyLog.UI.Views;
 
@@ -27,6 +28,8 @@ public partial class LoginWindow : Window
 
     private async Task InitializeLoginAsync()
     {
+        try
+        {
         await viewModel.InitializeAsync();
         var remembered = SPharmacyLog.UI.Services.RememberedLoginService.Load();
         if (remembered is not null)
@@ -38,6 +41,13 @@ public partial class LoginWindow : Window
         }
         else UsernameBox.Focus();
         ApplyTranslations();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Login initialization failed. Database may be unavailable.");
+            MessageText.Text = Tr.Loc.TranslateText("Login initialization failed. Check the database connection and application log.") + " " + ex.GetBaseException().Message;
+            UsernameBox.Focus();
+        }
     }
 
     private void ApplyTranslations()
