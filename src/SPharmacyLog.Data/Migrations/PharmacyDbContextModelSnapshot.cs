@@ -247,7 +247,7 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.HasOne(payment => payment.Customer)
                 .WithMany(customer => customer.Payments)
                 .HasForeignKey(payment => payment.CustomerId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<LedgerEntry>(entity =>
@@ -265,7 +265,7 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.HasOne(entry => entry.Customer)
                 .WithMany(customer => customer.LedgerEntries)
                 .HasForeignKey(entry => entry.CustomerId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
