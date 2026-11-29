@@ -32,13 +32,21 @@ await using (var db = new PharmacyDbContext(options))
     db.Customers.AddRange(financialCustomer, borrowingCustomer);
     await db.SaveChangesAsync();
 
-    db.Payments.Add(new Payment
-    {
-        CustomerId = financialCustomer.Id,
-        Amount = 10.25m,
-        PaidAt = DateTime.UtcNow,
-        RecordedBy = "smoke-test"
-    });
+    db.Payments.AddRange(
+        new Payment
+        {
+            CustomerId = financialCustomer.Id,
+            Amount = 10.25m,
+            PaidAt = DateTime.UtcNow,
+            RecordedBy = "smoke-test"
+        },
+        new Payment
+        {
+            CustomerId = financialCustomer.Id,
+            Amount = 2.75m,
+            PaidAt = DateTime.UtcNow,
+            RecordedBy = "smoke-test"
+        });
     db.LedgerEntries.AddRange(
         new LedgerEntry
         {
@@ -70,12 +78,14 @@ await using (var db = new PharmacyDbContext(options))
     await migrator.MigrateAsync();
 
     var payments = await db.Payments.AsNoTracking().ToListAsync();
+    var paymentTotals = payments.GroupBy(payment => payment.CustomerId)
+        .ToDictionary(group => group.Key, group => group.Sum(payment => payment.Amount));
     var ledger = await db.LedgerEntries.AsNoTracking()
         .Select(entry => new { entry.CustomerId, entry.Type, entry.Amount })
         .ToListAsync();
 
-    if (payments.Count != 1 || payments[0].Amount != 10.25m)
-        throw new Exception("SQLite migration did not preserve the payment amount.");
+    if (payments.Count != 2 || !paymentTotals.TryGetValue(financialCustomer.Id, out var paidTotal) || paidTotal != 13.00m)
+        throw new Exception("SQLite migration or in-memory decimal payment aggregation returned an incorrect result.");
 
     var totals = ledger.GroupBy(entry => entry.CustomerId)
         .ToDictionary(
@@ -117,6 +127,7 @@ await using (var db = new PharmacyDbContext(options))
     }
 
     Console.WriteLine("PASS: SQLite migration preserved payment/ledger data.");
+    Console.WriteLine("PASS: SQLite decimal payment aggregation returned 13.00.");
     Console.WriteLine("PASS: SQLite decimal aggregation returned 23.50.");
     Console.WriteLine("PASS: Borrowings.CustomerId uses ON DELETE SET NULL.");
     Console.WriteLine("PASS: financial foreign keys prevent customer deletion.");
