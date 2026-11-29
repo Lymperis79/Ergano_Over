@@ -200,8 +200,8 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.Property(movement => movement.Id).ValueGeneratedOnAdd();
             entity.Property(movement => movement.MedicineId);
             entity.Property(movement => movement.Type).HasConversion<int>();
-            entity.Property(movement => movement.Quantity).HasPrecision(18, 3);
-            entity.Property(movement => movement.CountedQuantity).HasPrecision(18, 3);
+            entity.Property(movement => movement.Quantity);
+            entity.Property(movement => movement.CountedQuantity);
             entity.Property(movement => movement.MovementDate);
             entity.Property(movement => movement.ExpiryDate);
             entity.Property(movement => movement.BarcodeScanned).HasMaxLength(64);
