@@ -97,7 +97,7 @@ public sealed class AutomaticDatabaseBackupService
             _settings.IntervalHours = intervalHours;
             _settings.RetentionCount = retentionCount;
             _settings.BackupFolder = folder;
-            _settings.LastStatus = enabled ? "Automatic backup is enabled; waiting for the next check." : "Automatic backup is disabled.";
+            _settings.LastStatus = enabled ? "Automatic backup is enabled; retention cleanup is not implemented and backup files accumulate." : "Automatic backup is disabled.";
             PersistLocked();
         }
         StatusChanged?.Invoke(this, EventArgs.Empty);
@@ -149,7 +149,7 @@ public sealed class AutomaticDatabaseBackupService
             lock (_sync)
             {
                 _settings.LastSuccessLocal = DateTime.Now;
-                _settings.LastStatus = "Last automatic backup verified: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + ". " + message;
+                _settings.LastStatus = "Last automatic backup verified: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + ". Retention cleanup is not implemented; backup files accumulate. " + message;
                 PersistLocked();
             }
             _logger.LogInformation("Automatic database backup verified at {BackupPath}", path);
