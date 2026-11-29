@@ -48,7 +48,7 @@ public sealed class LoginViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Login or first administrator creation failed for user {Username}.", Username);
+            Log.Error(ex, "Login or first administrator creation failed.");
             Message = ex.Message;
             return null;
         }
