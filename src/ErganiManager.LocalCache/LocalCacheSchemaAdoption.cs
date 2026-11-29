@@ -17,13 +17,6 @@ internal static class LocalCacheSchemaAdoption
 
     public static void EnsureMigrated(LocalCacheDbContext context, string dbPath)
     {
-        if (context.Database.HasPendingModelChanges())
-        {
-            throw new LocalCacheUpgradeException(
-                "The local-cache EF model has changes that are not represented by a migration. " +
-                "Create and review an EF migration before starting the application.");
-        }
-
         var knownMigrations = context.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
         if (!knownMigrations.Contains(InitialMigrationId))
         {
