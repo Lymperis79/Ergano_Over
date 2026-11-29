@@ -3028,7 +3028,7 @@ public partial class MainWindow : Window
         {
             var gtin = x.SerializedPackScan?.Gtin14
                 ?? (x.OriginalBarcode?.Length == 14 && x.OriginalBarcode.All(char.IsDigit) ? x.OriginalBarcode : null);
-            var text = $"{x.BorrowedAt:dd/MM/yyyy HH:mm} | BORROWING | {x.MedicineName} | Qty {x.Quantity}" +
+            var text = $"{DateTime.SpecifyKind(x.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | BORROWING | {x.MedicineName} | Qty {x.Quantity}" +
                 (gtin is null ? string.Empty : $" | GTIN {gtin}") +
                 (string.IsNullOrWhiteSpace(x.PrescriptionNumber) ? string.Empty : $" | Rx {x.PrescriptionNumber}") +
                 $" | {x.Status}";
@@ -3369,7 +3369,7 @@ public partial class MainWindow : Window
                 customerOverview.Children.Add(CreateRecordCard(
                     entry.Type == LedgerEntryType.Payment || entry.Type == LedgerEntryType.Reversal ? "↙" : "↗",
                     entry.Description ?? Tr.Loc.TranslateText(entry.Type.ToString()),
-                    new[] { $"{entry.EntryDate:dd/MM/yyyy} · {Tr.Loc.TranslateText(entry.Type.ToString())}" },
+                    new[] { $"{DateTime.SpecifyKind(entry.EntryDate, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy} · {Tr.Loc.TranslateText(entry.Type.ToString())}" },
                     entry.Amount.ToString("C"),
                     entry.Type == LedgerEntryType.Payment || entry.Type == LedgerEntryType.Reversal ? "#4B9B83" : "#C58B3B"));
         }
