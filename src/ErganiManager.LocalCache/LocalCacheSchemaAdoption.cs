@@ -348,6 +348,7 @@ internal static class LocalCacheSchemaAdoption
             FROM sqlite_master
             WHERE type = 'table'
               AND name NOT LIKE 'sqlite_%'
+              AND name <> '__EFMigrationsLock'
             ORDER BY name;
             """;
         using var reader = command.ExecuteReader();
