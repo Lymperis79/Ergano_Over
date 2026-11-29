@@ -45,6 +45,12 @@ public sealed class ReportsWindow : UserControl
         IsChecked = false,
         IsVisible = false
     };
+    private readonly CheckBox hideAllZeroAmountCustomers = new()
+    {
+        Content = Tr.Loc.TranslateText("Hide customers with all zero amounts"),
+        IsChecked = false,
+        IsVisible = false
+    };
     private readonly StackPanel customerFilterPanel = new() { Spacing = 4 };
     private readonly StackPanel dateFilterPanel = new() { Spacing = 4 };
     private readonly Button exportButton = new() { Content = Tr.Loc.TranslateText("Export to Excel"), MinWidth = 150, MinHeight = 38, IsEnabled = false };
@@ -89,6 +95,7 @@ public sealed class ReportsWindow : UserControl
             exportButton.IsEnabled = true;
         };
         hideZeroBalanceCustomers.IsCheckedChanged += async (_, _) => await GenerateReportAsync();
+        hideAllZeroAmountCustomers.IsCheckedChanged += async (_, _) => await GenerateReportAsync();
         reportType.SelectionChanged += (_, _) => { UpdateFilterVisibility(); exportButton.IsEnabled = false; };
         customerSearch.TextChanged += (_, _) =>
         {
@@ -136,6 +143,7 @@ public sealed class ReportsWindow : UserControl
         actionRow.Children.Add(exportButton);
         actionRow.Children.Add(showCustomerDetails);
         actionRow.Children.Add(hideZeroBalanceCustomers);
+        actionRow.Children.Add(hideAllZeroAmountCustomers);
 
         var summaryContent = new StackPanel { Spacing = 6 };
         summaryContent.Children.Add(new TextBlock
@@ -245,6 +253,7 @@ public sealed class ReportsWindow : UserControl
         dateFilterPanel.IsVisible = selected == "daily";
         showCustomerDetails.IsVisible = selected == "customers";
         hideZeroBalanceCustomers.IsVisible = selected == "customers";
+        hideAllZeroAmountCustomers.IsVisible = selected == "customers";
     }
 
     private async Task LoadCustomersAsync()
@@ -593,6 +602,13 @@ public sealed class ReportsWindow : UserControl
             if (hideZeroBalanceCustomers.IsChecked == true && balance == 0m)
                 continue;
 
+            // Keep a customer whenever at least one displayed amount field is non-zero.
+            // This is intentionally independent of the zero-balance filter: a customer
+            // with charges/payments but a net balance of zero is still meaningful here.
+            if (hideAllZeroAmountCustomers.IsChecked == true &&
+                charges == 0m && paid == 0m && balance == 0m)
+                continue;
+
             displayedCustomerCount++;
             grandBalance += balance;
             grandPayments += paid;
@@ -625,7 +641,9 @@ public sealed class ReportsWindow : UserControl
 
         if (displayedCustomerCount == 0)
         {
-            summary.Text = Tr.Loc.TranslateText("No customers with a non-zero balance owed.");
+            summary.Text = hideAllZeroAmountCustomers.IsChecked == true
+                ? Tr.Loc.TranslateText("No customers with non-zero amounts.")
+                : Tr.Loc.TranslateText("No customers with a non-zero balance owed.");
             RenderResults(Array.Empty<string>());
             return;
         }
