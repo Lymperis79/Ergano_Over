@@ -8,7 +8,7 @@ public static class PharmacyDb
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly object OptionsLock = new();
-    private static DbContextOptions<PharmacyDbContext>? _options;
+    private static volatile DbContextOptions<PharmacyDbContext>? _options;
     private static readonly string AppFolder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SPharmacyLog");
 
