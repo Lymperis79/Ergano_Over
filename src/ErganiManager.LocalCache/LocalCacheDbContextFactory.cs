@@ -10,20 +10,39 @@ public static class LocalCacheDbContextFactory
     // maintenance operations from racing each other.
     internal static readonly object MigrationGate = new();
 
+    // Migrations/adoption only need to run once for each database path per process.
+    // The value is assigned only after successful initialization and cleared by cache deletion.
+    private static string? _migratedDbPath;
+
     /// <summary>
-    /// Opens the durable local SQLite cache and applies EF Core migrations.
-    /// Existing pre-migrations databases are adopted only after exact schema validation.
+    /// Opens the durable local SQLite cache and applies EF Core migrations once per database path
+    /// per process. Existing pre-migrations databases are adopted only after exact schema validation.
     /// No existing cache is deleted or rebuilt automatically.
     /// </summary>
     public static LocalCacheDbContext Create()
     {
-        var dbPath = AppPaths.GetLocalCacheDbPath();
+        var dbPath = Path.GetFullPath(AppPaths.GetLocalCacheDbPath());
         LocalCacheDbContext? context = null;
 
         try
         {
             context = new LocalCacheDbContext(BuildOptions(dbPath));
-            LocalCacheSchemaAdoption.EnsureMigrated(context, dbPath);
+
+            lock (MigrationGate)
+            {
+                var pathComparison = OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+
+                if (!string.Equals(_migratedDbPath, dbPath, pathComparison))
+                {
+                    LocalCacheSchemaAdoption.EnsureMigrated(context, dbPath);
+
+                    // Record initialization only after adoption/migration and validation succeed.
+                    _migratedDbPath = dbPath;
+                }
+            }
+
             return context;
         }
         catch (LocalCacheUpgradeException)
@@ -53,7 +72,12 @@ public static class LocalCacheDbContextFactory
     {
         lock (MigrationGate)
         {
-            var dbPath = AppPaths.GetLocalCacheDbPath();
+            var dbPath = Path.GetFullPath(AppPaths.GetLocalCacheDbPath());
+
+            // Invalidate initialization state before deleting/rebuilding the database.
+            // If deletion fails, the next Create() will retry safe initialization.
+            _migratedDbPath = null;
+
             return RebuildCore(dbPath, backup);
         }
     }
