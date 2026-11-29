@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -280,6 +281,16 @@ public sealed class ReportsWindow : UserControl
         catch (OperationCanceledException) { }
     }
 
+    private static readonly CompareInfo GreekSearch = CultureInfo.GetCultureInfo("el-GR").CompareInfo;
+    private const CompareOptions GreekSearchOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+
+    private static bool ContainsGreekInsensitive(string? source, string? value) =>
+        !string.IsNullOrEmpty(source) && !string.IsNullOrEmpty(value)
+        && GreekSearch.IndexOf(source, value, GreekSearchOptions) >= 0;
+
+    private static bool EqualsGreekInsensitive(string? left, string? right) =>
+        GreekSearch.Compare(left ?? string.Empty, right ?? string.Empty, GreekSearchOptions) == 0;
+
     private void FilterCustomers(string searchText)
     {
         var query = searchText.Trim();
@@ -289,7 +300,7 @@ public sealed class ReportsWindow : UserControl
             customerSuggestions.IsVisible = false;
             return;
         }
-        var matches = customerOptions.Where(option => option.SearchText.Contains(query, StringComparison.CurrentCultureIgnoreCase)).Take(100).ToArray();
+        var matches = customerOptions.Where(option => ContainsGreekInsensitive(option.SearchText, query)).Take(100).ToArray();
         customerSuggestions.SelectedIndex = -1;
         visibleCustomerMatches = matches.ToList();
         customerSuggestions.ItemsSource = matches.Select(option => option.Display).ToArray();
@@ -409,9 +420,9 @@ public sealed class ReportsWindow : UserControl
                 if (!string.IsNullOrWhiteSpace(selectedDisplay))
                 {
                     customers = allCustomers.Where(customer =>
-                        string.Equals($"{customer.CustomerNumber} | {customer.FullName}", selectedDisplay, StringComparison.CurrentCultureIgnoreCase)
-                        || string.Equals(customer.FullName, selectedDisplay, StringComparison.CurrentCultureIgnoreCase)
-                        || string.Equals(customer.CustomerNumber, selectedDisplay, StringComparison.CurrentCultureIgnoreCase))
+                        EqualsGreekInsensitive($"{customer.CustomerNumber} | {customer.FullName}", selectedDisplay)
+                        || EqualsGreekInsensitive(customer.FullName, selectedDisplay)
+                        || EqualsGreekInsensitive(customer.CustomerNumber, selectedDisplay))
                         .ToList();
                 }
             }
@@ -419,10 +430,11 @@ public sealed class ReportsWindow : UserControl
         else if (!string.IsNullOrWhiteSpace(searchText))
         {
             customers = allCustomers.Where(customer =>
-                string.Join(" ", new[] { customer.CustomerNumber, customer.FullName, customer.Address, customer.Postcode, customer.City, customer.Telephone, customer.Phone, customer.Amka, customer.Insurance }
-                    .Where(value => !string.IsNullOrWhiteSpace(value)))
-                .Contains(searchText, StringComparison.CurrentCultureIgnoreCase)
-                || $"{customer.CustomerNumber} | {customer.FullName}".Contains(searchText, StringComparison.CurrentCultureIgnoreCase))
+                ContainsGreekInsensitive(
+                    string.Join(" ", new[] { customer.CustomerNumber, customer.FullName, customer.Address, customer.Postcode, customer.City, customer.Telephone, customer.Phone, customer.Amka, customer.Insurance }
+                        .Where(value => !string.IsNullOrWhiteSpace(value))),
+                    searchText)
+                || ContainsGreekInsensitive($"{customer.CustomerNumber} | {customer.FullName}", searchText))
                 .ToList();
         }
         else
