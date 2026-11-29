@@ -767,10 +767,10 @@ public sealed class ReportsWindow : UserControl
         {
             var borrowedToday = borrowing.BorrowedAt >= dayStartUtc && borrowing.BorrowedAt < dayEndUtc;
             var returnedToday = borrowing.ReturnedAt.HasValue && borrowing.ReturnedAt.Value >= dayStartUtc && borrowing.ReturnedAt.Value < dayEndUtc;
-            var activity = borrowedToday && returnedToday ? "Borrowed and returned" : borrowedToday ? "Borrowed" : "Returned";
+            var activity = Tr.Loc.TranslateText(borrowedToday && returnedToday ? "Borrowed and returned" : borrowedToday ? "Borrowed" : "Returned");
             var activityTime = returnedToday && !borrowedToday ? borrowing.ReturnedAt!.Value : borrowing.BorrowedAt;
             var localActivityTime = DateTime.SpecifyKind(activityTime, DateTimeKind.Utc).ToLocalTime();
-            lines.Add($"  {localActivityTime:HH:mm} | {activity} | {borrowing.Customer?.CustomerNumber} | {borrowing.Customer?.FullName} | {borrowing.MedicineName} | Qty {borrowing.Quantity} | {borrowing.Status}");
+            lines.Add($"  {localActivityTime:HH:mm} | {activity} | {borrowing.Customer?.CustomerNumber} | {borrowing.Customer?.FullName} | {borrowing.MedicineName} | {Tr.Loc.TranslateText("Qty")} {borrowing.Quantity} | {Tr.Loc.TranslateText(borrowing.Status.ToString())}");
         }
         if (borrowings.Count == 0) lines.Add("  " + Tr.Loc.TranslateText("No medicine borrowing or return activity on this date."));
 
