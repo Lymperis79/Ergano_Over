@@ -3,11 +3,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using MySqlConnector;
 using System.Text.RegularExpressions;
+using System.Collections.Concurrent;
 
 namespace SPharmacyLog.Data;
 
 public static class DbProviderFactory
 {
+    private static readonly ConcurrentDictionary<string, ServerVersion> MariaServerVersions = new(StringComparer.Ordinal);
     public static void Configure(DbContextOptionsBuilder builder, DbConfig config)
     {
         // This application deliberately shares one provider-neutral migration history
@@ -35,7 +37,8 @@ public static class DbProviderFactory
             case DatabaseProvider.MariaDb:
                 if (string.IsNullOrWhiteSpace(config.ConnectionString))
                     throw new InvalidOperationException("A MariaDB connection string is required.");
-                builder.UseMySql(config.ConnectionString, ServerVersion.AutoDetect(config.ConnectionString));
+                var serverVersion = MariaServerVersions.GetOrAdd(config.ConnectionString, connectionString => ServerVersion.AutoDetect(connectionString));
+                builder.UseMySql(config.ConnectionString, serverVersion);
                 break;
             default:
                 throw new NotSupportedException($"Unsupported database provider: {config.DatabaseProvider}");
