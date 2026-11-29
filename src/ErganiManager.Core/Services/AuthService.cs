@@ -291,7 +291,6 @@ public class AuthService : IAuthService
         {
             using var cache = LocalCacheDbContextFactory.Create();
             await OfflineUserCache.UpsertAsync(cache, user, _offlineMenuStore);
-            await cache.SaveChangesAsync();
         }
         catch (Exception ex)
         {
