@@ -78,9 +78,9 @@ internal static class Program
 
     private static void ShowFatalError(Exception exception)
     {
-        var message = $"{ApplicationBranding.Name} could not continue due to an unexpected error.\\n\\n" +
+        var message = $"{ApplicationBranding.Name} could not continue due to an unexpected error.\n\n" +
             exception.GetBaseException().Message +
-            "\\n\\nCheck the application log in %LOCALAPPDATA%\\\\SPharmacyLog\\\\Logs.";
+            "\n\nCheck the application log in %LOCALAPPDATA%\\SPharmacyLog\\Logs.";
         if (OperatingSystem.IsWindows())
         {
             try { MessageBoxW(IntPtr.Zero, message, ApplicationBranding.Name + " - Startup Error", 0x10); }
