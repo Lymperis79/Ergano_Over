@@ -133,9 +133,18 @@ await using (var db = new PharmacyDbContext(options))
             throw new Exception($"{table}.CustomerId foreign key is not ON DELETE RESTRICT.");
     }
 
-    // Exercise the database-level financial protection only in this disposable in-memory DB.
+    // Exercise the global hard-delete trigger on a customer with no dependent records.
+    var emptyCustomer = new Customer
+    {
+        CustomerNumber = "SMOKE-003",
+        FullName = "SQLite No Delete Test",
+        Phone = "000"
+    };
+    db.Customers.Add(emptyCustomer);
+    await db.SaveChangesAsync();
+
     await using var deleteCommand = connection.CreateCommand();
-    deleteCommand.CommandText = $"DELETE FROM Customers WHERE Id = {financialCustomer.Id};";
+    deleteCommand.CommandText = $"DELETE FROM Customers WHERE Id = {emptyCustomer.Id};";
     try
     {
         await deleteCommand.ExecuteNonQueryAsync();
@@ -143,7 +152,7 @@ await using (var db = new PharmacyDbContext(options))
     }
     catch (SqliteException)
     {
-        // Expected: the financial foreign keys prevent deletion.
+        // Expected: the database trigger prevents every customer hard-delete.
     }
 
     Console.WriteLine("PASS: SQLite migration preserved payment/ledger data.");
