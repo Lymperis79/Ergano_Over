@@ -24,7 +24,7 @@ public sealed class AppearanceWindow : Window
         var themes = new WrapPanel();
         foreach (var preset in AppearanceService.Presets)
         {
-            var button = new Button { Content = preset.Key, Padding = new Thickness(12, 8), MinWidth = 105, Margin = new Thickness(4) };
+            var button = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(preset.Key), Padding = new Thickness(12, 8), MinWidth = 105, Margin = new Thickness(4) };
             button.Click += (_, _) => AppearanceService.Choose(theme: preset.Key);
             themes.Children.Add(button);
         }
