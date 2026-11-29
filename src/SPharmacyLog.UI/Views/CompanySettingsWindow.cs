@@ -26,7 +26,7 @@ public sealed class CompanySettingsWindow : UserControl
         companyName = new TextBox
         {
             Text = settings.Name,
-            PlaceholderText = "Enter company name",
+            PlaceholderText = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Enter company name"),
             MinHeight = 38
         };
 
@@ -47,9 +47,9 @@ public sealed class CompanySettingsWindow : UserControl
             catch { }
         }
 
-        var browse = new Button { Content = "Choose logo…", MinWidth = 120 };
+        var browse = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Choose logo…"), MinWidth = 120 };
         browse.Click += async (_, _) => await ChooseLogoAsync();
-        var clear = new Button { Content = "Remove logo", MinWidth = 110 };
+        var clear = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Remove logo"), MinWidth = 110 };
         clear.Click += (_, _) =>
         {
             selectedLogo = null;
@@ -59,11 +59,11 @@ public sealed class CompanySettingsWindow : UserControl
             logoPreview.IsVisible = false;
         };
 
-        var save = new Button { Content = "Save", Classes = { "accent" }, MinWidth = 100 };
+        var save = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Save"), Classes = { "accent" }, MinWidth = 100 };
         save.Click += (_, _) =>
         {
             CompanySettingsService.Save(companyName.Text ?? "", selectedLogo, selectedExtension, removeLogo);
-            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved.");
+            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved."));
             SettingsSaved?.Invoke();
         };
 
@@ -86,11 +86,11 @@ public sealed class CompanySettingsWindow : UserControl
             Spacing = 12,
             Children =
             {
-                new TextBlock { Text = "Company identity", FontSize = 21, FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = "Company name" },
+                new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Company identity"), FontSize = 21, FontWeight = FontWeight.SemiBold },
+                new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Company name") },
                 companyName,
-                new TextBlock { Text = "Company logo (optional)", FontWeight = FontWeight.SemiBold },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { logoPreview, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 8, Children = { logoActions, new TextBlock { Text = "PNG, JPG or BMP image", Foreground = Brushes.LightGray, FontSize = 12 } } } } },
+                new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Company logo (optional)"), FontWeight = FontWeight.SemiBold },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { logoPreview, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 8, Children = { logoActions, new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("PNG, JPG or BMP image"), Foreground = Brushes.LightGray, FontSize = 12 } } } } },
                 buttons,
                 saveStatus
             }
@@ -103,11 +103,11 @@ public sealed class CompanySettingsWindow : UserControl
         if (storage is null) return;
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose company logo",
+            Title = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Choose company logo"),
             AllowMultiple = false,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Image files") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp" } }
+                new FilePickerFileType("Image files") { Patterns = new[] { "*.pngSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.jpgSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.jpegSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.bmp" } }
             }
         });
         var file = files.FirstOrDefault();
