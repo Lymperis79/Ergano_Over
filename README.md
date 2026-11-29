@@ -1,17 +1,15 @@
 # Ergani Manager
 
-Multi-tenant C# desktop application for managing Greek Ergani labour API submissions —
-work cards (clock-in/out), schedules, and overtime. Runs on **Windows** and **Linux**.
+Multi-tenant C# desktop application for managing Greek Ergani labour API submissions — work cards (clock-in/out), schedules, and overtime. Runs on **Windows** and **Linux**.
 
 ## Prerequisites
 
 | Dependency | Version | Notes |
 |---|---|---|
 | .NET SDK | **10.0** | https://dotnet.microsoft.com/download/dotnet/10.0 |
-| SQL Server Express | Any | Only if using SQL Server provider |
-| MariaDB | 10.6+ | Only if using MariaDB provider |
+| Microsoft SQL Server | SQL Server Express, Standard, or Enterprise | Required for the main Ergani database |
 
-SQLite requires no external installation — it is the default and recommended option.
+The **main Ergani database is SQL Server only**. SQLite is used separately for the local offline cache and stores pending scans and synchronization state.
 
 ## First Run
 
@@ -19,52 +17,43 @@ SQLite requires no external installation — it is the default and recommended o
 dotnet run --project src/ErganiManager.UI
 ```
 
-On first launch the Database Setup wizard appears. Choose SQLite and click Save & Continue.
-You will then be prompted to create the first administrator account.
+On first launch the Database Setup wizard appears. Configure a SQL Server instance/database and choose Windows Authentication or SQL Server authentication. On a new installation, the app creates the database if the SQL Server account has permission, applies EF Core migrations, and then prompts you to create the first administrator.
 
-## EF Core Migrations Tools
+## EF Core Migrations
 
-Install the dotnet-ef CLI tool matching EF Core 10:
+EF Core 10 migrations are used for the main SQL Server database.
 
-```bash
-dotnet tool install --global dotnet-ef --version 10.0.9
+Check whether the model has pending changes:
+
+```powershell
+dotnet ef migrations has-pending-model-changes --project src/ErganiManager.Data --startup-project src/ErganiManager.Data --framework net10.0 --context AppDbContext
 ```
 
-Generate migrations per provider:
+Generate a migration after changing the data model:
 
-```bash
-cd src/ErganiManager.Data
-dotnet ef migrations add InitialCreate -- --provider Sqlite      # default, no DB needed
-dotnet ef migrations add InitialCreate -- --provider SqlServer
-dotnet ef migrations add InitialCreate -- --provider MariaDb
+```powershell
+dotnet ef migrations add MigrationName --project src/ErganiManager.Data --startup-project src/ErganiManager.Data --framework net10.0 --context AppDbContext --output-dir Migrations
 ```
 
-## MariaDB Provider Note
+The application checks for and applies pending migrations automatically at startup through EF Core. Existing deployed databases must already have the `InitialSqlServer` migration recorded in `__EFMigrationsHistory`; the application no longer contains a legacy schema-upgrade or migration-baselining path.
 
-Official Pomelo.EntityFrameworkCore.MySql does not yet support EF Core 10
-(tracked at https://github.com/PomeloFoundation/Pomelo.EntityFrameworkCore.MySql/issues/2007).
+Before deploying a release that contains new migrations, take and verify a SQL Server backup of each production database. Then deploy the release and let the application apply the pending migrations. Use EF CLI to apply migrations only to development/test databases; do not run `dotnet ef database update` against production databases.
 
-This project currently uses **Microting.EntityFrameworkCore.MySql 10.0.8**, a community
-fork that is a drop-in replacement (same namespace, same API). Once the official Pomelo
-10.x release lands, update the package reference in
-`src/ErganiManager.Data/ErganiManager.Data.csproj` and remove the Microting package.
+## Backups
+
+Manual and automatic backups use SQL Server native `.bak` files. Backup destination paths are interpreted on the **SQL Server host**, not necessarily on the computer running Ergani Manager. Configure a folder that the SQL Server service account can write to, and verify backups after creation. Automatic backup scheduling runs only while Ergani Manager is open. Retention cleanup is currently not implemented; old backup files must be removed manually.
 
 ## Publishing
 
-### Windows (self-contained EXE)
+### Windows
 
 ```powershell
-.\build\publish-windows.ps1 -Version 1.0.0
-# Output: build\publish\win-x64\ErganiManager.exe
+.\publish-win.bat
 ```
 
-### Linux (self-contained binary)
+### Linux
 
-```bash
-bash build/publish-linux.sh 1.0.0
-# Output: build/publish/linux-x64/ErganiManager
-sudo bash build/install-linux.sh   # optional system install
-```
+Use the repository's Linux publish/install scripts.
 
 ## Ergani API Endpoints
 
@@ -78,23 +67,19 @@ src/ErganiManager.ErganiApi/ErganiEndpoints.cs
 
 ```
 src/
-  ErganiManager.Data/        # EF Core 10 + multi-provider DbContext (.NET 10)
-  ErganiManager.LocalCache/  # Always-on SQLite cache for offline support (.NET 10)
+  ErganiManager.Data/        # EF Core 10 + SQL Server main database
+  ErganiManager.LocalCache/  # SQLite offline cache
   ErganiManager.Core/        # Business logic, services, interfaces (.NET 10)
-  ErganiManager.ErganiApi/   # HTTP client, MailKit email, credential encryption (.NET 10)
-  ErganiManager.UI/          # Avalonia UI 11.3 MVVM (.NET 10)
-build/
-  publish-windows.ps1
-  publish-linux.sh
-  install-linux.sh
+  ErganiManager.ErganiApi/   # HTTP client, MailKit email, credential encryption
+  ErganiManager.UI/          # Avalonia desktop UI (.NET 10)
 ```
 
-## Configuration (auto-created on first run)
+## Configuration
 
-- **Windows**: `%AppData%\ErganiManager\`
-- **Linux**: `~/.config/ErganiManager/`
+- Windows: `%AppData%\\ErganiManager\\`
+- Linux: `~/.config/ErganiManager/`
 
-Files: `connection.json`, `local_cache.db`, `.keyfile` (Linux only), `logs/`
+Files include `connection.json`, local cache database, settings, and logs.
 
 ## Licence
 

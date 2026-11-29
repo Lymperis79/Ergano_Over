@@ -1,109 +1,57 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
-using MySqlConnector;
 using System.Text.RegularExpressions;
 
 namespace ErganiManager.Data;
 
+/// <summary>
+/// Configures and probes the SQL Server main database.
+/// SQLite is used separately by ErganiManager.LocalCache and is not a main database provider.
+/// </summary>
 public static class DbProviderFactory
 {
     public static void Configure(DbContextOptionsBuilder builder, DbConfig config)
     {
-        switch (config.DatabaseProvider)
-        {
-            case DatabaseProvider.Sqlite:
-                var path = config.SqlitePath
-                    ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("SqlitePath must be set for the Sqlite provider."));
-                builder.UseSqlite($"Data Source={path}");
-                break;
+        EnsureSqlServerOnly(config);
+        if (string.IsNullOrWhiteSpace(config.ConnectionString))
+            throw new InvalidOperationException(ErganiManager.Data.UiText.T("ConnectionString must be set for the SqlServer provider."));
 
-            case DatabaseProvider.SqlServer:
-                if (string.IsNullOrWhiteSpace(config.ConnectionString))
-                    throw new InvalidOperationException(ErganiManager.Data.UiText.T("ConnectionString must be set for the SqlServer provider."));
-                builder.UseSqlServer(config.ConnectionString);
-                break;
-
-            case DatabaseProvider.MariaDb:
-                if (string.IsNullOrWhiteSpace(config.ConnectionString))
-                    throw new InvalidOperationException(ErganiManager.Data.UiText.T("ConnectionString must be set for the MariaDb provider."));
-                builder.UseMySql(
-                    config.ConnectionString,
-                    ServerVersion.AutoDetect(config.ConnectionString));
-                break;
-
-            default:
-                throw new NotSupportedException($"Unknown database provider: {config.DatabaseProvider}");
-        }
+        builder.UseSqlServer(config.ConnectionString);
     }
 
     /// <summary>
-    /// Creates the configured server-side database when the server is reachable but
-    /// the application database does not exist yet. For SQLite there is nothing to
-    /// create here; EF creates the file when the schema is applied.
+    /// Creates the configured SQL Server database when the server is reachable but
+    /// the application database does not exist yet.
     /// </summary>
     public static async Task EnsureDatabaseExistsAsync(DbConfig config)
     {
-        switch (config.DatabaseProvider)
+        EnsureSqlServerOnly(config);
+
+        var cs = config.ConnectionString
+            ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("ConnectionString must be set for the SqlServer provider."));
+        var builder = new SqlConnectionStringBuilder(cs);
+        var database = builder.InitialCatalog;
+        if (string.IsNullOrWhiteSpace(database))
+            throw new InvalidOperationException(ErganiManager.Data.UiText.T("SQL Server database name is required."));
+        ValidateDatabaseName(database);
+
+        var serverBuilder = new SqlConnectionStringBuilder(cs)
         {
-            case DatabaseProvider.Sqlite:
-            {
-                var sqlitePath = config.SqlitePath
-                    ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("SqlitePath must be set for the Sqlite provider."));
-                var dir = Path.GetDirectoryName(sqlitePath);
-                if (!string.IsNullOrEmpty(dir))
-                    Directory.CreateDirectory(dir);
-                // Opening a connection creates the (empty) database file.
-                await using var sqliteConnection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={sqlitePath}");
-                await sqliteConnection.OpenAsync();
-                return;
-            }
+            InitialCatalog = "master"
+        };
+        await using var connection = new SqlConnection(serverBuilder.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"IF DB_ID(N'{database.Replace("'", "''")}') IS NULL CREATE DATABASE [{database.Replace("]", "]]")}]";
+        await command.ExecuteNonQueryAsync();
+    }
 
-            case DatabaseProvider.SqlServer:
-            {
-                var cs = config.ConnectionString
-                    ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("ConnectionString must be set for the SqlServer provider."));
-                var builder = new SqlConnectionStringBuilder(cs);
-                var database = builder.InitialCatalog;
-                if (string.IsNullOrWhiteSpace(database))
-                    throw new InvalidOperationException(ErganiManager.Data.UiText.T("SQL Server database name is required."));
-                ValidateDatabaseName(database);
-
-                var serverBuilder = new SqlConnectionStringBuilder(cs)
-                {
-                    InitialCatalog = "master"
-                };
-                await using var connection = new SqlConnection(serverBuilder.ConnectionString);
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = $"IF DB_ID(N'{database.Replace("'", "''")}') IS NULL CREATE DATABASE [{database.Replace("]", "]]" )}]";
-                await command.ExecuteNonQueryAsync();
-                return;
-            }
-
-            case DatabaseProvider.MariaDb:
-            {
-                var cs = config.ConnectionString
-                    ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("ConnectionString must be set for the MariaDB provider."));
-                var builder = new MySqlConnectionStringBuilder(cs);
-                var database = builder.Database;
-                if (string.IsNullOrWhiteSpace(database))
-                    throw new InvalidOperationException(ErganiManager.Data.UiText.T("MariaDB database name is required."));
-                ValidateDatabaseName(database);
-
-                var serverBuilder = new MySqlConnectionStringBuilder(cs)
-                {
-                    Database = string.Empty
-                };
-                await using var connection = new MySqlConnection(serverBuilder.ConnectionString);
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = $"CREATE DATABASE IF NOT EXISTS `{database.Replace("`", "``")}`";
-                await command.ExecuteNonQueryAsync();
-                return;
-            }
-
-            default:
-                throw new NotSupportedException($"Unknown database provider: {config.DatabaseProvider}");
+    private static void EnsureSqlServerOnly(DbConfig config)
+    {
+        if (config.DatabaseProvider != DatabaseProvider.SqlServer)
+        {
+            throw new NotSupportedException(
+                "The main Ergani database supports SQL Server only. SQLite remains reserved for the local offline cache.");
         }
     }
 
@@ -114,10 +62,8 @@ public static class DbProviderFactory
     }
 
     /// <summary>
-    /// Tests whether the configured DATABASE exists and a connection can be opened.
+    /// Tests whether the configured SQL Server database exists and accepts connections.
     /// Does not create or migrate the schema.
-    /// (CanConnectAsync returns false instead of throwing when the server is down or
-    /// the database does not exist, so its result must be checked.)
     /// </summary>
     public static async Task<(bool Success, string? ErrorMessage)> TestConnectionAsync(DbConfig config)
     {
@@ -140,45 +86,21 @@ public static class DbProviderFactory
     }
 
     /// <summary>
-    /// Tests whether the database SERVER is reachable, without requiring the application
-    /// database to exist yet (used by the setup wizard before the database is created).
+    /// Tests whether the SQL Server instance is reachable without requiring the
+    /// application database to exist yet (used by the setup wizard).
     /// </summary>
     public static async Task<(bool Success, string? ErrorMessage)> TestServerAsync(DbConfig config)
     {
         try
         {
-            switch (config.DatabaseProvider)
+            EnsureSqlServerOnly(config);
+            var cs = new SqlConnectionStringBuilder(config.ConnectionString)
             {
-                case DatabaseProvider.Sqlite:
-                {
-                    var path = config.SqlitePath
-                        ?? throw new InvalidOperationException(ErganiManager.Data.UiText.T("SqlitePath must be set for the Sqlite provider."));
-                    var dir = Path.GetDirectoryName(path);
-                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                    return (true, null);
-                }
-
-                case DatabaseProvider.SqlServer:
-                {
-                    var cs = new SqlConnectionStringBuilder(config.ConnectionString) { InitialCatalog = "master" };
-                    await using var c = new SqlConnection(cs.ConnectionString);
-                    await c.OpenAsync();
-                    return (true, null);
-                }
-
-                case DatabaseProvider.MariaDb:
-                {
-                    if (string.IsNullOrWhiteSpace(config.ConnectionString))
-                        throw new InvalidOperationException(ErganiManager.Data.UiText.T("ConnectionString must be set for the MariaDB provider."));
-                    var cs = new MySqlConnectionStringBuilder(config.ConnectionString) { Database = string.Empty };
-                    await using var c = new MySqlConnection(cs.ConnectionString);
-                    await c.OpenAsync();
-                    return (true, null);
-                }
-
-                default:
-                    return (false, $"Unknown database provider: {config.DatabaseProvider}");
-            }
+                InitialCatalog = "master"
+            };
+            await using var connection = new SqlConnection(cs.ConnectionString);
+            await connection.OpenAsync();
+            return (true, null);
         }
         catch (Exception ex)
         {

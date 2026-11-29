@@ -12,8 +12,8 @@ namespace ErganiManager.UI.Services;
 
 /// <summary>
 /// In-process automatic backup scheduler. It runs only while Ergani Manager is running.
-/// The initial implementation intentionally supports SQLite; server-side backup paths
-/// need provider-specific handling before SQL Server/MariaDB can safely use retention.
+/// SQL Server backups are written by the database server, so BackupFolder must be a
+/// directory accessible to SQL Server. Local filesystem retention is not attempted.
 /// </summary>
 public sealed class AutomaticDatabaseBackupService
 {
@@ -97,7 +97,7 @@ public sealed class AutomaticDatabaseBackupService
             _settings.IntervalHours = intervalHours;
             _settings.RetentionCount = retentionCount;
             _settings.BackupFolder = folder;
-            _settings.LastStatus = enabled ? "Automatic backup is enabled; waiting for the next check." : "Automatic backup is disabled.";
+            _settings.LastStatus = enabled ? "Automatic backup is enabled; retention cleanup is not implemented and backup files accumulate." : "Automatic backup is disabled.";
             PersistLocked();
         }
         StatusChanged?.Invoke(this, EventArgs.Empty);
@@ -138,30 +138,24 @@ public sealed class AutomaticDatabaseBackupService
 
             var config = _connection.LoadConfig();
             if (config == null) { SetStatus("Automatic backup is waiting for database configuration."); return; }
-            if (config.DatabaseProvider != DatabaseProvider.Sqlite)
+            if (config.DatabaseProvider != DatabaseProvider.SqlServer)
             {
-                SetStatus("Automatic backup currently supports SQLite only. SQL Server/MariaDB need provider-specific server-side backup handling.");
+                SetStatus("Automatic backup requires a SQL Server database configuration.");
                 return;
             }
 
-            Directory.CreateDirectory(snapshot.BackupFolder);
-            var path = Path.Combine(snapshot.BackupFolder, $"erganimanager-auto-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+            var path = Path.Combine(snapshot.BackupFolder, $"erganimanager-auto-{DateTime.Now:yyyyMMdd-HHmmss}.bak");
             var message = await _maintenance.BackupAsync(path);
             lock (_sync)
             {
                 _settings.LastSuccessLocal = DateTime.Now;
-                _settings.LastStatus = "Last automatic backup verified: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + ". " + message;
+                _settings.LastStatus = "Last automatic backup verified: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + ". Retention cleanup is not implemented; backup files accumulate. " + message;
                 PersistLocked();
             }
             _logger.LogInformation("Automatic database backup verified at {BackupPath}", path);
-            try
-            {
-                var old = Directory.GetFiles(snapshot.BackupFolder, "erganimanager-auto-*.db")
-                    .Select(p => new FileInfo(p)).OrderByDescending(f => f.CreationTimeUtc).Skip(snapshot.RetentionCount).ToList();
-                foreach (var file in old)
-                    try { file.Delete(); } catch (Exception ex) { _logger.LogWarning(ex, "Could not prune old backup {Path}", file.FullName); }
-            }
-            catch (Exception ex) { _logger.LogWarning(ex, "Could not apply automatic backup retention policy."); }
+            // SQL Server writes backup files on the server. Client-side file enumeration
+            // and deletion would target the wrong machine, so retention is deliberately
+            // not applied here.
             StatusChanged?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException) { }

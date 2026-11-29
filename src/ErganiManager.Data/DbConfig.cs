@@ -1,38 +1,25 @@
 namespace ErganiManager.Data;
 
+/// <summary>
+/// Main Ergani database configuration. The main database is SQL Server only.
+/// The numeric value remains 1 to preserve existing SQL Server connection.json files.
+/// Legacy provider values (0 and 2) are intentionally no longer defined or supported.
+/// </summary>
 public enum DatabaseProvider
 {
-    Sqlite,
-    SqlServer,
-    MariaDb
+    SqlServer = 1
 }
 
 /// <summary>
-/// Connection configuration. This is loaded from a local JSON file
-/// (NOT stored in the database itself, since the database may not exist yet).
+/// Main database connection configuration, stored locally because the database
+/// may not exist yet during installation.
 /// </summary>
 public class DbConfig
 {
-    public DatabaseProvider DatabaseProvider { get; set; } = DatabaseProvider.Sqlite;
+    public DatabaseProvider DatabaseProvider { get; set; } = DatabaseProvider.SqlServer;
 
-    /// <summary>
-    /// For SQLite: the file path. For SqlServer/MariaDb: leave null, use ConnectionString.
-    /// </summary>
-    public string? SqlitePath { get; set; }
-
-    /// <summary>
-    /// Full ADO.NET connection string for SqlServer or MariaDb.
-    /// </summary>
+    /// <summary>Full ADO.NET connection string for the SQL Server main database.</summary>
     public string? ConnectionString { get; set; }
 
     public DateTime? LastTestedSuccessfully { get; set; }
-
-    public static DbConfig DefaultSqlite(string appDataFolder)
-    {
-        return new DbConfig
-        {
-            DatabaseProvider = DatabaseProvider.Sqlite,
-            SqlitePath = Path.Combine(appDataFolder, "erganimanager.db")
-        };
-    }
 }

@@ -19,19 +19,10 @@
                 <TextBlock Text="{Binding Loc[DbSetupTitle]}" FontSize="22" FontWeight="Bold" />
                 <TextBlock Text="{Binding Loc[DbSetupSubtitle]}" TextWrapping="Wrap" Foreground="Gray" />
 
-                <TextBlock Text="{Binding Loc[DbType]}" FontWeight="SemiBold" Margin="0,12,0,0" />
-                <ComboBox ItemsSource="{Binding AvailableProviders}"
-                          SelectedItem="{Binding SelectedProvider}"
-                          HorizontalAlignment="Stretch" />
+                <TextBlock Text="Microsoft SQL Server" FontSize="16" FontWeight="SemiBold"
+                           Margin="0,12,0,0" />
 
-                <!-- SQLite -->
-                <Border IsVisible="{Binding IsSqlite}" Background="{DynamicResource AccentFaintBrush}"
-                        CornerRadius="6" Padding="12" Margin="0,8,0,0">
-                    <TextBlock TextWrapping="Wrap" Text="{Binding Loc[DbSqliteNote]}" />
-                </Border>
-
-                <!-- SQL Server -->
-                <StackPanel IsVisible="{Binding IsSqlServer}" Spacing="10" Margin="0,8,0,0">
+                <StackPanel Spacing="10" Margin="0,8,0,0">
                     <TextBlock Text="{Binding Loc[DbServer]}" FontWeight="SemiBold" />
                     <TextBox Text="{Binding SqlServerHost}" PlaceholderText="localhost\SQLEXPRESS" />
                     <TextBlock Text="{Binding Loc[DbName]}" FontWeight="SemiBold" />
@@ -44,18 +35,6 @@
                         <TextBlock Text="{Binding Loc[Password]}" FontWeight="SemiBold" />
                         <TextBox Text="{Binding SqlServerPassword}" PasswordChar="•" />
                     </StackPanel>
-                </StackPanel>
-
-                <!-- MariaDB -->
-                <StackPanel IsVisible="{Binding IsMariaDb}" Spacing="10" Margin="0,8,0,0">
-                    <TextBlock Text="{Binding Loc[DbServer]}" FontWeight="SemiBold" />
-                    <TextBox Text="{Binding MariaDbHost}" PlaceholderText="localhost" />
-                    <TextBlock Text="{Binding Loc[DbName]}" FontWeight="SemiBold" />
-                    <TextBox Text="{Binding MariaDbDatabase}" />
-                    <TextBlock Text="{Binding Loc[Username]}" FontWeight="SemiBold" />
-                    <TextBox Text="{Binding MariaDbUsername}" />
-                    <TextBlock Text="{Binding Loc[Password]}" FontWeight="SemiBold" />
-                    <TextBox Text="{Binding MariaDbPassword}" PasswordChar="•" />
                 </StackPanel>
 
                 <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,12,0,0" />

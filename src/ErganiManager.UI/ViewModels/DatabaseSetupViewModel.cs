@@ -1,11 +1,9 @@
 using System;
-using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ErganiManager.Core.Interfaces;
 using ErganiManager.Data;
-using ErganiManager.LocalCache;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 
@@ -18,24 +16,12 @@ public partial class DatabaseSetupViewModel : ViewModelBase
 
     public event EventHandler? SetupCompleted;
 
-    public ObservableCollection<DatabaseProvider> AvailableProviders { get; } =
-        new(Enum.GetValues<DatabaseProvider>());
-
-    [ObservableProperty]
-    private DatabaseProvider _selectedProvider = DatabaseProvider.Sqlite;
-
     // SQL Server fields
     [ObservableProperty] private string _sqlServerHost = @"localhost\SQLEXPRESS";
     [ObservableProperty] private string _sqlServerDatabase = "ErganiManager";
     [ObservableProperty] private bool _sqlServerUseWindowsAuth = true;
     [ObservableProperty] private string _sqlServerUsername = string.Empty;
     [ObservableProperty] private string _sqlServerPassword = string.Empty;
-
-    // MariaDB fields
-    [ObservableProperty] private string _mariaDbHost = "localhost";
-    [ObservableProperty] private string _mariaDbDatabase = "erganimanager";
-    [ObservableProperty] private string _mariaDbUsername = "root";
-    [ObservableProperty] private string _mariaDbPassword = string.Empty;
 
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isTesting;
@@ -48,10 +34,6 @@ public partial class DatabaseSetupViewModel : ViewModelBase
     [ObservableProperty] private string _adminPasswordConfirm = string.Empty;
     [ObservableProperty] private string _adminStatusMessage = string.Empty;
     [ObservableProperty] private bool _isCreatingAdmin;
-
-    public bool IsSqlite => SelectedProvider == DatabaseProvider.Sqlite;
-    public bool IsSqlServer => SelectedProvider == DatabaseProvider.SqlServer;
-    public bool IsMariaDb => SelectedProvider == DatabaseProvider.MariaDb;
 
     public DatabaseSetupViewModel(IConnectionStateService connectionState, IAdminBootstrapService adminBootstrap,
         ILocalizationService localization,
@@ -70,8 +52,6 @@ public partial class DatabaseSetupViewModel : ViewModelBase
 
     private void PrePopulateFromConfig(DbConfig config)
     {
-        SelectedProvider = config.DatabaseProvider;
-
         if (config.DatabaseProvider == DatabaseProvider.SqlServer && config.ConnectionString != null)
         {
             // Best-effort parse of the connection string back to fields.
@@ -80,12 +60,6 @@ public partial class DatabaseSetupViewModel : ViewModelBase
             SqlServerDatabase = ParseConnStringValue(config.ConnectionString, "Database") ?? SqlServerDatabase;
             SqlServerUseWindowsAuth = config.ConnectionString.Contains("Trusted_Connection=True",
                 StringComparison.OrdinalIgnoreCase);
-        }
-        else if (config.DatabaseProvider == DatabaseProvider.MariaDb && config.ConnectionString != null)
-        {
-            MariaDbHost = ParseConnStringValue(config.ConnectionString, "Server") ?? MariaDbHost;
-            MariaDbDatabase = ParseConnStringValue(config.ConnectionString, "Database") ?? MariaDbDatabase;
-            MariaDbUsername = ParseConnStringValue(config.ConnectionString, "User") ?? MariaDbUsername;
         }
     }
 
@@ -101,36 +75,14 @@ public partial class DatabaseSetupViewModel : ViewModelBase
         return null;
     }
 
-    partial void OnSelectedProviderChanged(DatabaseProvider value)
-    {
-        OnPropertyChanged(nameof(IsSqlite));
-        OnPropertyChanged(nameof(IsSqlServer));
-        OnPropertyChanged(nameof(IsMariaDb));
-        ConnectionVerified = false;
-        StatusMessage = string.Empty;
-    }
-
     private DbConfig BuildConfig()
     {
-        return SelectedProvider switch
+        return new DbConfig
         {
-            DatabaseProvider.Sqlite => DbConfig.DefaultSqlite(AppPaths.GetAppDataFolder()),
-
-            DatabaseProvider.SqlServer => new DbConfig
-            {
-                DatabaseProvider = DatabaseProvider.SqlServer,
-                ConnectionString = SqlServerUseWindowsAuth
-                    ? $"Server={SqlServerHost};Database={SqlServerDatabase};Trusted_Connection=True;TrustServerCertificate=True;"
-                    : $"Server={SqlServerHost};Database={SqlServerDatabase};User Id={SqlServerUsername};Password={SqlServerPassword};TrustServerCertificate=True;"
-            },
-
-            DatabaseProvider.MariaDb => new DbConfig
-            {
-                DatabaseProvider = DatabaseProvider.MariaDb,
-                ConnectionString = $"Server={MariaDbHost};Database={MariaDbDatabase};User={MariaDbUsername};Password={MariaDbPassword};"
-            },
-
-            _ => throw new InvalidOperationException("Unknown provider selected.")
+            DatabaseProvider = DatabaseProvider.SqlServer,
+            ConnectionString = SqlServerUseWindowsAuth
+                ? $"Server={SqlServerHost};Database={SqlServerDatabase};Trusted_Connection=True;TrustServerCertificate=True;"
+                : $"Server={SqlServerHost};Database={SqlServerDatabase};User Id={SqlServerUsername};Password={SqlServerPassword};TrustServerCertificate=True;"
         };
     }
 
@@ -179,23 +131,11 @@ public partial class DatabaseSetupViewModel : ViewModelBase
         }
     }
 
-    /// <summary>True when the database is already there (a SQLite file with content, or a server database we can open).</summary>
+    /// <summary>True when the configured SQL Server database already exists and accepts connections.</summary>
     private static async Task<bool> DatabaseAlreadyExistsAsync(DbConfig config)
     {
-        try
-        {
-            if (config.DatabaseProvider == DatabaseProvider.Sqlite)
-                return !string.IsNullOrEmpty(config.SqlitePath)
-                       && System.IO.File.Exists(config.SqlitePath)
-                       && new System.IO.FileInfo(config.SqlitePath).Length > 0;
-
-            var (ok, _) = await DbProviderFactory.TestConnectionAsync(config);
-            return ok;
-        }
-        catch
-        {
-            return false;
-        }
+        var (ok, _) = await DbProviderFactory.TestConnectionAsync(config);
+        return ok;
     }
 
     /// <summary>Resumes a setup that stopped after the database step (database ready, no user yet).</summary>

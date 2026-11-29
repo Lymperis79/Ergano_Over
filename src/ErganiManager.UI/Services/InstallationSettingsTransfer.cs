@@ -36,18 +36,26 @@ public static class InstallationSettingsTransfer
             if (!Files.Contains(entry.Name, StringComparer.Ordinal) || Path.GetFileName(entry.Name) != entry.Name)
                 throw new InvalidDataException("The package contains an unsupported configuration file.");
         Directory.CreateDirectory(Folder);
+        var imported = new System.Collections.Generic.List<string>();
         foreach (var entry in bundle.Entries)
         {
             var content = entry.Content;
             if (entry.Name == "connection.json")
             {
                 var config = JsonSerializer.Deserialize<DbConfig>(content);
-                if (config?.DatabaseProvider == DatabaseProvider.Sqlite) config.SqlitePath = Path.Combine(AppPaths.GetAppDataFolder(), "erganimanager.db");
+                if (config == null || config.DatabaseProvider != DatabaseProvider.SqlServer ||
+                    string.IsNullOrWhiteSpace(config.ConnectionString))
+                {
+                    // Older packages may contain a SQLite main-database configuration.
+                    // Do not import it into the SQL Server-only application.
+                    continue;
+                }
                 content = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
             }
             await File.WriteAllTextAsync(Path.Combine(Folder, entry.Name), content);
+            imported.Add(entry.Name);
         }
-        return bundle.Entries.Select(e => e.Name).ToArray();
+        return imported.ToArray();
     }
     private static async Task EncryptFileAsync(string path, byte[] payload, string password)
     {
