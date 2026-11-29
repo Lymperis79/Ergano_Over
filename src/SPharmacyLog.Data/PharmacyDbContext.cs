@@ -24,6 +24,36 @@ public sealed class PharmacyDbContext : DbContext
     public DbSet<CalendarNote> CalendarNotes => Set<CalendarNote>();
     public DbSet<MedicineStockMovement> MedicineStockMovements => Set<MedicineStockMovement>();
 
+    private void EnforceCustomerSoftDeleteOnly()
+    {
+        if (ChangeTracker.Entries<Customer>().Any(entry => entry.State == EntityState.Deleted))
+            throw new InvalidOperationException("Customers cannot be deleted. Set IsActive to false to deactivate a customer and preserve their history.");
+    }
+
+    public override int SaveChanges()
+    {
+        EnforceCustomerSoftDeleteOnly();
+        return base.SaveChanges();
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnforceCustomerSoftDeleteOnly();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        EnforceCustomerSoftDeleteOnly();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        EnforceCustomerSoftDeleteOnly();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
