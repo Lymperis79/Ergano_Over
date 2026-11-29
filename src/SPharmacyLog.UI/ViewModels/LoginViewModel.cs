@@ -1,6 +1,7 @@
 using SPharmacyLog.Core;
 using SPharmacyLog.Data.Entities;
 using SPharmacyLog.UI.Localization;
+using Serilog;
 
 namespace SPharmacyLog.UI.ViewModels;
 
@@ -47,6 +48,7 @@ public sealed class LoginViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            Log.Error(ex, "Login or first administrator creation failed for user {Username}.", Username);
             Message = ex.Message;
             return null;
         }
