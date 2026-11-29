@@ -265,7 +265,7 @@ public class BorrowingRecord
 
     public int Quantity { get; set; } = 1;
 
-    public DateTime BorrowedAt { get; set; } = DateTime.Now;
+    public DateTime BorrowedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? DueDate { get; set; }
 
@@ -352,7 +352,7 @@ public class Payment
 
     public decimal Amount { get; set; }
 
-    public DateTime PaidAt { get; set; } = DateTime.Now;
+    public DateTime PaidAt { get; set; } = DateTime.UtcNow;
 
     public string Method { get; set; } = "Cash";
 
@@ -378,7 +378,7 @@ public class LedgerEntry
 
     public decimal Amount { get; set; }
 
-    public DateTime EntryDate { get; set; } = DateTime.Now;
+    public DateTime EntryDate { get; set; } = DateTime.UtcNow;
 
     public string Description { get; set; } = string.Empty;
 
@@ -424,7 +424,7 @@ public class MedicineStockMovement
     public decimal Quantity { get; set; }
     /// <summary>Absolute counted quantity for a Count movement.</summary>
     public decimal? CountedQuantity { get; set; }
-    public DateTime MovementDate { get; set; } = DateTime.Now;
+    public DateTime MovementDate { get; set; } = DateTime.UtcNow;
     public DateTime? ExpiryDate { get; set; }
     public string? BarcodeScanned { get; set; }
     public string? BatchLot { get; set; }
