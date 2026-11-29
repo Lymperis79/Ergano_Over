@@ -273,7 +273,7 @@ public sealed class MedicineStockWindow : UserControl
             var movements = await stockDb.MedicineStockMovements
                 .Where(m => m.MedicineId == selected.Id)
                 .AsNoTracking()
-                 .Where(m => !db.MedicineStockMovements.Any(count => count.MedicineId == m.MedicineId
+                 .Where(m => !stockDb.MedicineStockMovements.Any(count => count.MedicineId == m.MedicineId
                     && count.Type == MedicineStockMovementType.Count
                     && count.ExpiryDate == null
                     && (count.BatchLot == null || count.BatchLot == "")
