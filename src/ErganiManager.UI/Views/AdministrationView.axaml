@@ -24,7 +24,8 @@
                             <Border Background="{DynamicResource CardBrush}" CornerRadius="8" Padding="20">
                                 <StackPanel Spacing="10">
                                     <TextBlock Text="{Binding Loc[AutomaticBackupTitle]}" FontSize="16" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Loc[AutomaticBackupNote]}" Foreground="Gray" FontSize="12" TextWrapping="Wrap" />\n                                    <TextBlock Text="Default folder: %APPDATA%\\ErganiManager\\Backups. The folder must be accessible to both the SQL Server service and this computer. Retention deletes only files named erganimanager-auto-*.bak; manual backups are left untouched." Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Loc[AutomaticBackupNote]}" Foreground="Gray" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock Text="Default folder: %APPDATA%\ErganiManager\Backups. The folder must be accessible to both the SQL Server service and this computer. Retention deletes only files named erganimanager-auto-*.bak; manual backups are left untouched." Foreground="Gray" FontSize="11" TextWrapping="Wrap" />
                                     <CheckBox Content="{Binding Loc[AutomaticBackupEnabled]}" IsChecked="{Binding AutomaticBackupEnabled}" />
                                     <TextBlock Text="{Binding Loc[AutomaticBackupInterval]}" />
                                     <NumericUpDown Value="{Binding AutomaticBackupIntervalHours}" Minimum="1" Maximum="168" Increment="1" />
