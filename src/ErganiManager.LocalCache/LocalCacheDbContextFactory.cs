@@ -50,6 +50,13 @@ public static class LocalCacheDbContextFactory
             context?.Dispose();
             throw;
         }
+        catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
+        {
+            // SQLITE_BUSY / SQLITE_LOCKED are transient operational conditions, not schema failures.
+            // Preserve the original exception so callers do not offer destructive cache recovery.
+            context?.Dispose();
+            throw;
+        }
         catch (Exception ex)
         {
             context?.Dispose();
