@@ -26,7 +26,7 @@ public sealed class ApplicationSettingsWindow : UserControl
         save.Click += (_, _) =>
         {
             ApplicationSettingsService.Save(new ApplicationSettings { ShowOfficialHolidays = showOfficialHolidays.IsChecked == true });
-            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved."));
+            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved.");
             SettingsSaved?.Invoke();
         };
         var export = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Export installation settings"), MinWidth = 190 };
