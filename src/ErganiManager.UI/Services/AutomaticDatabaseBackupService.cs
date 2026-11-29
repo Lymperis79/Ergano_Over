@@ -13,7 +13,7 @@ namespace ErganiManager.UI.Services;
 /// <summary>
 /// In-process automatic backup scheduler. It runs only while Ergani Manager is running.
 /// SQL Server backups are written by the database server, so BackupFolder must be a
-/// directory accessible to SQL Server. Local filesystem retention is not attempted.
+/// directory accessible to SQL Server and to this client (for retention cleanup).
 /// </summary>
 public sealed class AutomaticDatabaseBackupService
 {
@@ -28,7 +28,7 @@ public sealed class AutomaticDatabaseBackupService
     }
 
     private static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ErganiManager");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ErganiManager");
     private static readonly string SettingsPath = Path.Combine(Root, "automatic-backup.json");
     private static string DefaultFolder => Path.Combine(Root, "Backups");
 
@@ -97,7 +97,9 @@ public sealed class AutomaticDatabaseBackupService
             _settings.IntervalHours = intervalHours;
             _settings.RetentionCount = retentionCount;
             _settings.BackupFolder = folder;
-            _settings.LastStatus = enabled ? "Automatic backup is enabled; retention cleanup is not implemented and backup files accumulate." : "Automatic backup is disabled.";
+            _settings.LastStatus = enabled
+                ? "Automatic backup is enabled. The backup folder must be accessible to both SQL Server and this computer."
+                : "Automatic backup is disabled.";
             PersistLocked();
         }
         StatusChanged?.Invoke(this, EventArgs.Empty);
@@ -144,18 +146,18 @@ public sealed class AutomaticDatabaseBackupService
                 return;
             }
 
+            Directory.CreateDirectory(snapshot.BackupFolder);
             var path = Path.Combine(snapshot.BackupFolder, $"erganimanager-auto-{DateTime.Now:yyyyMMdd-HHmmss}.bak");
             var message = await _maintenance.BackupAsync(path);
+            var cleanupMessage = CleanupOldAutomaticBackups(snapshot.BackupFolder, snapshot.RetentionCount);
             lock (_sync)
             {
                 _settings.LastSuccessLocal = DateTime.Now;
-                _settings.LastStatus = "Last automatic backup verified: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + ". Retention cleanup is not implemented; backup files accumulate. " + message;
+                _settings.LastStatus = "Last automatic backup verified: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
+                    ". " + cleanupMessage + " " + message;
                 PersistLocked();
             }
-            _logger.LogInformation("Automatic database backup verified at {BackupPath}", path);
-            // SQL Server writes backup files on the server. Client-side file enumeration
-            // and deletion would target the wrong machine, so retention is deliberately
-            // not applied here.
+            _logger.LogInformation("Automatic database backup verified at {BackupPath}. {RetentionResult}", path, cleanupMessage);
             StatusChanged?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException) { }
@@ -165,6 +167,36 @@ public sealed class AutomaticDatabaseBackupService
             SetStatus("Automatic backup failed: " + ex.Message);
         }
         finally { _runLock.Release(); }
+    }
+
+    private string CleanupOldAutomaticBackups(string folder, int retentionCount)
+    {
+        try
+        {
+            // Only touch files created by this automatic-backup service. Manual backups
+            // and other .bak files in a user-selected folder are never included.
+            var backups = Directory.GetFiles(folder, "erganimanager-auto-*.bak", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .ThenByDescending(file => file.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var deleted = 0;
+            foreach (var oldBackup in backups.Skip(retentionCount))
+            {
+                oldBackup.Delete();
+                deleted++;
+            }
+
+            return deleted == 0
+                ? $"Retention complete: {backups.Count} automatic backup(s) found; keeping up to {retentionCount}."
+                : $"Retention complete: deleted {deleted} older automatic backup(s); keeping {retentionCount}.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Automatic backup succeeded, but retention cleanup could not access {BackupFolder}.", folder);
+            return "WARNING: backup succeeded, but retention cleanup could not run from this computer. Ensure the folder is accessible to both SQL Server and this computer. " + ex.Message;
+        }
     }
 
     private void SetStatus(string status)
