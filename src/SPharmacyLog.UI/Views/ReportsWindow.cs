@@ -669,6 +669,8 @@ public sealed class ReportsWindow : UserControl
 
         var dayStart = selectedDate.Date;
         var dayEnd = dayStart.AddDays(1);
+        var dayStartUtc = DateTime.SpecifyKind(dayStart, DateTimeKind.Local).ToUniversalTime();
+        var dayEndUtc = DateTime.SpecifyKind(dayEnd, DateTimeKind.Local).ToUniversalTime();
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var subscriptions = await db.Subscriptions.AsNoTracking()
             .Include(subscription => subscription.Customer)
@@ -686,8 +688,8 @@ public sealed class ReportsWindow : UserControl
         var borrowings = await db.Borrowings.AsNoTracking()
             .Include(borrowing => borrowing.Customer)
             .Where(borrowing =>
-                (borrowing.BorrowedAt >= dayStart && borrowing.BorrowedAt < dayEnd) ||
-                (borrowing.ReturnedAt.HasValue && borrowing.ReturnedAt.Value >= dayStart && borrowing.ReturnedAt.Value < dayEnd))
+                (borrowing.BorrowedAt >= dayStartUtc && borrowing.BorrowedAt < dayEndUtc) ||
+                (borrowing.ReturnedAt.HasValue && borrowing.ReturnedAt.Value >= dayStartUtc && borrowing.ReturnedAt.Value < dayEndUtc))
             .OrderBy(borrowing => borrowing.BorrowedAt)
             .ToListAsync();
 
@@ -730,11 +732,12 @@ public sealed class ReportsWindow : UserControl
         lines.Add(Tr.Loc.TranslateText("Borrowed and returned medicines") + ":");
         foreach (var borrowing in borrowings)
         {
-            var borrowedToday = borrowing.BorrowedAt >= dayStart && borrowing.BorrowedAt < dayEnd;
-            var returnedToday = borrowing.ReturnedAt.HasValue && borrowing.ReturnedAt.Value >= dayStart && borrowing.ReturnedAt.Value < dayEnd;
+            var borrowedToday = borrowing.BorrowedAt >= dayStartUtc && borrowing.BorrowedAt < dayEndUtc;
+            var returnedToday = borrowing.ReturnedAt.HasValue && borrowing.ReturnedAt.Value >= dayStartUtc && borrowing.ReturnedAt.Value < dayEndUtc;
             var activity = borrowedToday && returnedToday ? "Borrowed and returned" : borrowedToday ? "Borrowed" : "Returned";
             var activityTime = returnedToday && !borrowedToday ? borrowing.ReturnedAt!.Value : borrowing.BorrowedAt;
-            lines.Add($"  {activityTime:HH:mm} | {activity} | {borrowing.Customer?.CustomerNumber} | {borrowing.Customer?.FullName} | {borrowing.MedicineName} | Qty {borrowing.Quantity} | {borrowing.Status}");
+            var localActivityTime = DateTime.SpecifyKind(activityTime, DateTimeKind.Utc).ToLocalTime();
+            lines.Add($"  {localActivityTime:HH:mm} | {activity} | {borrowing.Customer?.CustomerNumber} | {borrowing.Customer?.FullName} | {borrowing.MedicineName} | Qty {borrowing.Quantity} | {borrowing.Status}");
         }
         if (borrowings.Count == 0) lines.Add("  " + Tr.Loc.TranslateText("No medicine borrowing or return activity on this date."));
 
