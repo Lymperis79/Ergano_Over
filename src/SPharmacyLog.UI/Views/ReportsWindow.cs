@@ -445,7 +445,20 @@ public sealed class ReportsWindow : UserControl
         // Calculate every customer's totals in two grouped database queries instead
         // of issuing separate ledger and payment queries inside the customer loop.
         // This removes the N+1 query pattern that made large customer lists slow.
-        var ledgerTotals = await db.LedgerEntries.AsNoTracking()
+        // For small customer selections, filter in SQL before grouping so the database
+        // does not aggregate the entire ledger and payments tables unnecessarily.
+        var restrictToSelectedCustomers = customers.Count <= 25;
+        var selectedCustomerIds = customers.Select(customer => customer.Id).ToArray();
+
+        var ledgerQuery = db.LedgerEntries.AsNoTracking();
+        if (restrictToSelectedCustomers)
+        {
+            ledgerQuery = customers.Count == 1
+                ? ledgerQuery.Where(entry => entry.CustomerId == selectedCustomerIds[0])
+                : ledgerQuery.Where(entry => selectedCustomerIds.Contains(entry.CustomerId));
+        }
+
+        var ledgerTotals = await ledgerQuery
             .GroupBy(entry => entry.CustomerId)
             .Select(group => new
             {
@@ -459,7 +472,15 @@ public sealed class ReportsWindow : UserControl
             })
             .ToDictionaryAsync(item => item.CustomerId);
 
-        var paymentTotals = await db.Payments.AsNoTracking()
+        var paymentQuery = db.Payments.AsNoTracking();
+        if (restrictToSelectedCustomers)
+        {
+            paymentQuery = customers.Count == 1
+                ? paymentQuery.Where(payment => payment.CustomerId == selectedCustomerIds[0])
+                : paymentQuery.Where(payment => selectedCustomerIds.Contains(payment.CustomerId));
+        }
+
+        var paymentTotals = await paymentQuery
             .GroupBy(payment => payment.CustomerId)
             .Select(group => new
             {
@@ -475,7 +496,15 @@ public sealed class ReportsWindow : UserControl
         var paymentDetailsByCustomer = new Dictionary<int, List<Payment>>();
         if (showCustomerDetails.IsChecked == true)
         {
-            var allLedgerDetails = await db.LedgerEntries.AsNoTracking()
+            var ledgerDetailsQuery = db.LedgerEntries.AsNoTracking();
+            if (restrictToSelectedCustomers)
+            {
+                ledgerDetailsQuery = customers.Count == 1
+                    ? ledgerDetailsQuery.Where(entry => entry.CustomerId == selectedCustomerIds[0])
+                    : ledgerDetailsQuery.Where(entry => selectedCustomerIds.Contains(entry.CustomerId));
+            }
+
+            var allLedgerDetails = await ledgerDetailsQuery
                 .OrderBy(entry => entry.CustomerId)
                 .ThenBy(entry => entry.EntryDate)
                 .ToListAsync();
@@ -483,7 +512,15 @@ public sealed class ReportsWindow : UserControl
                 .GroupBy(entry => entry.CustomerId)
                 .ToDictionary(group => group.Key, group => group.ToList());
 
-            var allPaymentDetails = await db.Payments.AsNoTracking()
+            var paymentDetailsQuery = db.Payments.AsNoTracking();
+            if (restrictToSelectedCustomers)
+            {
+                paymentDetailsQuery = customers.Count == 1
+                    ? paymentDetailsQuery.Where(payment => payment.CustomerId == selectedCustomerIds[0])
+                    : paymentDetailsQuery.Where(payment => selectedCustomerIds.Contains(payment.CustomerId));
+            }
+
+            var allPaymentDetails = await paymentDetailsQuery
                 .OrderBy(payment => payment.CustomerId)
                 .ThenBy(payment => payment.PaidAt)
                 .ToListAsync();
