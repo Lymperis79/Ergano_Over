@@ -4,6 +4,7 @@ using Serilog;
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using System.Runtime.InteropServices;
 
 namespace SPharmacyLog.UI;
 
@@ -79,21 +80,17 @@ internal static class Program
     {
         var message = $"{ApplicationBranding.Name} could not continue due to an unexpected error.\\n\\n" +
             exception.GetBaseException().Message +
-            "\\n\\nCheck the application log in %LOCALAPPDATA%\\SPharmacyLog\\Logs.";
+            "\\n\\nCheck the application log in %LOCALAPPDATA%\\\\SPharmacyLog\\\\Logs.";
         if (OperatingSystem.IsWindows())
         {
-            try
-            {
-                System.Windows.Forms.MessageBox.Show(message, ApplicationBranding.Name + " - Startup Error",
-                    System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
-            }
-            catch
-            {
-                Console.Error.WriteLine(message);
-            }
+            try { MessageBoxW(IntPtr.Zero, message, ApplicationBranding.Name + " - Startup Error", 0x10); }
+            catch { Console.Error.WriteLine(message); }
         }
         else Console.Error.WriteLine(message);
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
     private static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
