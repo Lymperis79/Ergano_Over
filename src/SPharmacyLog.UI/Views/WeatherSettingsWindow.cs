@@ -39,7 +39,7 @@ public sealed class WeatherSettingsWindow : UserControl
                 ShowHumidity = humidity.IsChecked == true,
                 ShowWind = wind.IsChecked == true
             });
-            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved."));
+            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved.");
             SettingsSaved?.Invoke();
         };
 
