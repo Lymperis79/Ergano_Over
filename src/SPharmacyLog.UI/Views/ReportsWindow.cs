@@ -614,13 +614,13 @@ public sealed class ReportsWindow : UserControl
                 customerDetailLines.Add("  " + Tr.Loc.TranslateText("No payments recorded."));
             else
                 customerDetailLines.AddRange(payments.Select(payment =>
-                    $"  {payment.PaidAt:dd/MM/yyyy HH:mm} | {payment.Amount:C} | {Tr.Loc.TranslateText(payment.Method)} | {payment.Reference} | {payment.Notes}"));
+                    $"  {DateTime.SpecifyKind(payment.PaidAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | {payment.Amount:C} | {Tr.Loc.TranslateText(payment.Method)} | {payment.Reference} | {payment.Notes}"));
             customerDetailLines.Add(Tr.Loc.TranslateText("Account ledger") + ":");
             if (ledger.Count == 0)
                 customerDetailLines.Add("  " + Tr.Loc.TranslateText("No ledger entries."));
             else
                 customerDetailLines.AddRange(ledger.Select(entry =>
-                    $"  {entry.EntryDate:dd/MM/yyyy HH:mm} | {Tr.Loc.TranslateText(entry.Type.ToString())} | {entry.Amount:C} | {entry.Description}"));
+                    $"  {DateTime.SpecifyKind(entry.EntryDate, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | {Tr.Loc.TranslateText(entry.Type.ToString())} | {entry.Amount:C} | {entry.Description}"));
         }
 
         if (displayedCustomerCount == 0)
