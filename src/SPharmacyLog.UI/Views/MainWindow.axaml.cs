@@ -2935,23 +2935,23 @@ public partial class MainWindow : Window
     private async Task RunCustomerDatabaseSyncAsync(Button button)
     {
         button.IsEnabled = false;
-        customerStatus.Text = "Preparing customer synchronization…";
+        customerStatus.Text = Tr.Loc.TranslateText("Preparing customer synchronization…");
         try
         {
             var settings = CustomerDatabaseSyncService.LoadSettings();
             if (string.IsNullOrWhiteSpace(settings.Server) || string.IsNullOrWhiteSpace(settings.Database) ||
                 string.IsNullOrWhiteSpace(settings.Table) || !settings.FieldMappings.ContainsKey("CustomerNumber"))
-                throw new InvalidOperationException("The saved customer synchronization settings are incomplete. An administrator must configure the source connection, table and Customer number mapping once.");
+                throw new InvalidOperationException(Tr.Loc.TranslateText("The saved customer synchronization settings are incomplete. An administrator must configure the source connection, table and Customer number mapping once."));
 
             var confirmation = new Window
             {
-                Title = "Confirm customer synchronization",
+                Title = Tr.Loc.TranslateText("Confirm customer synchronization"),
                 Width = 520,
                 Height = 250,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
-            var cancel = new Button { Content = "Cancel", MinWidth = 90 };
-            var confirm = new Button { Content = "Synchronize", MinWidth = 110, IsDefault = true };
+            var cancel = new Button { Content = Tr.Loc.TranslateText("Cancel"), MinWidth = 90 };
+            var confirm = new Button { Content = Tr.Loc.TranslateText("Synchronize"), MinWidth = 110, IsDefault = true };
             cancel.Click += (_, _) => confirmation.Close(false);
             confirm.Click += (_, _) => confirmation.Close(true);
             confirmation.Content = new StackPanel
@@ -2963,8 +2963,8 @@ public partial class MainWindow : Window
                     new TextBlock
                     {
                         Text = settings.DeactivateWhenAmkaMissing
-                            ? "Run the complete synchronization using the saved table, filters and field mappings? Customers with a NULL or empty source AMKA will be marked inactive. Existing inactive customers will remain unchanged."
-                            : "Run the complete synchronization using the saved table, filters and field mappings? Existing inactive customers will remain unchanged.",
+                            ? Tr.Loc.TranslateText("Run the complete synchronization using the saved table, filters and field mappings? Customers with a NULL or empty source AMKA will be marked inactive. Existing inactive customers will remain unchanged.")
+                            : Tr.Loc.TranslateText("Run the complete synchronization using the saved table, filters and field mappings? Existing inactive customers will remain unchanged."),
                         TextWrapping = TextWrapping.Wrap
                     },
                     new StackPanel
@@ -2978,22 +2978,22 @@ public partial class MainWindow : Window
             };
             if (!await confirmation.ShowDialog<bool>(this))
             {
-                customerStatus.Text = "Customer synchronization cancelled.";
+                customerStatus.Text = Tr.Loc.TranslateText("Customer synchronization cancelled.");
                 return;
             }
 
-            customerStatus.Text = "Connecting to the source database and synchronizing customers…";
+            customerStatus.Text = Tr.Loc.TranslateText("Connecting to the source database and synchronizing customers…");
             await CustomerDatabaseSyncService.TestConnectionAsync(settings);
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
             var result = await CustomerDatabaseSyncService.ImportAsync(settings, db);
-            customerStatus.Text = $"Synchronization completed. Added: {result.Added}. Updated: {result.Updated}. Marked inactive (missing AMKA): {result.MarkedInactive}. Previously inactive skipped: {result.InactiveSkipped}. Invalid rows skipped: {result.InvalidSkipped}.";
+            customerStatus.Text = string.Format(Tr.Loc.TranslateText("Synchronization completed. Added: {0}. Updated: {1}. Marked inactive (missing AMKA): {2}. Previously inactive skipped: {3}. Invalid rows skipped: {4}."), result.Added, result.Updated, result.MarkedInactive, result.InactiveSkipped, result.InvalidSkipped);
             await SearchCustomersAsync();
             if (selectedCustomerId.HasValue)
                 await RefreshCustomerWorkspaceAsync();
         }
         catch (Exception ex)
         {
-            customerStatus.Text = "Customer synchronization failed: " + ex.GetBaseException().Message;
+            customerStatus.Text = Tr.Loc.TranslateText("Customer synchronization failed:") + " " + ex.GetBaseException().Message;
         }
         finally { button.IsEnabled = true; }
     }
