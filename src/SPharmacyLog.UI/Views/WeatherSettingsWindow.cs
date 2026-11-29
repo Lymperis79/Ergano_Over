@@ -18,15 +18,15 @@ public sealed class WeatherSettingsWindow : UserControl
         var settings = WeatherSettingsService.Load();
         Background = new SolidColorBrush(Color.Parse("#202733"));
 
-        location = new TextBox { Text = settings.Location, PlaceholderText = "City, country or latitude, longitude", MinHeight = 38 };
-        showLocation = Check("Show location", settings.ShowLocation);
-        temperature = Check("Show temperature", settings.ShowTemperature);
-        condition = Check("Show weather condition", settings.ShowCondition);
-        feelsLike = Check("Show feels-like temperature", settings.ShowFeelsLike);
-        humidity = Check("Show humidity", settings.ShowHumidity);
-        wind = Check("Show wind speed", settings.ShowWind);
+        location = new TextBox { Text = settings.Location, PlaceholderText = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("City, country or latitude, longitude"), MinHeight = 38 };
+        showLocation = Check(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show location"), settings.ShowLocation);
+        temperature = Check(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show temperature"), settings.ShowTemperature);
+        condition = Check(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show weather condition"), settings.ShowCondition);
+        feelsLike = Check(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show feels-like temperature"), settings.ShowFeelsLike);
+        humidity = Check(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show humidity"), settings.ShowHumidity);
+        wind = Check(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show wind speed"), settings.ShowWind);
 
-        var save = new Button { Content = "Save", Classes = { "accent" }, MinWidth = 100 };
+        var save = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Save"), Classes = { "accent" }, MinWidth = 100 };
         save.Click += (_, _) =>
         {
             WeatherSettingsService.Save(new WeatherSettings
@@ -39,15 +39,15 @@ public sealed class WeatherSettingsWindow : UserControl
                 ShowHumidity = humidity.IsChecked == true,
                 ShowWind = wind.IsChecked == true
             });
-            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved.");
+            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved."));
             SettingsSaved?.Invoke();
         };
 
         var content = new StackPanel { Margin = new Thickness(22), Spacing = 12 };
-        content.Children.Add(new TextBlock { Text = "Weather display", FontSize = 21, FontWeight = FontWeight.SemiBold });
-        content.Children.Add(new TextBlock { Text = "Choose a city or enter coordinates as latitude, longitude.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray });
+        content.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Weather display"), FontSize = 21, FontWeight = FontWeight.SemiBold });
+        content.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Choose a city or enter coordinates as latitude, longitude."), TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray });
         content.Children.Add(location);
-        content.Children.Add(new TextBlock { Text = "Fields shown on the dashboard", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        content.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Fields shown on the dashboard"), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
         foreach (var check in new[] { showLocation, temperature, condition, feelsLike, humidity, wind }) content.Children.Add(check);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Margin = new Thickness(0, 10, 0, 0) };
         buttons.Children.Add(save);
