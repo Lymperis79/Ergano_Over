@@ -63,7 +63,7 @@ public sealed class CompanySettingsWindow : UserControl
         save.Click += (_, _) =>
         {
             CompanySettingsService.Save(companyName.Text ?? "", selectedLogo, selectedExtension, removeLogo);
-            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved."));
+            saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved.");
             SettingsSaved?.Invoke();
         };
 
