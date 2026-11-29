@@ -208,7 +208,6 @@ public static class LocalCacheDbContextFactory
             AddColumn("CachedCompanySettings", "OfficialHolidayDatesJson",
                 "ALTER TABLE CachedCompanySettings ADD COLUMN OfficialHolidayDatesJson TEXT NOT NULL DEFAULT '[]'");
         return added;
-        }
     }
 
     private static void EnsureSchemaCurrent(string dbPath)
