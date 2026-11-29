@@ -117,6 +117,22 @@ await using (var db = new PharmacyDbContext(options))
     if (!customerFkUsesSetNull)
         throw new Exception("Borrowings.CustomerId foreign key is not ON DELETE SET NULL.");
 
+    foreach (var table in new[] { "Payments", "LedgerEntries" })
+    {
+        await using var financialFkCommand = connection.CreateCommand();
+        financialFkCommand.CommandText = $"PRAGMA foreign_key_list('{table}');";
+        await using var financialFkReader = await financialFkCommand.ExecuteReaderAsync();
+        var hasRestrict = false;
+        while (await financialFkReader.ReadAsync())
+        {
+            if (financialFkReader.GetString(3) == "CustomerId"
+                && financialFkReader.GetString(6).Equals("RESTRICT", StringComparison.OrdinalIgnoreCase))
+                hasRestrict = true;
+        }
+        if (!hasRestrict)
+            throw new Exception($"{table}.CustomerId foreign key is not ON DELETE RESTRICT.");
+    }
+
     // Exercise the database-level financial protection only in this disposable in-memory DB.
     await using var deleteCommand = connection.CreateCommand();
     deleteCommand.CommandText = $"DELETE FROM Customers WHERE Id = {financialCustomer.Id};";
@@ -135,5 +151,6 @@ await using (var db = new PharmacyDbContext(options))
     Console.WriteLine("PASS: legacy Greece-local timestamps were normalized to UTC.");
     Console.WriteLine("PASS: SQLite decimal aggregation returned 23.50.");
     Console.WriteLine("PASS: Borrowings.CustomerId uses ON DELETE SET NULL.");
-    Console.WriteLine("PASS: financial foreign keys prevent customer deletion.");
+    Console.WriteLine("PASS: Payments and LedgerEntries use ON DELETE RESTRICT.");
+    Console.WriteLine("PASS: database trigger prevents every customer hard-delete.");
 }
