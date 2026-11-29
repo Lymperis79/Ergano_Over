@@ -59,7 +59,7 @@ public sealed class ApplicationSettingsWindow : UserControl
         {
             Title = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Export PharmaPoint settings"),
             SuggestedFileName = "PharmaPoint-Settings.sphcfg",
-            FileTypeChoices = new[] { new FilePickerFileType("Encrypted PharmaPoint settings") { Patterns = new[] { "*.sphcfg" } } }
+            FileTypeChoices = new[] { new FilePickerFileType(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Encrypted PharmaPoint settings")) { Patterns = new[] { "*.sphcfg" } } }
         });
         var path = file?.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path)) return;
@@ -79,7 +79,7 @@ public sealed class ApplicationSettingsWindow : UserControl
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Import PharmaPoint settings"), AllowMultiple = false,
-            FileTypeFilter = new[] { new FilePickerFileType("Encrypted PharmaPoint settings") { Patterns = new[] { "*.sphcfg" } } }
+            FileTypeFilter = new[] { new FilePickerFileType(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Encrypted PharmaPoint settings")) { Patterns = new[] { "*.sphcfg" } } }
         });
         var path = files.FirstOrDefault()?.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path) || !await ConfirmImportAsync()) return;
