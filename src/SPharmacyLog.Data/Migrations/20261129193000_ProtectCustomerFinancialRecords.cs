@@ -101,10 +101,19 @@ public sealed class ProtectCustomerFinancialRecords : Migration
                 UPDATE MedicineStockMovements SET MovementDate = CONVERT_TZ(MovementDate, 'Europe/Athens', '+00:00');
                 """);
 
+        migrationBuilder.CreateIndex(
+            name: "IX_MedicineStockMovements_MedicineId_Id",
+            table: "MedicineStockMovements",
+            columns: new[] { "MedicineId", "Id" });
+
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropIndex(
+            name: "IX_MedicineStockMovements_MedicineId_Id",
+            table: "MedicineStockMovements");
+
         migrationBuilder.Sql("DROP TRIGGER IF EXISTS TR_Customers_PreventDelete;");
         // Restore the pre-migration local-time representation on rollback.
         if (ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
