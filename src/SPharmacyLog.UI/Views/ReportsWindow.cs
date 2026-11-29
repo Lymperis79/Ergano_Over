@@ -573,9 +573,9 @@ public sealed class ReportsWindow : UserControl
         {
             var charges = ledgerTotals.TryGetValue(customer.Id, out var ledgerTotal)
                 ? ledgerTotal.Charges : 0m;
-            var credits = ledgerTotal?.Credits ?? 0m;
+            var credits = ledgerTotal.Credits;
             var paid = paymentTotals.TryGetValue(customer.Id, out var paymentTotal)
-                ? paymentTotal.TotalPaid : 0m;
+                ? paymentTotal : 0m;
             var balance = charges - credits;
 
             if (hideZeroBalanceCustomers.IsChecked == true && balance == 0m)
