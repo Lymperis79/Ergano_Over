@@ -208,12 +208,14 @@ public class ConnectionStateService : IConnectionStateService
 
             if (outcome.SchemaChanged)
             {
-                // A schema change can invalidate the temporary local cache layout.
-                // Back it up, delete it and recreate it through the normal cache sync.
-                LocalCacheDbContextFactory.DeleteLocalCache(backup: true);
-
+                // The offline cache is independent durable storage and may contain
+                // unsynchronized attendance scans. Main-database migrations must never
+                // delete or rebuild it; its own numbered SQLite patches upgrade it safely.
                 foreach (var migration in outcome.Applied)
                     _logger.LogInformation("Applied EF Core migration: {MigrationId}", migration);
+
+                _logger.LogInformation(
+                    "Preserved the local offline cache after main-database schema changes; cache upgrades are managed independently.");
             }
             else
             {
