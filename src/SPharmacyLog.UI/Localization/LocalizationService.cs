@@ -903,6 +903,7 @@ public sealed class LocalizationService : ILocalizationService
         ["LessThan"] = "Μικρότερο από",
         ["IsEmpty"] = "Είναι κενό",
         ["IsNotEmpty"] = "Δεν είναι κενό",
+        ["— Do not import —"] = "— Να μη γίνει εισαγωγή —",
     };
 
     public string TranslateText(string text)
