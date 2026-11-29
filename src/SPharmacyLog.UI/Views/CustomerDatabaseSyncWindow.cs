@@ -172,7 +172,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
                 await LoadColumnsAsync(selectedTable);
                 ApplySavedMappings();
             }
-            status.Text = T($"Loaded {tables.Count} table(s). Select the source table and review the field mappings.");
+            status.Text = string.Format(T("Loaded {0} table(s). Select the source table and review the field mappings."), tables.Count);
         });
         table.SelectionChanged += async (_, _) =>
         {
@@ -181,7 +181,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
             {
                 await LoadColumnsAsync(selected);
                 ApplySavedMappings();
-                status.Text = T($"Loaded {availableColumns.Count} source column(s).");
+                status.Text = string.Format(T("Loaded {0} source column(s)."), availableColumns.Count);
             });
         };
         saveButton.Click += async (_, _) => await RunAsync(settings =>
@@ -199,7 +199,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         previewButton.Click += async (_, _) => await RunAsync(async settings =>
         {
             var count = await CustomerDatabaseSyncService.PreviewCountAsync(settings);
-            status.Text = T($"Preview: {count:N0} source customer row(s) match the selected filter. Inactive matching customers will be skipped without any changes.");
+            status.Text = string.Format(T("Preview: {0:N0} source customer row(s) match the selected filter. Inactive matching customers will be skipped without any changes."), count);
         });
         saveAndSyncButton.Click += async (_, _) => await RunAsync(async settings =>
         {
@@ -392,7 +392,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         var tableSummary = string.IsNullOrWhiteSpace(savedTable) ? "table not selected" : savedTable;
         var mappingCount = savedMappings.Count(pair => !string.IsNullOrWhiteSpace(pair.Value));
         var filterCount = savedFilters.Count(filter => !string.IsNullOrWhiteSpace(filter.Column));
-        savedConfigurationInfo.Text = T($"Saved configuration found  •  {server.Text} / {database.Text}  •  {authentication}  •  Source: {tableSummary}  •  {mappingCount} field mappings  •  {filterCount} filter(s). Passwords are kept encrypted and are never displayed.");
+        savedConfigurationInfo.Text = string.Format(T("Saved configuration found  •  {0} / {1}  •  {2}  •  Source: {3}  •  {4} field mappings  •  {5} filter(s). Passwords are kept encrypted and are never displayed."), server.Text, database.Text, authentication, tableSummary, mappingCount, filterCount);
         savedConfigurationInfo.Foreground = Brushes.LightGreen;
         loadSavedSettingsButton.IsEnabled = true;
     }
@@ -561,7 +561,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var result = await CustomerDatabaseSyncService.ImportAsync(settings, db);
-        status.Text = T($"Synchronization completed. Added: {result.Added}. Updated: {result.Updated}. Marked inactive (missing AMKA): {result.MarkedInactive}. Previously inactive skipped: {result.InactiveSkipped}. Invalid rows skipped: {result.InvalidSkipped}.");
+        status.Text = string.Format(T("Synchronization completed. Added: {0}. Updated: {1}. Marked inactive (missing AMKA): {2}. Previously inactive skipped: {3}. Invalid rows skipped: {4}."), result.Added, result.Updated, result.MarkedInactive, result.InactiveSkipped, result.InvalidSkipped);
     }
 
     private async Task RunAsync(Func<CustomerDatabaseSyncSettings, Task> action)
