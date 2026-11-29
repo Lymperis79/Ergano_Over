@@ -72,11 +72,65 @@ public sealed class ProtectCustomerFinancialRecords : Migration
             principalTable: "Customers",
             principalColumn: "Id",
             onDelete: ReferentialAction.SetNull);
+
+        // Earlier releases stored transaction timestamps in Greece local time.
+        // Normalize those historical values once so all new and existing event times
+        // use UTC consistently. Date-only business fields are intentionally untouched.
+        if (ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+            migrationBuilder.Sql("""
+                UPDATE Payments SET PaidAt = strftime('%Y-%m-%d %H:%M:%f', PaidAt, 'utc');
+                UPDATE LedgerEntries SET EntryDate = strftime('%Y-%m-%d %H:%M:%f', EntryDate, 'utc');
+                UPDATE Borrowings SET BorrowedAt = strftime('%Y-%m-%d %H:%M:%f', BorrowedAt, 'utc');
+                UPDATE Borrowings SET ReturnedAt = strftime('%Y-%m-%d %H:%M:%f', ReturnedAt, 'utc') WHERE ReturnedAt IS NOT NULL;
+                UPDATE MedicineStockMovements SET MovementDate = strftime('%Y-%m-%d %H:%M:%f', MovementDate, 'utc');
+                """);
+        else if (ActiveProvider.Contains("SqlServer", StringComparison.OrdinalIgnoreCase))
+            migrationBuilder.Sql("""
+                UPDATE Payments SET PaidAt = CONVERT(datetime2, (PaidAt AT TIME ZONE 'GTB Standard Time') AT TIME ZONE 'UTC');
+                UPDATE LedgerEntries SET EntryDate = CONVERT(datetime2, (EntryDate AT TIME ZONE 'GTB Standard Time') AT TIME ZONE 'UTC');
+                UPDATE Borrowings SET BorrowedAt = CONVERT(datetime2, (BorrowedAt AT TIME ZONE 'GTB Standard Time') AT TIME ZONE 'UTC');
+                UPDATE Borrowings SET ReturnedAt = CONVERT(datetime2, (ReturnedAt AT TIME ZONE 'GTB Standard Time') AT TIME ZONE 'UTC') WHERE ReturnedAt IS NOT NULL;
+                UPDATE MedicineStockMovements SET MovementDate = CONVERT(datetime2, (MovementDate AT TIME ZONE 'GTB Standard Time') AT TIME ZONE 'UTC');
+                """);
+        else if (ActiveProvider.Contains("MySql", StringComparison.OrdinalIgnoreCase))
+            migrationBuilder.Sql("""
+                UPDATE Payments SET PaidAt = CONVERT_TZ(PaidAt, 'Europe/Athens', '+00:00');
+                UPDATE LedgerEntries SET EntryDate = CONVERT_TZ(EntryDate, 'Europe/Athens', '+00:00');
+                UPDATE Borrowings SET BorrowedAt = CONVERT_TZ(BorrowedAt, 'Europe/Athens', '+00:00');
+                UPDATE Borrowings SET ReturnedAt = CONVERT_TZ(ReturnedAt, 'Europe/Athens', '+00:00') WHERE ReturnedAt IS NOT NULL;
+                UPDATE MedicineStockMovements SET MovementDate = CONVERT_TZ(MovementDate, 'Europe/Athens', '+00:00');
+                """);
+
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("DROP TRIGGER IF EXISTS TR_Customers_PreventDelete;");
+        // Restore the pre-migration local-time representation on rollback.
+        if (ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+            migrationBuilder.Sql("""
+                UPDATE Payments SET PaidAt = strftime('%Y-%m-%d %H:%M:%f', PaidAt, 'localtime');
+                UPDATE LedgerEntries SET EntryDate = strftime('%Y-%m-%d %H:%M:%f', EntryDate, 'localtime');
+                UPDATE Borrowings SET BorrowedAt = strftime('%Y-%m-%d %H:%M:%f', BorrowedAt, 'localtime');
+                UPDATE Borrowings SET ReturnedAt = strftime('%Y-%m-%d %H:%M:%f', ReturnedAt, 'localtime') WHERE ReturnedAt IS NOT NULL;
+                UPDATE MedicineStockMovements SET MovementDate = strftime('%Y-%m-%d %H:%M:%f', MovementDate, 'localtime');
+                """);
+        else if (ActiveProvider.Contains("SqlServer", StringComparison.OrdinalIgnoreCase))
+            migrationBuilder.Sql("""
+                UPDATE Payments SET PaidAt = CONVERT(datetime2, (PaidAt AT TIME ZONE 'UTC') AT TIME ZONE 'GTB Standard Time');
+                UPDATE LedgerEntries SET EntryDate = CONVERT(datetime2, (EntryDate AT TIME ZONE 'UTC') AT TIME ZONE 'GTB Standard Time');
+                UPDATE Borrowings SET BorrowedAt = CONVERT(datetime2, (BorrowedAt AT TIME ZONE 'UTC') AT TIME ZONE 'GTB Standard Time');
+                UPDATE Borrowings SET ReturnedAt = CONVERT(datetime2, (ReturnedAt AT TIME ZONE 'UTC') AT TIME ZONE 'GTB Standard Time') WHERE ReturnedAt IS NOT NULL;
+                UPDATE MedicineStockMovements SET MovementDate = CONVERT(datetime2, (MovementDate AT TIME ZONE 'UTC') AT TIME ZONE 'GTB Standard Time');
+                """);
+        else if (ActiveProvider.Contains("MySql", StringComparison.OrdinalIgnoreCase))
+            migrationBuilder.Sql("""
+                UPDATE Payments SET PaidAt = CONVERT_TZ(PaidAt, '+00:00', 'Europe/Athens');
+                UPDATE LedgerEntries SET EntryDate = CONVERT_TZ(EntryDate, '+00:00', 'Europe/Athens');
+                UPDATE Borrowings SET BorrowedAt = CONVERT_TZ(BorrowedAt, '+00:00', 'Europe/Athens');
+                UPDATE Borrowings SET ReturnedAt = CONVERT_TZ(ReturnedAt, '+00:00', 'Europe/Athens') WHERE ReturnedAt IS NOT NULL;
+                UPDATE MedicineStockMovements SET MovementDate = CONVERT_TZ(MovementDate, '+00:00', 'Europe/Athens');
+                """);
         migrationBuilder.DropForeignKey(
             name: "FK_Payments_Customers_CustomerId",
             table: "Payments");
