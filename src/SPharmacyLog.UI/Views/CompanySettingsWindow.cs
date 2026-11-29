@@ -107,7 +107,7 @@ public sealed class CompanySettingsWindow : UserControl
             AllowMultiple = false,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Image files") { Patterns = new[] { "*.pngSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.jpgSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.jpegSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.bmp" } }
+                new FilePickerFileType(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Image files")) { Patterns = new[] { "*.pngSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.jpgSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.jpegSPharmacyLog.UI.Localization.Tr.Loc.TranslateText(", ")*.bmp" } }
             }
         });
         var file = files.FirstOrDefault();
