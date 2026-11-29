@@ -918,6 +918,11 @@ public sealed class LocalizationService : ILocalizationService
         ["Customer synchronization cancelled."] = "Ο συγχρονισμός πελατών ακυρώθηκε.",
         ["Connecting to the source database and synchronizing customers…"] = "Σύνδεση με τη βάση προέλευσης και συγχρονισμός πελατών…",
         ["Customer synchronization failed:"] = "Ο συγχρονισμός πελατών απέτυχε:",
+        ["Show official Greek public holidays in the calendar"] = "Εμφάνιση επίσημων ελληνικών αργιών στο ημερολόγιο",
+        ["Application settings"] = "Ρυθμίσεις εφαρμογής",
+        ["Control which built-in information is displayed in the application calendar."] = "Επιλέξτε ποιες ενσωματωμένες πληροφορίες θα εμφανίζονται στο ημερολόγιο της εφαρμογής.",
+        ["Preview: {0:N0} source customer row(s) match the selected filter. Inactive matching customers will be skipped without any changes."] = "Προεπισκόπηση: {0:N0} εγγραφές πελατών προέλευσης αντιστοιχούν στο επιλεγμένο φίλτρο. Οι ήδη ανενεργοί πελάτες θα παραλειφθούν χωρίς αλλαγές.",
+        ["Synchronize customers now"] = "Συγχρονισμός πελατών τώρα",
     };
 
     public string TranslateText(string text)
