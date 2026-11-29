@@ -75,14 +75,6 @@ public sealed class PharmacyDbContext : DbContext
             .HasPrecision(18, 2);
 
         modelBuilder.Entity<MedicineStockMovement>()
-            .Property(movement => movement.Quantity)
-            .HasPrecision(18, 3);
-
-        modelBuilder.Entity<MedicineStockMovement>()
-            .Property(movement => movement.CountedQuantity)
-            .HasPrecision(18, 3);
-
-        modelBuilder.Entity<MedicineStockMovement>()
             .Property(movement => movement.Type)
             .HasConversion<int>();
 
