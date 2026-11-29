@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Data;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -84,8 +85,25 @@ public sealed class MedicineStockWindow : UserControl
         {
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
             var medicines = await db.Medicines.AsNoTracking().ToListAsync();
-            var movements = await db.MedicineStockMovements.Include(x => x.Medicine).AsNoTracking()
-                .OrderBy(x => x.MovementDate).ThenBy(x => x.Id).ToListAsync();
+            // A full stock count resets every batch for that medicine.
+            // Earlier rows cannot affect its current balance.
+            var latestFullCounts = db.MedicineStockMovements
+                .Where(m => m.Type == MedicineStockMovementType.Count
+                    && m.ExpiryDate == null
+                    && (m.BatchLot == null || m.BatchLot == ""))
+                .GroupBy(m => m.MedicineId)
+                .Select(g => new { MedicineId = g.Key, LastCountId = g.Max(m => m.Id) });
+
+            var movements = await db.MedicineStockMovements.AsNoTracking()
+                .Where(m => !latestFullCounts.Any(count => count.MedicineId == m.MedicineId && count.LastCountId > m.Id))
+                .OrderBy(m => m.Id)
+                .ToListAsync();
+
+            // Only the latest 500 audit rows are loaded for the history panel.
+            var historyPage = await db.MedicineStockMovements.Include(m => m.Medicine).AsNoTracking()
+                .OrderByDescending(m => m.Id)
+                .Take(500)
+                .ToListAsync();
             var term = search.Text?.Trim();
             var stock = new List<StockRow>();
             foreach (var medicineGroup in movements.GroupBy(m => m.MedicineId))
@@ -94,7 +112,7 @@ public sealed class MedicineStockWindow : UserControl
                 if (med == null) continue;
                 var totalQuantity = CalculateBalances(medicineGroup).Values.Sum();
                 if (totalQuantity <= 0) continue;
-                var last = medicineGroup.OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id).First();
+                var last = medicineGroup.OrderByDescending(m => m.Id).First();
                 stock.Add(new StockRow(med.Name, med.Barcode ?? "", totalQuantity, DateTime.SpecifyKind(last.MovementDate, DateTimeKind.Utc).ToLocalTime(), last.PerformedBy, med.Id));
             }
             if (!string.IsNullOrWhiteSpace(term))
@@ -115,13 +133,13 @@ public sealed class MedicineStockWindow : UserControl
                 stockRows.Children.Add(new Border { BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(0, 0, 0, 1), Child = grid });
             }
 
-            var filteredHistory = movements.OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id);
+            var filteredHistory = historyPage.AsEnumerable();
             if (!string.IsNullOrWhiteSpace(term))
                 filteredHistory = filteredHistory.Where(m => ContainsGreekInsensitive(m.Medicine!.Name, term)
-                    || (ContainsGreekInsensitive(m.BarcodeScanned, term))
-                    || (ContainsGreekInsensitive(m.BatchLot, term))).OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id);
+                    || ContainsGreekInsensitive(m.BarcodeScanned, term)
+                    || ContainsGreekInsensitive(m.BatchLot, term));
             historyRows.Children.Clear();
-            foreach (var m in filteredHistory.Take(500))
+            foreach (var m in filteredHistory)
             {
                 var action = m.Type switch { MedicineStockMovementType.Count => Tr.Loc.TranslateText("Stock count"), MedicineStockMovementType.Add => Tr.Loc.TranslateText("Stock added"), _ => Tr.Loc.TranslateText("Stock removed") };
                 var amount = m.Type == MedicineStockMovementType.Count ? $"= {m.CountedQuantity:0.##}" : $"{(m.Type == MedicineStockMovementType.Remove ? "-" : "+")}{m.Quantity:0.##}";
@@ -134,7 +152,7 @@ public sealed class MedicineStockWindow : UserControl
                 }
                 historyRows.Children.Add(new Border { BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(0, 0, 0, 1), Child = grid });
             }
-            status.Text = $"{Tr.Loc.TranslateText("Stock lines")}: {currentStock.Count}  |  {Tr.Loc.TranslateText("Total quantity")}: {currentStock.Sum(s => s.Quantity):0.##}  |  {Tr.Loc.TranslateText("Movement records")}: {movements.Count}";
+            status.Text = $"{Tr.Loc.TranslateText("Stock lines")}: {currentStock.Count}  |  {Tr.Loc.TranslateText("Total quantity")}: {currentStock.Sum(s => s.Quantity):0.##}  |  {Tr.Loc.TranslateText("Movement records")}: {await db.MedicineStockMovements.CountAsync()}";
         }
         catch (Exception ex) { status.Text = Tr.Loc.TranslateText("Could not load stock") + ": " + ex.Message; }
     }
@@ -255,7 +273,12 @@ public sealed class MedicineStockWindow : UserControl
             var movements = await stockDb.MedicineStockMovements
                 .Where(m => m.MedicineId == selected.Id)
                 .AsNoTracking()
-                .OrderBy(m => m.MovementDate).ThenBy(m => m.Id)
+                 .Where(m => !db.MedicineStockMovements.Any(count => count.MedicineId == m.MedicineId
+                    && count.Type == MedicineStockMovementType.Count
+                    && count.ExpiryDate == null
+                    && (count.BatchLot == null || count.BatchLot == "")
+                    && count.Id > m.Id))
+                .OrderBy(m => m.Id)
                 .ToListAsync();
             var total = CalculateBalances(movements).Values.Where(v => v > 0).Sum();
             availableText.Text = $"{Tr.Loc.TranslateText("Available stock")}: {total:0.##}";
@@ -420,11 +443,20 @@ public sealed class MedicineStockWindow : UserControl
             var noteValue = string.IsNullOrWhiteSpace(notes.Text) ? null : notes.Text.Trim();
             var scannedValue = lastScannedBarcode ?? selected.Barcode;
 
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             if (isRemove)
             {
+                // Re-read the current balance inside a serializable transaction.
+                // The transaction prevents another workstation from committing
+                // a competing removal against the same stock before this save.
                 var allMovements = await db.MedicineStockMovements
                     .Where(m => m.MedicineId == selected.Id)
-                    .OrderBy(m => m.MovementDate).ThenBy(m => m.Id)
+                    .Where(m => !db.MedicineStockMovements.Any(count => count.MedicineId == m.MedicineId
+                        && count.Type == MedicineStockMovementType.Count
+                        && count.ExpiryDate == null
+                        && (count.BatchLot == null || count.BatchLot == "")
+                        && count.Id > m.Id))
+                    .OrderBy(m => m.Id)
                     .ToListAsync();
                 var balances = CalculateBalances(allMovements);
                 var buckets = balances
@@ -478,9 +510,11 @@ public sealed class MedicineStockWindow : UserControl
             try
             {
                 await db.SaveChangesAsync();
+                await transaction.CommitAsync();
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 scanFeedback.Text = Tr.Loc.TranslateText("Stock save failed") + ": " + ex.Message;
                 return;
             }
@@ -498,7 +532,7 @@ public sealed class MedicineStockWindow : UserControl
     private static Dictionary<(DateTime? Expiry, string Lot), decimal> CalculateBalances(IEnumerable<MedicineStockMovement> movements)
     {
         var balances = new Dictionary<(DateTime? Expiry, string Lot), decimal>();
-        foreach (var movement in movements.OrderBy(m => m.MovementDate).ThenBy(m => m.Id))
+        foreach (var movement in movements.OrderBy(m => m.Id))
         {
             var key = (movement.ExpiryDate?.Date, movement.BatchLot ?? "");
             if (movement.Type == MedicineStockMovementType.Count)
