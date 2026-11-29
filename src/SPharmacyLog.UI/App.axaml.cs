@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using SPharmacyLog.Data;
 using SPharmacyLog.UI.Services;
 using SPharmacyLog.UI.Views;
+using Serilog;
 
 namespace SPharmacyLog.UI;
 
@@ -135,6 +136,7 @@ public partial class App : Application
             }
             catch (Exception exception)
             {
+                Log.Error(exception, "Pharmacy application startup initialization failed.");
                 var errorWindow = new Window
                 {
                     Title =  $"{ApplicationBranding.Name} startup error",
