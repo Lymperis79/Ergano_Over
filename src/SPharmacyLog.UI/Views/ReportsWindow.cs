@@ -138,12 +138,27 @@ public sealed class ReportsWindow : UserControl
                 }
             }
         };
-        var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        actionRow.Children.Add(generate);
-        actionRow.Children.Add(exportButton);
-        actionRow.Children.Add(showCustomerDetails);
-        actionRow.Children.Add(hideZeroBalanceCustomers);
-        actionRow.Children.Add(hideAllZeroAmountCustomers);
+        // Keep actions and report options on separate rows. The WrapPanel lets
+        // checkboxes flow onto additional lines when the available width is narrow.
+        var actionButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        actionButtons.Children.Add(generate);
+        actionButtons.Children.Add(exportButton);
+
+        var reportOptions = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        showCustomerDetails.Margin = new Thickness(0, 0, 18, 8);
+        hideZeroBalanceCustomers.Margin = new Thickness(0, 0, 18, 8);
+        hideAllZeroAmountCustomers.Margin = new Thickness(0, 0, 18, 8);
+        reportOptions.Children.Add(showCustomerDetails);
+        reportOptions.Children.Add(hideZeroBalanceCustomers);
+        reportOptions.Children.Add(hideAllZeroAmountCustomers);
+
+        var actionRow = new StackPanel { Spacing = 8 };
+        actionRow.Children.Add(actionButtons);
+        actionRow.Children.Add(reportOptions);
 
         var summaryContent = new StackPanel { Spacing = 6 };
         summaryContent.Children.Add(new TextBlock
