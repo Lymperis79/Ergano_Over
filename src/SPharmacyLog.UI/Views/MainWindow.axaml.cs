@@ -1815,7 +1815,7 @@ public partial class MainWindow : Window
                 }
                 record.CustomerId = customerId;
                 record.PrescriptionNumber = null;
-                record.BorrowedAt = DateTime.Now;
+                record.BorrowedAt = DateTime.UtcNow;
                 record.ReturnedAt = null;
                 await db.SaveChangesAsync();
                 dialog.Close();
@@ -1865,7 +1865,7 @@ public partial class MainWindow : Window
             (x.SerializedPackScan?.Gtin14?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false))
             .ToList();
         basketList.ItemsSource = filteredBasket.Select(x =>
-            $"{x.BorrowedAt:dd/MM/yyyy HH:mm} | {x.MedicineName} | Qty {x.Quantity}" +
+            $"{DateTime.SpecifyKind(x.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | {x.MedicineName} | Qty {x.Quantity}" +
             (x.SerializedPackScan is null ? string.Empty : $" | SN {x.SerializedPackScan.SerialNumber} | Exp {x.SerializedPackScan.ExpiryDate:dd/MM/yyyy}"))
             .ToList();
         basketList.SelectedIndex = filteredBasket.Count > 0 ? 0 : -1;
@@ -2555,7 +2555,7 @@ public partial class MainWindow : Window
                 {
                     CustomerId = selectedCustomerId.Value, PrescriptionNumber = fields["PrescriptionNumber"].Text?.Trim(), MedicineName = name, OriginalBarcode = parsedPack is not null ? correctedGtin : gtinOnlyValue,
                     SerializedPackScan = serializedPack, Quantity = quantity, InternalBarcode = "BOR-" + Guid.NewGuid().ToString("N"),
-                    BorrowedAt = scanCapturedAtUtc?.ToLocalTime() ?? DateTime.Now, Notes = fields["Notes"].Text?.Trim()
+                    BorrowedAt = scanCapturedAtUtc ?? DateTime.UtcNow, Notes = fields["Notes"].Text?.Trim()
                 });
             }
             await db.SaveChangesAsync();
@@ -3550,7 +3550,7 @@ public partial class MainWindow : Window
         var record = await db.Borrowings.Include(x => x.SerializedPackScan).FirstOrDefaultAsync(x => x.Id == selectedId && x.CustomerId == selectedCustomerId.Value && x.Status == BorrowingStatus.Borrowed);
         if (record is null) { SetActivityStatus("No active borrowing matches the entered barcode."); return; }
         record.Status = BorrowingStatus.Returned;
-        record.ReturnedAt = DateTime.Now;
+        record.ReturnedAt = DateTime.UtcNow;
         if (record.SerializedPackScan is not null)
             record.SerializedPackScan.HmvoStatus = SerializedPackStatuses.Returned;
         await db.SaveChangesAsync(); SetActivityStatus("Item marked as returned."); await RefreshCustomerWorkspaceAsync();
@@ -4346,7 +4346,7 @@ public partial class MainWindow : Window
         var amount = new TextBox { Text = existing?.Amount.ToString("0.00") ?? "", PlaceholderText = "Amount", MinHeight = 34 };
         var method = new TextBox { Text = existing?.Method ?? "Cash", PlaceholderText = "Method (Cash / Card / Transfer)", MinHeight = 34 };
         var reference = new TextBox { Text = existing?.Reference ?? "", PlaceholderText = "Reference", MinHeight = 34 };
-        var paidAt = new TextBox { Text = (existing?.PaidAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"), PlaceholderText = "Payment date (yyyy-MM-dd HH:mm)", MinHeight = 34 };
+        var paidAt = new TextBox { Text = (existing is null ? DateTime.Now : DateTime.SpecifyKind(existing.PaidAt, DateTimeKind.Utc).ToLocalTime()).ToString("yyyy-MM-dd HH:mm"), PlaceholderText = "Payment date (yyyy-MM-dd HH:mm)", MinHeight = 34 };
         var notes = new TextBox { Text = existing?.Notes ?? "", PlaceholderText = "Notes", MinHeight = 70, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
         var form = new StackPanel { Spacing = 7, Margin = new Thickness(16), Children =
         {
@@ -4385,7 +4385,7 @@ public partial class MainWindow : Window
             record.Amount = parsedAmount;
             record.Method = string.IsNullOrWhiteSpace(method.Text) ? "Cash" : method.Text.Trim();
             record.Reference = reference.Text?.Trim();
-            record.PaidAt = parsedPaidAt;
+            record.PaidAt = DateTime.SpecifyKind(parsedPaidAt, DateTimeKind.Local).ToUniversalTime();
             record.Notes = notes.Text?.Trim();
             if (isEdit)
             {
@@ -4395,7 +4395,7 @@ public partial class MainWindow : Window
                 if (linkedLedger is not null)
                 {
                     linkedLedger.Amount = parsedAmount;
-                    linkedLedger.EntryDate = parsedPaidAt;
+                    linkedLedger.EntryDate = DateTime.SpecifyKind(parsedPaidAt, DateTimeKind.Local).ToUniversalTime();
                     linkedLedger.SourceReference = record.Reference;
                     linkedLedger.Description = $"Payment - {record.Method}";
                 }
@@ -4405,7 +4405,7 @@ public partial class MainWindow : Window
                 db.LedgerEntries.Add(new LedgerEntry
                 {
                     CustomerId = selectedCustomerId.Value, Type = LedgerEntryType.Payment,
-                    Amount = parsedAmount, EntryDate = parsedPaidAt,
+                    Amount = parsedAmount, EntryDate = DateTime.SpecifyKind(parsedPaidAt, DateTimeKind.Local).ToUniversalTime(),
                     Description = $"Payment - {record.Method}", SourceReference = record.Reference,
                     RecordedBy = viewModel.User.Username
                 });
@@ -4462,7 +4462,7 @@ public partial class MainWindow : Window
         var description = new TextBox { Text = existing?.Description ?? "", PlaceholderText = "Description", MinHeight = 34 };
         var entryDate = new DatePicker
         {
-            SelectedDate = new DateTimeOffset((existing?.EntryDate ?? DateTime.Now).Date),
+            SelectedDate = new DateTimeOffset((existing is null ? DateTime.Now : DateTime.SpecifyKind(existing.EntryDate, DateTimeKind.Utc).ToLocalTime()).Date),
             MinWidth = 220
         };
         var form = new StackPanel { Spacing = 7, Margin = new Thickness(16), Children =
@@ -4512,7 +4512,7 @@ public partial class MainWindow : Window
             record.Type = parsedType;
             record.Amount = parsedAmount;
             record.Description = description.Text.Trim();
-            record.EntryDate = parsedDate;
+            record.EntryDate = DateTime.SpecifyKind(parsedDate, DateTimeKind.Local).ToUniversalTime();
             if (parsedType == LedgerEntryType.Payment)
             {
                 // Give the payment and ledger row a shared unique reference so
@@ -4536,7 +4536,7 @@ public partial class MainWindow : Window
 
                 linkedPayment.Amount = parsedAmount;
                 linkedPayment.Method = "Cash";
-                linkedPayment.PaidAt = parsedDate;
+                linkedPayment.PaidAt = DateTime.SpecifyKind(parsedDate, DateTimeKind.Local).ToUniversalTime();
                 linkedPayment.Notes = description.Text.Trim();
                 record.SourceReference = paymentReference;
                 record.Description = $"Payment - Cash: {description.Text.Trim()}";
@@ -4661,7 +4661,7 @@ public partial class MainWindow : Window
         if (!Enum.TryParse<LedgerEntryType>(ActivityValue("LedgerType"), true, out var type)) { SetActivityStatus("Choose Charge, Payment, Adjustment or Reversal."); return; }
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var description = ActivityValue("LedgerDescription");
-        var entryDate = DateTime.Now;
+        var entryDate = DateTime.UtcNow;
         var ledgerEntry = new LedgerEntry
         {
             CustomerId = selectedCustomerId.Value, Type = type, Amount = amount,
