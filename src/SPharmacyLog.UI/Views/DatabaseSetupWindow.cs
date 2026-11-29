@@ -250,10 +250,10 @@ public sealed class DatabaseSetupWindow : Window
                 var server = await DbProviderFactory.TestServerAsync(config);
                 status.Text = server.Success
                     ? "Database server is reachable. The application database does not exist yet; it will be created when you continue."
-                    : $"Connection failed: {server.Error ?? result.Error}";
+                    : Tr.Loc.TranslateText("Connection failed:") + " " + (server.Error ?? result.Error);
             }
         }
-        catch (Exception ex) { status.Text = $"Connection test failed: {ex.Message}"; }
+        catch (Exception ex) { status.Text = Tr.Loc.TranslateText("Connection test failed:") + " " + ex.Message; }
         finally { testButton.IsEnabled = continueButton.IsEnabled = true; ApplyTranslations(); }
     }
 
@@ -300,7 +300,7 @@ public sealed class DatabaseSetupWindow : Window
             status.Text = "Database is ready. Create the first administrator to finish setup.";
             ShowAdminStep();
         }
-        catch (Exception ex) { status.Text = $"Setup could not be completed: {ex.Message}"; }
+        catch (Exception ex) { status.Text = Tr.Loc.TranslateText("Setup could not be completed:") + " " + ex.Message; }
         finally { testButton.IsEnabled = continueButton.IsEnabled = true; }
     }
 
