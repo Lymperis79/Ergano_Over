@@ -143,6 +143,17 @@ await using (var db = new PharmacyDbContext(options))
     db.Customers.Add(emptyCustomer);
     await db.SaveChangesAsync();
 
+    db.Customers.Remove(emptyCustomer);
+    try
+    {
+        await db.SaveChangesAsync();
+        throw new Exception("EF Core allowed a customer hard-delete.");
+    }
+    catch (InvalidOperationException exception) when (exception.Message.Contains("Customers cannot be deleted", StringComparison.Ordinal))
+    {
+        db.Entry(emptyCustomer).State = EntityState.Unchanged;
+    }
+
     await using var deleteCommand = connection.CreateCommand();
     deleteCommand.CommandText = $"DELETE FROM Customers WHERE Id = {emptyCustomer.Id};";
     try
