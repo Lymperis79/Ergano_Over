@@ -60,6 +60,17 @@ internal static class LocalCacheSchemaAdoption
                 // For a new cache this creates the schema. For an adopted or already
                 // migrated cache it applies only migrations not recorded in history.
                 context.Database.Migrate();
+
+                // Verify the resulting database against the current EF model as well.
+                // This catches a damaged/incomplete database whose history claims that
+                // migrations were applied even though its tables or indexes are missing.
+                using var verificationConnection = new SqliteConnection(
+                    new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString());
+                verificationConnection.Open();
+                var verifiedTables = ReadUserTables(verificationConnection);
+                verifiedTables.RemoveAll(name =>
+                    string.Equals(name, HistoryTable, StringComparison.Ordinal));
+                ValidateLegacySchema(context.Model, verificationConnection, verifiedTables);
             }
         }
         catch (LocalCacheUpgradeException)
