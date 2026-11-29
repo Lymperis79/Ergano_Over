@@ -117,7 +117,7 @@ public sealed class MedicineStockWindow : UserControl
             {
                 var action = m.Type switch { MedicineStockMovementType.Count => Tr.Loc.TranslateText("Stock count"), MedicineStockMovementType.Add => Tr.Loc.TranslateText("Stock added"), _ => Tr.Loc.TranslateText("Stock removed") };
                 var amount = m.Type == MedicineStockMovementType.Count ? $"= {m.CountedQuantity:0.##}" : $"{(m.Type == MedicineStockMovementType.Remove ? "-" : "+")}{m.Quantity:0.##}";
-                var values = new[] { m.MovementDate.ToString("yyyy-MM-dd HH:mm"), m.Medicine?.Name ?? "", action, amount, m.PerformedBy, m.Notes ?? "" };
+                var values = new[] { DateTime.SpecifyKind(m.MovementDate, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm"), m.Medicine?.Name ?? "", action, amount, m.PerformedBy, m.Notes ?? "" };
                 var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2*,*,*,*,2*"), MinWidth = 900 };
                 for (var i = 0; i < values.Length; i++)
                 {
@@ -407,7 +407,7 @@ public sealed class MedicineStockWindow : UserControl
             }
 
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
-            var movedAt = DateTime.Now;
+            var movedAt = DateTime.UtcNow;
             var actor = currentUser;
             var noteValue = string.IsNullOrWhiteSpace(notes.Text) ? null : notes.Text.Trim();
             var scannedValue = lastScannedBarcode ?? selected.Barcode;
