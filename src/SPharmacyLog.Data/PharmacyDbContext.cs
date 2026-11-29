@@ -59,6 +59,29 @@ public sealed class PharmacyDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
 
+        // Keep monetary precision explicit across providers. SQLite still stores
+        // decimal values using its TEXT affinity, so reports aggregate those values
+        // in .NET rather than relying on SQLite decimal SUM translation.
+        modelBuilder.Entity<Payment>()
+            .Property(payment => payment.Amount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<LedgerEntry>()
+            .Property(entry => entry.Amount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<BorrowingRecord>()
+            .Property(borrowing => borrowing.Value)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<MedicineStockMovement>()
+            .Property(movement => movement.Quantity)
+            .HasPrecision(18, 3);
+
+        modelBuilder.Entity<MedicineStockMovement>()
+            .Property(movement => movement.CountedQuantity)
+            .HasPrecision(18, 3);
+
         modelBuilder.Entity<MedicineStockMovement>()
             .Property(movement => movement.Type)
             .HasConversion<int>();
