@@ -37,7 +37,7 @@ await using (var db = new PharmacyDbContext(options))
         {
             CustomerId = financialCustomer.Id,
             Amount = 10.25m,
-            PaidAt = DateTime.UtcNow,
+            PaidAt = DateTime.Now,
             RecordedBy = "smoke-test"
         },
         new Payment
@@ -53,7 +53,7 @@ await using (var db = new PharmacyDbContext(options))
             CustomerId = financialCustomer.Id,
             Type = LedgerEntryType.Charge,
             Amount = 20.10m,
-            EntryDate = DateTime.UtcNow,
+            EntryDate = DateTime.Now,
             Description = "Smoke charge",
             RecordedBy = "smoke-test"
         },
@@ -86,6 +86,10 @@ await using (var db = new PharmacyDbContext(options))
 
     if (payments.Count != 2 || !paymentTotals.TryGetValue(financialCustomer.Id, out var paidTotal) || paidTotal != 13.00m)
         throw new Exception("SQLite migration or in-memory decimal payment aggregation returned an incorrect result.");
+
+    var normalizedPaidAtUtc = DateTime.SpecifyKind(payments[0].PaidAt, DateTimeKind.Utc);
+    if (Math.Abs((DateTime.UtcNow - normalizedPaidAtUtc).TotalMinutes) > 5)
+        throw new Exception("SQLite migration did not normalize legacy Greece-local payment timestamps to UTC.");
 
     var totals = ledger.GroupBy(entry => entry.CustomerId)
         .ToDictionary(
@@ -128,6 +132,7 @@ await using (var db = new PharmacyDbContext(options))
 
     Console.WriteLine("PASS: SQLite migration preserved payment/ledger data.");
     Console.WriteLine("PASS: SQLite decimal payment aggregation returned 13.00.");
+    Console.WriteLine("PASS: legacy Greece-local timestamps were normalized to UTC.");
     Console.WriteLine("PASS: SQLite decimal aggregation returned 23.50.");
     Console.WriteLine("PASS: Borrowings.CustomerId uses ON DELETE SET NULL.");
     Console.WriteLine("PASS: financial foreign keys prevent customer deletion.");
