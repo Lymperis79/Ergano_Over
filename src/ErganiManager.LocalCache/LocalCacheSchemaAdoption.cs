@@ -91,11 +91,12 @@ internal static class LocalCacheSchemaAdoption
         IReadOnlyCollection<string> tables)
     {
         var userVersion = ExecuteScalarInt(connection, "PRAGMA user_version");
-        if (userVersion != LegacySchemaVersion)
+
+        if (userVersion is not (0 or LegacySchemaVersion))
         {
             throw new LocalCacheUpgradeException(
                 $"The existing local cache has no EF migration history and has an unsupported legacy schema version ({userVersion}). " +
-                "No changes were made.");
+                "Supported versions are 0 and 1. No changes were made.");
         }
 
         ValidateLegacySchema(context.Model, connection, tables);
