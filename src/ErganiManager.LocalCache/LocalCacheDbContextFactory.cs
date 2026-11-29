@@ -16,9 +16,9 @@ public static class LocalCacheDbContextFactory
     /// local cache file. This always uses SQLite — the local cache is never
     /// configurable, by design, since it must work with zero setup.
     ///
-    /// The cache is disposable: if its model changed since the file was created
-    /// (detected through a schema signature stored next to the file) the old file is
-    /// backed up and recreated, so a new release never runs against a stale layout.
+    /// The cache contains durable offline work, including attendance scans that may not
+    /// have reached the server. Startup upgrades are additive and fail closed: they never
+    /// rebuild or delete an existing cache database.
     /// </summary>
     public static LocalCacheDbContext Create()
     {
@@ -65,9 +65,7 @@ public static class LocalCacheDbContextFactory
     /// Returns true when something was added.</summary>
     private static bool AddMissingColumns(string dbPath)
     {
-        try
-        {
-            using var connection = new SqliteConnection($"Data Source={dbPath}");
+        using var connection = new SqliteConnection($"Data Source={dbPath}");
             connection.Open();
 
             bool TableExists(string table)
@@ -209,13 +207,8 @@ public static class LocalCacheDbContextFactory
                 "ALTER TABLE CachedCompanySettings ADD COLUMN RepeatedClockInAlertMinutes INTEGER NOT NULL DEFAULT 10");
             AddColumn("CachedCompanySettings", "OfficialHolidayDatesJson",
                 "ALTER TABLE CachedCompanySettings ADD COLUMN OfficialHolidayDatesJson TEXT NOT NULL DEFAULT '[]'");
-            return added;
+        return added;
         }
-        catch
-        {
-            // If the file cannot be altered the normal signature check (rebuild) takes over.
-        }
-        return false;
     }
 
     private static void EnsureSchemaCurrent(string dbPath)
@@ -227,18 +220,26 @@ public static class LocalCacheDbContextFactory
             if (_schemaChecked) return;
 
             var signature = ComputeModelSignature();
-            var sigPath   = SignaturePath(dbPath);
-            var stored    = File.Exists(sigPath) ? File.ReadAllText(sigPath).Trim() : null;
+            var sigPath = SignaturePath(dbPath);
+            var stored = File.Exists(sigPath) ? File.ReadAllText(sigPath).Trim() : null;
 
-            // stored == null: file from a release before signatures existed — assume it is
-            // current and just record the signature. (Use Administration → Rebuild if it is not.)
-            // A new nullable column is added in place, so queued scans that were not sent yet are
-            // never lost to a rebuild.
+            // Apply every known additive upgrade before recording the new signature.
+            // If any ALTER/CREATE statement fails, let the exception reach the caller:
+            // never turn a failed upgrade into an automatic database rebuild.
             var addedColumns = File.Exists(dbPath) && AddMissingColumns(dbPath);
 
-            if (stored != null && stored != signature && File.Exists(dbPath) && !addedColumns)
-                RebuildCore(dbPath, backup: true);
+            // A changed model with no recognized additive upgrade is not safe to guess at.
+            // Preserve the database and require an explicit, reviewed recovery/upgrade path.
+            if (stored != null && stored != signature && !addedColumns)
+            {
+                throw new InvalidOperationException(
+                    "The local offline cache schema differs from the application model, " +
+                    "and no safe automatic upgrade was identified. The cache was preserved. " +
+                    "Do not delete it while unsynchronized attendance scans may exist.");
+            }
 
+            // A cache from before signatures existed is upgraded using the known additive
+            // patches above. The signature is written only after all patches have succeeded.
             File.WriteAllText(sigPath, signature);
             _schemaChecked = true;
         }
