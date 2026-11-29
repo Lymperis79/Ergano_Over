@@ -35,7 +35,9 @@ Generate a migration after changing the data model:
 dotnet ef migrations add MigrationName --project src/ErganiManager.Data --startup-project src/ErganiManager.Data --framework net10.0 --context AppDbContext --output-dir Migrations
 ```
 
-Apply migrations to a **development/test database only** using the application migration flow or EF tooling. Do not use EF CLI to update an existing production database that has not been safely baselined by the app's migration process.
+The application checks for and applies pending migrations automatically at startup through EF Core. Existing deployed databases must already have the `InitialSqlServer` migration recorded in `__EFMigrationsHistory`; the application no longer contains a legacy schema-upgrade or migration-baselining path.
+
+Before deploying a release that contains new migrations, take and verify a SQL Server backup of each production database. Then deploy the release and let the application apply the pending migrations. Use EF CLI to apply migrations only to development/test databases; do not run `dotnet ef database update` against production databases.
 
 ## Backups
 
