@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.IO;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Threading;
 using Avalonia;
@@ -12,6 +13,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Models;
+using ErganiManager.LocalCache;
 using ErganiManager.UI.ViewModels;
 using ErganiManager.UI.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -170,6 +172,9 @@ public partial class App : Application
                 }
             }
 
+            if (!await EnsureLocalCacheReadyAsync(desktop, splash))
+                return;
+
             var connectionState = _services.GetRequiredService<IConnectionStateService>();
             var state = await Task.Run(() => connectionState.EvaluateAsync());
 
@@ -226,6 +231,123 @@ public partial class App : Application
             if (splash.Content is Avalonia.Controls.TextBlock tb)
                 tb.Text = string.Format(_services.GetRequiredService<ILocalizationService>()["Vm.Startup error:\n{0}"], ex.Message);
         }
+    }
+
+    private async Task<bool> EnsureLocalCacheReadyAsync(
+        IClassicDesktopStyleApplicationLifetime desktop, Window splash)
+    {
+        var cachePath = AppPaths.GetLocalCacheDbPath();
+        if (!File.Exists(cachePath))
+            return true;
+
+        try
+        {
+            using var cache = LocalCacheDbContextFactory.Create();
+            Log.Information("Existing offline cache schema validated successfully.");
+            return true;
+        }
+        catch (LocalCacheUpgradeException ex)
+        {
+            Log.Error(ex, "The existing offline cache requires recovery.");
+            var rebuild = await ShowLocalCacheRecoveryDialogAsync(splash, ex);
+            if (!rebuild)
+            {
+                desktop.Shutdown();
+                return false;
+            }
+
+            try
+            {
+                var backupPath = LocalCacheDbContextFactory.DeleteLocalCache(backup: true);
+                using var rebuiltCache = LocalCacheDbContextFactory.Create();
+
+                var backupMessage = string.IsNullOrWhiteSpace(backupPath)
+                    ? "No existing cache file was available to back up."
+                    : $"A backup was created at:\n{backupPath}";
+
+                await ShowMessageAsync(splash,
+                    "The local cache was backed up and rebuilt successfully.\n\n" + backupMessage);
+                return true;
+            }
+            catch (Exception recoveryException)
+            {
+                Log.Error(recoveryException, "The local cache backup/rebuild recovery failed.");
+                await ShowMessageAsync(splash,
+                    "The local cache could not be rebuilt. The application will close.\n\n" +
+                    recoveryException.GetBaseException().Message);
+                desktop.Shutdown();
+                return false;
+            }
+        }
+    }
+
+    private static async Task<bool> ShowLocalCacheRecoveryDialogAsync(
+        Window owner, LocalCacheUpgradeException exception)
+    {
+        var cachePath = AppPaths.GetLocalCacheDbPath();
+        var folder = Path.GetDirectoryName(cachePath) ?? AppContext.BaseDirectory;
+
+        var message = new TextBlock
+        {
+            Text = "Ergani Manager could not safely upgrade the local offline cache. " +
+                   "The cache has not been deleted. It may contain attendance scans that have not " +
+                   "reached the server.\n\n" +
+                   exception.GetBaseException().Message + "\n\n" +
+                   "Choose how to continue:",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            MaxWidth = 500
+        };
+
+        var closeButton = new Button { Content = "Close app", MinWidth = 110 };
+        var rebuildButton = new Button { Content = "Back up and rebuild", MinWidth = 160 };
+        var folderButton = new Button { Content = "Open folder", MinWidth = 110 };
+
+        var buttons = new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            Spacing = 10
+        };
+        buttons.Children.Add(closeButton);
+        buttons.Children.Add(rebuildButton);
+        buttons.Children.Add(folderButton);
+
+        var panel = new StackPanel { Margin = new Avalonia.Thickness(22), Spacing = 18 };
+        panel.Children.Add(message);
+        panel.Children.Add(new TextBlock
+        {
+            Text = cachePath,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            FontSize = 11,
+            Opacity = 0.75
+        });
+        panel.Children.Add(buttons);
+
+        var dialog = new Window
+        {
+            Title = "Local offline cache recovery",
+            Width = 620,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = panel
+        };
+
+        closeButton.Click += (_, _) => dialog.Close(false);
+        rebuildButton.Click += (_, _) => dialog.Close(true);
+        folderButton.Click += (_, _) =>
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                message.Text += "\n\nCould not open the cache folder: " + ex.Message;
+            }
+        };
+
+        return await dialog.ShowDialog<bool>(owner);
     }
 
     // ── Window transitions ────────────────────────────────────────────────────
