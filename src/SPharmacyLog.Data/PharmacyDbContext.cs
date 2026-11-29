@@ -92,6 +92,8 @@ public sealed class PharmacyDbContext : DbContext
 
         modelBuilder.Entity<MedicineStockMovement>()
             .HasIndex(movement => new { movement.MedicineId, movement.ExpiryDate, movement.MovementDate });
+        modelBuilder.Entity<MedicineStockMovement>()
+            .HasIndex(movement => new { movement.MedicineId, movement.Id });
 
         modelBuilder.Entity<MedicineStockMovement>()
             .HasOne(movement => movement.Medicine)
