@@ -136,7 +136,7 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.Property(borrowing => borrowing.DueDate);
             entity.Property(borrowing => borrowing.ReturnedAt);
             entity.Property(borrowing => borrowing.Status).HasConversion<int>();
-            entity.Property(borrowing => borrowing.Value);
+            entity.Property(borrowing => borrowing.Value).HasPrecision(18, 2);
             entity.Property(borrowing => borrowing.Notes);
             entity.HasIndex(borrowing => borrowing.InternalBarcode).IsUnique();
             entity.HasIndex(borrowing => borrowing.CustomerId);
@@ -200,8 +200,8 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.Property(movement => movement.Id).ValueGeneratedOnAdd();
             entity.Property(movement => movement.MedicineId);
             entity.Property(movement => movement.Type).HasConversion<int>();
-            entity.Property(movement => movement.Quantity);
-            entity.Property(movement => movement.CountedQuantity);
+            entity.Property(movement => movement.Quantity).HasPrecision(18, 3);
+            entity.Property(movement => movement.CountedQuantity).HasPrecision(18, 3);
             entity.Property(movement => movement.MovementDate);
             entity.Property(movement => movement.ExpiryDate);
             entity.Property(movement => movement.BarcodeScanned).HasMaxLength(64);
@@ -237,7 +237,7 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("Payments");
             entity.HasKey(payment => payment.Id);
             entity.Property(payment => payment.Id).ValueGeneratedOnAdd();
-            entity.Property(payment => payment.Amount);
+            entity.Property(payment => payment.Amount).HasPrecision(18, 2);
             entity.Property(payment => payment.PaidAt);
             entity.Property(payment => payment.Method).IsRequired();
             entity.Property(payment => payment.Reference);
@@ -256,7 +256,7 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.HasKey(entry => entry.Id);
             entity.Property(entry => entry.Id).ValueGeneratedOnAdd();
             entity.Property(entry => entry.Type).HasConversion<int>();
-            entity.Property(entry => entry.Amount);
+            entity.Property(entry => entry.Amount).HasPrecision(18, 2);
             entity.Property(entry => entry.EntryDate);
             entity.Property(entry => entry.Description).IsRequired();
             entity.Property(entry => entry.SourceReference);
