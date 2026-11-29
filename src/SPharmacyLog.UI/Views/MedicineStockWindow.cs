@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -13,6 +14,13 @@ namespace SPharmacyLog.UI.Views;
 
 public sealed class MedicineStockWindow : UserControl
 {
+    private static readonly CompareInfo GreekSearch = CultureInfo.GetCultureInfo("el-GR").CompareInfo;
+    private const CompareOptions GreekSearchOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+
+    private static bool ContainsGreekInsensitive(string? source, string? value) =>
+        !string.IsNullOrEmpty(source) && !string.IsNullOrEmpty(value)
+        && GreekSearch.IndexOf(source, value, GreekSearchOptions) >= 0;
+
     private readonly string currentUser;
     private readonly TextBox search = new() { MinWidth = 260, PlaceholderText = Tr.Loc.TranslateText("Medicine / barcode") };
     private readonly StackPanel stockRows = new() { Spacing = 2 };
@@ -90,8 +98,8 @@ public sealed class MedicineStockWindow : UserControl
                 stock.Add(new StockRow(med.Name, med.Barcode ?? "", totalQuantity, DateTime.SpecifyKind(last.MovementDate, DateTimeKind.Utc).ToLocalTime(), last.PerformedBy, med.Id));
             }
             if (!string.IsNullOrWhiteSpace(term))
-                stock = stock.Where(s => s.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-                    || s.Barcode.Contains(term, StringComparison.CurrentCultureIgnoreCase)).ToList();
+                stock = stock.Where(s => ContainsGreekInsensitive(s.Name, term)
+                    || ContainsGreekInsensitive(s.Barcode, term)).ToList();
             currentStock = stock.OrderBy(s => s.Name).ToList();
             stockRows.Children.Clear();
             foreach (var row in currentStock)
@@ -109,9 +117,9 @@ public sealed class MedicineStockWindow : UserControl
 
             var filteredHistory = movements.OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id);
             if (!string.IsNullOrWhiteSpace(term))
-                filteredHistory = filteredHistory.Where(m => m.Medicine!.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-                    || (m.BarcodeScanned?.Contains(term, StringComparison.CurrentCultureIgnoreCase) ?? false)
-                    || (m.BatchLot?.Contains(term, StringComparison.CurrentCultureIgnoreCase) ?? false)).OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id);
+                filteredHistory = filteredHistory.Where(m => ContainsGreekInsensitive(m.Medicine!.Name, term)
+                    || (ContainsGreekInsensitive(m.BarcodeScanned, term))
+                    || (ContainsGreekInsensitive(m.BatchLot, term))).OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id);
             historyRows.Children.Clear();
             foreach (var m in filteredHistory.Take(500))
             {
