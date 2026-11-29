@@ -457,7 +457,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         filtersPanel.Children.Add(line);
         remove.Click += (_, _) => filtersPanel.Children.Remove(line);
         op.SelectionChanged += (_, _) => value.IsEnabled = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(op.SelectedItem?.ToString() ?? "Equals") is not ("IsEmpty" or "IsNotEmpty");
-        value.IsEnabled = op.SelectedItem?.ToString() is not ("IsEmpty" or "IsNotEmpty");
+        value.IsEnabled = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(op.SelectedItem?.ToString() ?? "Equals") is not ("IsEmpty" or "IsNotEmpty");
     }
 
     private void UpdateAuthenticationFields()
