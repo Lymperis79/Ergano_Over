@@ -141,7 +141,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
             table.ItemsSource = null;
             foreach (var combo in mappingBoxes.Values)
             {
-                combo.ItemsSource = new[] { "— Do not import —" };
+                combo.ItemsSource = new[] { T("— Do not import —") };
                 combo.SelectedIndex = 0;
             }
             RefreshSavedConfigurationSummary();
@@ -316,7 +316,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         foreach (var definition in MappingDefinitions)
         {
             var combo = new ComboBox { MinWidth = 280, Width = 300, PlaceholderText = T("— Do not import —") };
-            combo.ItemsSource = new[] { "— Do not import —" };
+            combo.ItemsSource = new[] { T("— Do not import —") };
             combo.SelectedIndex = 0;
             mappingBoxes[definition.Target] = combo;
             mappingsPanel.Children.Add(Row(definition.Label, combo));
@@ -330,9 +330,9 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         {
             var combo = mappingBoxes[definition.Target];
             var current = combo.SelectedItem?.ToString();
-            var options = new[] { "— Do not import —" }.Concat(availableColumns).ToArray();
+            var options = new[] { T("— Do not import —") }.Concat(availableColumns).ToArray();
             combo.ItemsSource = options;
-            var desired = !string.IsNullOrWhiteSpace(current) && current != "— Do not import —"
+            var desired = !string.IsNullOrWhiteSpace(current) && current != T("— Do not import —")
                 ? current
                 : definition.SuggestedSource;
             combo.SelectedItem = options.FirstOrDefault(option => string.Equals(option, desired, StringComparison.OrdinalIgnoreCase))
@@ -403,7 +403,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         {
             if (!savedMappings.TryGetValue(definition.Target, out var source) || string.IsNullOrWhiteSpace(source))
                 continue;
-            var options = new[] { "— Do not import —" }.Concat(availableColumns)
+            var options = new[] { T("— Do not import —") }.Concat(availableColumns)
                 .Concat(new[] { source })
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -435,8 +435,8 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         var op = new ComboBox
         {
             Width = 135,
-            ItemsSource = new[] { "Equals", "NotEquals", "Contains", "StartsWith", "GreaterThan", "LessThan", "IsEmpty", "IsNotEmpty" },
-            SelectedItem = saved?.Operator ?? "Equals"
+            ItemsSource = new[] { "Equals", "NotEquals", "Contains", "StartsWith", "GreaterThan", "LessThan", "IsEmpty", "IsNotEmpty" }.Select(T).ToArray(),
+            SelectedItem = T(saved?.Operator ?? "Equals")
         };
         var value = new TextBox { Width = 150, PlaceholderText = T("Value"), Text = saved?.Value ?? string.Empty };
         var remove = new Button { Content = T("Remove"), MinWidth = 70 };
@@ -456,7 +456,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         line.Children.Add(remove);
         filtersPanel.Children.Add(line);
         remove.Click += (_, _) => filtersPanel.Children.Remove(line);
-        op.SelectionChanged += (_, _) => value.IsEnabled = op.SelectedItem?.ToString() is not ("IsEmpty" or "IsNotEmpty");
+        op.SelectionChanged += (_, _) => value.IsEnabled = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(op.SelectedItem?.ToString() ?? "Equals") is not ("IsEmpty" or "IsNotEmpty");
         value.IsEnabled = op.SelectedItem?.ToString() is not ("IsEmpty" or "IsNotEmpty");
     }
 
@@ -486,7 +486,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
                 .Select(row => new CustomerImportFilter
                 {
                     Column = row.Column.SelectedItem!.ToString()!,
-                    Operator = row.Operator.SelectedItem?.ToString() ?? "Equals",
+                    Operator = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(row.Operator.SelectedItem?.ToString() ?? T("Equals")),
                     Value = row.Value.Text ?? string.Empty
                 }).ToList(),
             FieldMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -499,7 +499,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         foreach (var pair in mappingBoxes)
         {
             var value = pair.Value.SelectedItem?.ToString();
-            if (!string.IsNullOrWhiteSpace(value) && value != "— Do not import —")
+            if (!string.IsNullOrWhiteSpace(value) && value != T("— Do not import —"))
                 settings.FieldMappings[pair.Key] = value;
         }
         return settings;
