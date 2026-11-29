@@ -458,36 +458,73 @@ public sealed class ReportsWindow : UserControl
                 : ledgerQuery.Where(entry => selectedCustomerIds.Contains(entry.CustomerId));
         }
 
-        var ledgerTotals = await ledgerQuery
-            .GroupBy(entry => entry.CustomerId)
-            .Select(group => new
-            {
-                CustomerId = group.Key,
-                Charges = group.Sum(entry =>
-                    entry.Type == LedgerEntryType.Charge || entry.Type == LedgerEntryType.Adjustment
-                        ? entry.Amount : 0m),
-                Credits = group.Sum(entry =>
-                    entry.Type == LedgerEntryType.Payment || entry.Type == LedgerEntryType.Reversal
-                        ? entry.Amount : 0m)
-            })
-            .ToDictionaryAsync(item => item.CustomerId);
+        var isSqlite = PharmacyDb.LoadConfig()?.DatabaseProvider == DatabaseProvider.Sqlite;
+        Dictionary<int, (decimal Charges, decimal Credits)> ledgerTotals;
+        Dictionary<int, decimal> paymentTotals;
 
-        var paymentQuery = db.Payments.AsNoTracking();
-        if (restrictToSelectedCustomers)
+        if (isSqlite)
         {
-            paymentQuery = customers.Count == 1
-                ? paymentQuery.Where(payment => payment.CustomerId == selectedCustomerIds[0])
-                : paymentQuery.Where(payment => selectedCustomerIds.Contains(payment.CustomerId));
-        }
+            // SQLite EF Core has limitations translating decimal aggregates.
+            // Keep customer filtering in SQL, then aggregate decimal values in memory.
+            var ledgerRows = await ledgerQuery
+                .Select(entry => new { entry.CustomerId, entry.Type, entry.Amount })
+                .ToListAsync();
+            ledgerTotals = ledgerRows
+                .GroupBy(entry => entry.CustomerId)
+                .ToDictionary(group => group.Key, group => (
+                    Charges: group.Where(entry => entry.Type == LedgerEntryType.Charge || entry.Type == LedgerEntryType.Adjustment)
+                        .Sum(entry => entry.Amount),
+                    Credits: group.Where(entry => entry.Type == LedgerEntryType.Payment || entry.Type == LedgerEntryType.Reversal)
+                        .Sum(entry => entry.Amount)));
 
-        var paymentTotals = await paymentQuery
-            .GroupBy(payment => payment.CustomerId)
-            .Select(group => new
+            var paymentQuery = db.Payments.AsNoTracking();
+            if (restrictToSelectedCustomers)
             {
-                CustomerId = group.Key,
-                TotalPaid = group.Sum(payment => payment.Amount)
-            })
-            .ToDictionaryAsync(item => item.CustomerId);
+                paymentQuery = customers.Count == 1
+                    ? paymentQuery.Where(payment => payment.CustomerId == selectedCustomerIds[0])
+                    : paymentQuery.Where(payment => selectedCustomerIds.Contains(payment.CustomerId));
+            }
+
+            var paymentRows = await paymentQuery
+                .Select(payment => new { payment.CustomerId, payment.Amount })
+                .ToListAsync();
+            paymentTotals = paymentRows
+                .GroupBy(payment => payment.CustomerId)
+                .ToDictionary(group => group.Key, group => group.Sum(payment => payment.Amount));
+        }
+        else
+        {
+            ledgerTotals = await ledgerQuery
+                .GroupBy(entry => entry.CustomerId)
+                .Select(group => new
+                {
+                    CustomerId = group.Key,
+                    Charges = group.Sum(entry =>
+                        entry.Type == LedgerEntryType.Charge || entry.Type == LedgerEntryType.Adjustment
+                            ? entry.Amount : 0m),
+                    Credits = group.Sum(entry =>
+                        entry.Type == LedgerEntryType.Payment || entry.Type == LedgerEntryType.Reversal
+                            ? entry.Amount : 0m)
+                })
+                .ToDictionaryAsync(item => item.CustomerId, item => (item.Charges, item.Credits));
+
+            var paymentQuery = db.Payments.AsNoTracking();
+            if (restrictToSelectedCustomers)
+            {
+                paymentQuery = customers.Count == 1
+                    ? paymentQuery.Where(payment => payment.CustomerId == selectedCustomerIds[0])
+                    : paymentQuery.Where(payment => selectedCustomerIds.Contains(payment.CustomerId));
+            }
+
+            paymentTotals = await paymentQuery
+                .GroupBy(payment => payment.CustomerId)
+                .Select(group => new
+                {
+                    CustomerId = group.Key,
+                    TotalPaid = group.Sum(payment => payment.Amount)
+                })
+                .ToDictionaryAsync(item => item.CustomerId, item => item.TotalPaid);
+        }
 
         // Fetch the detailed histories only when the user explicitly requests them.
         // When requested, load each table once and group in memory rather than querying
