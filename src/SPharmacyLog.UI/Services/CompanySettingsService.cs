@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace SPharmacyLog.UI.Services;
 
@@ -49,7 +50,17 @@ public static class CompanySettingsService
             settings.LogoFile = logoPath;
         }
 
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        JsonObject document;
+        if (File.Exists(SettingsPath))
+            document = JsonNode.Parse(File.ReadAllText(SettingsPath)) as JsonObject ?? new JsonObject();
+        else
+            document = new JsonObject();
+
+        // Update only the properties owned by this service. Preserve additional
+        // settings written by newer versions or other application components.
+        document["Name"] = settings.Name;
+        document["LogoFile"] = settings.LogoFile;
+        File.WriteAllText(SettingsPath, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         return settings;
     }
 }
