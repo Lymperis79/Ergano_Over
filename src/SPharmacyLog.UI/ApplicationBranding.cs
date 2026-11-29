@@ -17,7 +17,7 @@ internal static class ApplicationBranding
     {
         try
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "application-settings.json");
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SPharmacyLog", "application-settings.json");
             if (!File.Exists(path)) return DefaultName;
             using var document = JsonDocument.Parse(File.ReadAllText(path));
             if (document.RootElement.TryGetProperty("ApplicationName", out var value))
