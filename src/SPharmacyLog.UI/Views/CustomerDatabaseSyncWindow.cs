@@ -10,20 +10,20 @@ namespace SPharmacyLog.UI.Views;
 
 public sealed class CustomerDatabaseSyncWindow : UserControl
 {
-    private readonly TextBox server = new() { PlaceholderText = "SQL Server / instance" };
-    private readonly TextBox database = new() { PlaceholderText = "Database name" };
-    private readonly CheckBox integrated = new() { Content = "Windows authentication", IsChecked = true };
-    private readonly CheckBox trustServerCertificate = new() { Content = "Trust SQL Server certificate (for self-signed / untrusted certificates)" };
-    private readonly TextBox username = new() { PlaceholderText = "SQL username" };
-    private readonly TextBox password = new() { PlaceholderText = "SQL password", PasswordChar = '●' };
+    private readonly TextBox server = new() { PlaceholderText = T("SQL Server / instance") };
+    private readonly TextBox database = new() { PlaceholderText = T("Database name") };
+    private readonly CheckBox integrated = new() { Content = T("Windows authentication"), IsChecked = true };
+    private readonly CheckBox trustServerCertificate = new() { Content = T("Trust SQL Server certificate (for self-signed / untrusted certificates)") };
+    private readonly TextBox username = new() { PlaceholderText = T("SQL username") };
+    private readonly TextBox password = new() { PlaceholderText = T("SQL password"), PasswordChar = '●' };
     private readonly ComboBox table = new() { MinWidth = 300 };
     private readonly StackPanel filtersPanel = new() { Spacing = 6 };
     private readonly List<(ComboBox Column, ComboBox Operator, TextBox Value)> filterRows = new();
-    private readonly Button addFilterButton = new() { Content = "+ Add filter", MinWidth = 105 };
-    private readonly CheckBox deactivateMissingAmka = new() { Content = "Set customer inactive when the source AMKA is NULL or empty" };
+    private readonly Button addFilterButton = new() { Content = T("+ Add filter"), MinWidth = 105 };
+    private readonly CheckBox deactivateMissingAmka = new() { Content = T("Set customer inactive when the source AMKA is NULL or empty") };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock savedConfigurationInfo = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Button loadSavedSettingsButton = new() { Content = "Load saved settings", MinWidth = 150 };
+    private readonly Button loadSavedSettingsButton = new() { Content = T("Load saved settings"), MinWidth = 150 };
     private bool hasSavedSettings;
     private readonly StackPanel mappingsPanel = new() { Spacing = 7 };
     private readonly Dictionary<string, ComboBox> mappingBoxes = new(StringComparer.OrdinalIgnoreCase);
@@ -60,16 +60,16 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         Background = new SolidColorBrush(Color.Parse("#17212D"));
 
         var root = new StackPanel { Margin = new Thickness(22), Spacing = 12 };
-        root.Children.Add(new TextBlock { Text = "Import customers from an external SQL Server", FontSize = 22, FontWeight = FontWeight.Bold });
+        root.Children.Add(new TextBlock { Text = T("Import customers from an external SQL Server"), FontSize = 22, FontWeight = FontWeight.Bold });
         root.Children.Add(new TextBlock
         {
-            Text = "One-way import into S Pharmacy Log. The source database is only read; customer history and related records are never imported or deleted.",
+            Text = T("One-way import into S Pharmacy Log. The source database is only read; customer history and related records are never imported or deleted."),
             TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.LightGray
         });
 
         var savedConfigurationPanel = new StackPanel { Spacing = 8 };
-        savedConfigurationPanel.Children.Add(new TextBlock { Text = "SAVED CONFIGURATION", FontWeight = FontWeight.SemiBold });
+        savedConfigurationPanel.Children.Add(new TextBlock { Text = T("SAVED CONFIGURATION"), FontWeight = FontWeight.SemiBold });
         savedConfigurationPanel.Children.Add(savedConfigurationInfo);
         savedConfigurationPanel.Children.Add(new StackPanel
         {
@@ -80,7 +80,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
                 loadSavedSettingsButton,
                 new TextBlock
                 {
-                    Text = "Load the previously saved connection, table, filters and field mappings to review or edit them.",
+                    Text = T("Load the previously saved connection, table, filters and field mappings to review or edit them."),
                     TextWrapping = TextWrapping.Wrap,
                     VerticalAlignment = VerticalAlignment.Center
                 }
@@ -89,41 +89,41 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         root.Children.Add(Card(savedConfigurationPanel));
 
         var connectionPanel = new StackPanel { Spacing = 8 };
-        connectionPanel.Children.Add(new TextBlock { Text = "SQL SERVER CONNECTION", FontWeight = FontWeight.SemiBold });
+        connectionPanel.Children.Add(new TextBlock { Text = T("SQL SERVER CONNECTION"), FontWeight = FontWeight.SemiBold });
         connectionPanel.Children.Add(Row("Server / instance", server, "Database", database));
         connectionPanel.Children.Add(integrated);
         connectionPanel.Children.Add(trustServerCertificate);
         connectionPanel.Children.Add(Row("Username", username, "Password", password));
-        var testButton = new Button { Content = "Test connection", MinWidth = 130 };
-        var loadTablesButton = new Button { Content = "Load tables", MinWidth = 110 };
-        var saveButton = new Button { Content = "Save all import settings", MinWidth = 180 };
+        var testButton = new Button { Content = T("Test connection"), MinWidth = 130 };
+        var loadTablesButton = new Button { Content = T("Load tables"), MinWidth = 110 };
+        var saveButton = new Button { Content = T("Save all import settings"), MinWidth = 180 };
         var connectionButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { testButton, loadTablesButton, saveButton } };
         connectionPanel.Children.Add(connectionButtons);
         root.Children.Add(Card(connectionPanel));
 
         var sourcePanel = new StackPanel { Spacing = 8 };
-        sourcePanel.Children.Add(new TextBlock { Text = "SOURCE TABLE AND FILTER", FontWeight = FontWeight.SemiBold });
+        sourcePanel.Children.Add(new TextBlock { Text = T("SOURCE TABLE AND FILTER"), FontWeight = FontWeight.SemiBold });
         sourcePanel.Children.Add(Row("Source table", table));
-        sourcePanel.Children.Add(new TextBlock { Text = "Filters (all conditions must match):", Foreground = Brushes.LightGray });
+        sourcePanel.Children.Add(new TextBlock { Text = T("Filters (all conditions must match):"), Foreground = Brushes.LightGray });
         sourcePanel.Children.Add(filtersPanel);
         sourcePanel.Children.Add(addFilterButton);
         sourcePanel.Children.Add(deactivateMissingAmka);
-        sourcePanel.Children.Add(new TextBlock { Text = "Add as many filters as needed. Leave a filter value empty or remove the row to ignore it.", Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
+        sourcePanel.Children.Add(new TextBlock { Text = T("Add as many filters as needed. Leave a filter value empty or remove the row to ignore it."), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
         root.Children.Add(Card(sourcePanel));
 
         var mappingScroll = new ScrollViewer { Content = mappingsPanel, MaxHeight = 330, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
         var mappingPanel = new StackPanel { Spacing = 8, Children =
         {
-            new TextBlock { Text = "FIELD MAPPING", FontWeight = FontWeight.SemiBold },
-            new TextBlock { Text = "Map each S Pharmacy Log customer field to a column in the source table. Customer number is required for matching.", Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap },
+            new TextBlock { Text = T("FIELD MAPPING"), FontWeight = FontWeight.SemiBold },
+            new TextBlock { Text = T("Map each S Pharmacy Log customer field to a column in the source table. Customer number is required for matching."), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap },
             mappingScroll
         }};
         root.Children.Add(Card(mappingPanel));
 
         var bottom = new StackPanel { Spacing = 8 };
-        var previewButton = new Button { Content = "Count matching source rows", MinWidth = 210 };
-        var saveAndSyncButton = new Button { Content = "Save & Sync now", MinWidth = 150 };
-        var syncSavedButton = new Button { Content = "Sync saved settings", MinWidth = 170 };
+        var previewButton = new Button { Content = T("Count matching source rows"), MinWidth = 210 };
+        var saveAndSyncButton = new Button { Content = T("Save & Sync now"), MinWidth = 150 };
+        var syncSavedButton = new Button { Content = T("Sync saved settings"), MinWidth = 170 };
         bottom.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { previewButton, saveAndSyncButton, syncSavedButton } });
         bottom.Children.Add(status);
         root.Children.Add(bottom);
@@ -153,7 +153,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         testButton.Click += async (_, _) => await RunAsync(async settings =>
         {
             await CustomerDatabaseSyncService.TestConnectionAsync(settings);
-            status.Text = "Connection successful.";
+            status.Text = T("Connection successful.");
         });
         loadTablesButton.Click += async (_, _) => await RunAsync(async settings =>
         {
@@ -172,7 +172,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
                 await LoadColumnsAsync(selectedTable);
                 ApplySavedMappings();
             }
-            status.Text = $"Loaded {tables.Count} table(s). Select the source table and review the field mappings.";
+            status.Text = T($"Loaded {tables.Count} table(s). Select the source table and review the field mappings.");
         });
         table.SelectionChanged += async (_, _) =>
         {
@@ -181,7 +181,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
             {
                 await LoadColumnsAsync(selected);
                 ApplySavedMappings();
-                status.Text = $"Loaded {availableColumns.Count} source column(s).";
+                status.Text = T($"Loaded {availableColumns.Count} source column(s).");
             });
         };
         saveButton.Click += async (_, _) => await RunAsync(settings =>
@@ -193,13 +193,13 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
             savedMappings = new Dictionary<string, string>(settings.FieldMappings, StringComparer.OrdinalIgnoreCase);
             hasSavedSettings = true;
             RefreshSavedConfigurationSummary();
-            status.Text = "All connection, table, mapping and filter settings saved securely for this Windows user.";
+            status.Text = T("All connection, table, mapping and filter settings saved securely for this Windows user.");
             return Task.CompletedTask;
         });
         previewButton.Click += async (_, _) => await RunAsync(async settings =>
         {
             var count = await CustomerDatabaseSyncService.PreviewCountAsync(settings);
-            status.Text = $"Preview: {count:N0} source customer row(s) match the selected filter. Inactive matching customers will be skipped without any changes.";
+            status.Text = T($"Preview: {count:N0} source customer row(s) match the selected filter. Inactive matching customers will be skipped without any changes.");
         });
         saveAndSyncButton.Click += async (_, _) => await RunAsync(async settings =>
         {
@@ -237,13 +237,13 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
     {
         if (!hasSavedSettings || string.IsNullOrWhiteSpace(server.Text) || string.IsNullOrWhiteSpace(database.Text))
         {
-            status.Text = "No saved database synchronization configuration was found. Enter the connection details, choose a source table and save the settings.";
+            status.Text = T("No saved database synchronization configuration was found. Enter the connection details, choose a source table and save the settings.");
             return;
         }
         if (string.IsNullOrWhiteSpace(savedTable))
         {
             ApplySavedMappings();
-            status.Text = "Connection settings are saved, but no source table has been saved yet. Load tables, choose one and save the settings.";
+            status.Text = T("Connection settings are saved, but no source table has been saved yet. Load tables, choose one and save the settings.");
             return;
         }
 
@@ -254,7 +254,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         try
         {
             IsEnabled = false;
-            status.Text = "Loading saved table and field mappings…";
+            status.Text = T("Loading saved table and field mappings…");
             await CustomerDatabaseSyncService.TestConnectionAsync(ReadSettings());
             var tables = await CustomerDatabaseSyncService.GetTablesAsync(ReadSettings());
             suppressTableSelectionChanged = true;
@@ -267,20 +267,22 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
             {
                 await LoadColumnsAsync(selected);
                 ApplySavedMappings();
-                status.Text = "Saved source table, filters and field mappings loaded automatically.";
+                status.Text = T("Saved source table, filters and field mappings loaded automatically.");
             }
             else
             {
-                status.Text = "The saved source table was not found. Use Load tables to choose a replacement.";
+                status.Text = T("The saved source table was not found. Use Load tables to choose a replacement.");
             }
         }
         catch (Exception ex)
         {
             suppressTableSelectionChanged = false;
-            status.Text = "Could not load saved table/mappings: " + ex.GetBaseException().Message;
+            status.Text = T("Could not load saved table/mappings: ") + ex.GetBaseException().Message;
         }
         finally { IsEnabled = true; }
     }
+
+    private static string T(string value) => SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(value);
 
     private static Border Card(Control content) => new()
     {
@@ -295,12 +297,12 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
     private static StackPanel Row(string firstLabel, Control first, string? secondLabel = null, Control? second = null)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        row.Children.Add(new TextBlock { Text = firstLabel, Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = T(firstLabel), Width = 120, VerticalAlignment = VerticalAlignment.Center });
         first.Width = first.Width > 0 ? first.Width : 190;
         row.Children.Add(first);
         if (second is not null)
         {
-            row.Children.Add(new TextBlock { Text = secondLabel, Width = 95, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = secondLabel is null ? null : T(secondLabel), Width = 95, VerticalAlignment = VerticalAlignment.Center });
             second.Width = second.Width > 0 ? second.Width : 190;
             row.Children.Add(second);
         }
@@ -313,7 +315,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         mappingBoxes.Clear();
         foreach (var definition in MappingDefinitions)
         {
-            var combo = new ComboBox { MinWidth = 280, Width = 300, PlaceholderText = "— Do not import —" };
+            var combo = new ComboBox { MinWidth = 280, Width = 300, PlaceholderText = T("— Do not import —") };
             combo.ItemsSource = new[] { "— Do not import —" };
             combo.SelectedIndex = 0;
             mappingBoxes[definition.Target] = combo;
@@ -380,7 +382,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
     {
         if (!hasSavedSettings)
         {
-            savedConfigurationInfo.Text = "No saved configuration found on this Windows user account. Once saved, its details will be shown here.";
+            savedConfigurationInfo.Text = T("No saved configuration found on this Windows user account. Once saved, its details will be shown here.");
             savedConfigurationInfo.Foreground = Brushes.LightGray;
             loadSavedSettingsButton.IsEnabled = false;
             return;
@@ -390,7 +392,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         var tableSummary = string.IsNullOrWhiteSpace(savedTable) ? "table not selected" : savedTable;
         var mappingCount = savedMappings.Count(pair => !string.IsNullOrWhiteSpace(pair.Value));
         var filterCount = savedFilters.Count(filter => !string.IsNullOrWhiteSpace(filter.Column));
-        savedConfigurationInfo.Text = $"Saved configuration found  •  {server.Text} / {database.Text}  •  {authentication}  •  Source: {tableSummary}  •  {mappingCount} field mappings  •  {filterCount} filter(s). Passwords are kept encrypted and are never displayed.";
+        savedConfigurationInfo.Text = T($"Saved configuration found  •  {server.Text} / {database.Text}  •  {authentication}  •  Source: {tableSummary}  •  {mappingCount} field mappings  •  {filterCount} filter(s). Passwords are kept encrypted and are never displayed.");
         savedConfigurationInfo.Foreground = Brushes.LightGreen;
         loadSavedSettingsButton.IsEnabled = true;
     }
@@ -425,7 +427,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
     private void AddFilterRow(CustomerImportFilter? saved = null)
     {
-        var column = new ComboBox { Width = 190, MinWidth = 150, PlaceholderText = "Select column" };
+        var column = new ComboBox { Width = 190, MinWidth = 150, PlaceholderText = T("Select column") };
         column.ItemsSource = availableColumns
             .Concat(string.IsNullOrWhiteSpace(saved?.Column) ? Array.Empty<string>() : new[] { saved.Column })
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -436,8 +438,8 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
             ItemsSource = new[] { "Equals", "NotEquals", "Contains", "StartsWith", "GreaterThan", "LessThan", "IsEmpty", "IsNotEmpty" },
             SelectedItem = saved?.Operator ?? "Equals"
         };
-        var value = new TextBox { Width = 150, PlaceholderText = "Value", Text = saved?.Value ?? string.Empty };
-        var remove = new Button { Content = "Remove", MinWidth = 70 };
+        var value = new TextBox { Width = 150, PlaceholderText = T("Value"), Text = saved?.Value ?? string.Empty };
+        var remove = new Button { Content = T("Remove"), MinWidth = 70 };
         var row = (column, op, value);
         filterRows.Add(row);
         if (!string.IsNullOrWhiteSpace(saved?.Column))
@@ -527,8 +529,8 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
                 Height = 250,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
-            var cancel = new Button { Content = "Cancel", MinWidth = 90 };
-            var confirm = new Button { Content = "Sync", MinWidth = 90, IsDefault = true };
+            var cancel = new Button { Content = T("Cancel"), MinWidth = 90 };
+            var confirm = new Button { Content = T("Sync"), MinWidth = 90, IsDefault = true };
             cancel.Click += (_, _) => confirmation.Close(false);
             confirm.Click += (_, _) => confirmation.Close(true);
             confirmation.Content = new StackPanel
@@ -559,20 +561,20 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var result = await CustomerDatabaseSyncService.ImportAsync(settings, db);
-        status.Text = $"Synchronization completed. Added: {result.Added}. Updated: {result.Updated}. Marked inactive (missing AMKA): {result.MarkedInactive}. Previously inactive skipped: {result.InactiveSkipped}. Invalid rows skipped: {result.InvalidSkipped}.";
+        status.Text = T($"Synchronization completed. Added: {result.Added}. Updated: {result.Updated}. Marked inactive (missing AMKA): {result.MarkedInactive}. Previously inactive skipped: {result.InactiveSkipped}. Invalid rows skipped: {result.InvalidSkipped}.");
     }
 
     private async Task RunAsync(Func<CustomerDatabaseSyncSettings, Task> action)
     {
         try
         {
-            status.Text = "Working…";
+            status.Text = T("Working…");
             IsEnabled = false;
             await action(ReadSettings());
         }
         catch (Exception ex)
         {
-            status.Text = "Operation failed: " + ex.Message;
+            status.Text = T("Operation failed: ") + ex.Message;
         }
         finally { IsEnabled = true; }
     }
