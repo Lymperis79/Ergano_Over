@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using System.Reflection;
 
 namespace ErganiManager.LocalCache;
 
@@ -70,6 +71,11 @@ internal static class LocalCacheSchemaAdoption
         {
             throw;
         }
+        catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
+        {
+            // Busy/locked is transient and must not trigger the cache-upgrade recovery flow.
+            throw;
+        }
         catch (Exception ex)
         {
             throw new LocalCacheUpgradeException(
@@ -104,7 +110,12 @@ internal static class LocalCacheSchemaAdoption
             );
             """);
 
-        var efVersion = typeof(DbContext).Assembly.GetName().Version?.ToString(3) ?? "10.0.13";
+        var efAssembly = typeof(DbContext).Assembly;
+        var efVersion = efAssembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?
+            .Split('+', 2)[0]
+            ?? efAssembly.GetName().Version?.ToString(3)
+            ?? "10.0.13";
         using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
