@@ -17,7 +17,7 @@ internal static class OfflineUserCache
     // This closes the lookup/insert race that can otherwise violate the unique username index.
     private static readonly SemaphoreSlim RefreshGate = new(1, 1);
 
-    /// <summary>Adds or updates the cached copy of <paramref name="user"/> (does not save).</summary>
+    /// <summary>Adds or updates and saves the cached copy of <paramref name="user"/>.</summary>
     public static async Task UpsertAsync(LocalCacheDbContext cache, AppUser user, IOfflineMenuStore offlineMenuStore)
     {
         await RefreshGate.WaitAsync();
@@ -61,6 +61,7 @@ internal static class OfflineUserCache
 
             // Menu restrictions live in a small file next to the cache (see OfflineMenuStore).
             offlineMenuStore.Set(user.Id, user.AllowedMenus);
+            await cache.SaveChangesAsync();
         }
         finally
         {
