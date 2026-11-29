@@ -7,6 +7,8 @@ namespace SPharmacyLog.Data;
 public static class PharmacyDb
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly object OptionsLock = new();
+    private static DbContextOptions<PharmacyDbContext>? _options;
     private static readonly string AppFolder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SPharmacyLog");
 
@@ -26,11 +28,18 @@ public static class PharmacyDb
         var temp = ConfigurationPath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(config, JsonOptions));
         File.Move(temp, ConfigurationPath, overwrite: true);
+        lock (OptionsLock) _options = null;
     }
 
-    public static DbContextOptions<PharmacyDbContext> Options() =>
-        CreateOptions(LoadConfig() ?? throw new InvalidOperationException(
-            "The database has not been configured. Complete database setup first."));
+    public static DbContextOptions<PharmacyDbContext> Options()
+    {
+        if (_options is not null) return _options;
+        lock (OptionsLock)
+        {
+            return _options ??= CreateOptions(LoadConfig() ?? throw new InvalidOperationException(
+                "The database has not been configured. Complete database setup first."));
+        }
+    }
 
     public static DbContextOptions<PharmacyDbContext> CreateOptions(DbConfig config)
     {
