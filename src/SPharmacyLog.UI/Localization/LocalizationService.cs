@@ -923,6 +923,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Control which built-in information is displayed in the application calendar."] = "Επιλέξτε ποιες ενσωματωμένες πληροφορίες θα εμφανίζονται στο ημερολόγιο της εφαρμογής.",
         ["Preview: {0:N0} source customer row(s) match the selected filter. Inactive matching customers will be skipped without any changes."] = "Προεπισκόπηση: {0:N0} εγγραφές πελατών προέλευσης αντιστοιχούν στο επιλεγμένο φίλτρο. Οι ήδη ανενεργοί πελάτες θα παραλειφθούν χωρίς αλλαγές.",
         ["Synchronize customers now"] = "Συγχρονισμός πελατών τώρα",
+        ["Encrypted PharmaPoint settings"] = "Κρυπτογραφημένες ρυθμίσεις PharmaPoint",
     };
 
     public string TranslateText(string text)
