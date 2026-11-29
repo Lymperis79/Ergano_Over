@@ -293,7 +293,7 @@ public static class LocalCacheDbContextFactory
 
         if (backup && File.Exists(dbPath))
         {
-            bakPath = $"{dbPath}.{DateTime.Now:yyyyMMdd-HHmmss}.bak";
+            bakPath = $"{dbPath}.{DateTime.Now:yyyyMMdd-HHmmssfff}.bak";
             // Use SQLite's backup API so the .bak includes a consistent snapshot
             // even when the source database is using WAL mode.
             using var source = new SqliteConnection($"Data Source={dbPath}");
@@ -311,9 +311,13 @@ public static class LocalCacheDbContextFactory
             }
         }
 
+        // Do not report a successful rebuild if any live database file remains.
+        // The backup has already been completed, so a deletion failure is safe to report
+        // and the user can retry without losing the original snapshot.
         foreach (var f in new[] { dbPath, dbPath + "-wal", dbPath + "-shm", dbPath + "-journal", dbPath + ".schema" })
         {
-            try { if (File.Exists(f)) File.Delete(f); } catch { /* best effort */ }
+            if (File.Exists(f))
+                File.Delete(f);
         }
 
         return bakPath;
