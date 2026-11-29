@@ -12,15 +12,15 @@ public sealed class AppearanceWindow : Window
 {
     public AppearanceWindow()
     {
-        Title = "Appearance";
+        Title = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Appearance");
         Width = 520;
         Height = 510;
         MinWidth = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = new SolidColorBrush(Color.Parse("#151922"));
         var root = new StackPanel { Margin = new Thickness(22), Spacing = 14 };
-        root.Children.Add(new TextBlock { Text = "Interface appearance", FontSize = 20, FontWeight = FontWeight.SemiBold });
-        root.Children.Add(new TextBlock { Text = "Background style", FontSize = 13, FontWeight = FontWeight.Bold });
+        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Interface appearance"), FontSize = 20, FontWeight = FontWeight.SemiBold });
+        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Background style"), FontSize = 13, FontWeight = FontWeight.Bold });
         var themes = new WrapPanel();
         foreach (var preset in AppearanceService.Presets)
         {
@@ -29,7 +29,7 @@ public sealed class AppearanceWindow : Window
             themes.Children.Add(button);
         }
         root.Children.Add(themes);
-        root.Children.Add(new TextBlock { Text = "Accent color", FontSize = 13, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 6, 0, 0) });
+        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Accent color"), FontSize = 13, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 6, 0, 0) });
         var accents = new WrapPanel();
         foreach (var hex in AppearanceService.AccentColors)
         {
@@ -40,11 +40,11 @@ public sealed class AppearanceWindow : Window
             accents.Children.Add(button);
         }
         root.Children.Add(accents);
-        root.Children.Add(new TextBlock { Text = "Changes apply immediately and are saved on this computer.", TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#A9B7C8")) });
+        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Changes apply immediately and are saved on this computer."), TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#A9B7C8")) });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
-        var reset = new Button { Content = "Reset defaults" };
+        var reset = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Reset defaults") };
         reset.Click += (_, _) => AppearanceService.Reset();
-        var close = new Button { Content = "Close", Classes = { "accent" } };
+        var close = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Close"), Classes = { "accent" } };
         close.Click += (_, _) => Close();
         actions.Children.Add(reset); actions.Children.Add(close);
         root.Children.Add(actions);
