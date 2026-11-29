@@ -245,11 +245,13 @@ public sealed class PharmacyDbContext : DbContext
         modelBuilder.Entity<Payment>()
             .HasOne(payment => payment.Customer)
             .WithMany(customer => customer.Payments)
-            .HasForeignKey(payment => payment.CustomerId);
+            .HasForeignKey(payment => payment.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<LedgerEntry>()
             .HasOne(entry => entry.Customer)
             .WithMany(customer => customer.LedgerEntries)
-            .HasForeignKey(entry => entry.CustomerId);
+            .HasForeignKey(entry => entry.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
