@@ -38,6 +38,12 @@ public sealed class ReportsWindow : UserControl
         IsChecked = false,
         IsVisible = false
     };
+    private readonly CheckBox hideZeroBalanceCustomers = new()
+    {
+        Content = Tr.Loc.TranslateText("Hide customers with zero balance owed"),
+        IsChecked = false,
+        IsVisible = false
+    };
     private readonly StackPanel customerFilterPanel = new() { Spacing = 4 };
     private readonly StackPanel dateFilterPanel = new() { Spacing = 4 };
     private readonly Button exportButton = new() { Content = Tr.Loc.TranslateText("Export to Excel"), MinWidth = 150, MinHeight = 38, IsEnabled = false };
@@ -81,6 +87,7 @@ public sealed class ReportsWindow : UserControl
             RenderResults(currentReportLines);
             exportButton.IsEnabled = true;
         };
+        hideZeroBalanceCustomers.IsCheckedChanged += async (_, _) => await GenerateReportAsync();
         reportType.SelectionChanged += (_, _) => { UpdateFilterVisibility(); exportButton.IsEnabled = false; };
         customerSearch.TextChanged += (_, _) =>
         {
@@ -127,6 +134,7 @@ public sealed class ReportsWindow : UserControl
         actionRow.Children.Add(generate);
         actionRow.Children.Add(exportButton);
         actionRow.Children.Add(showCustomerDetails);
+        actionRow.Children.Add(hideZeroBalanceCustomers);
 
         var summaryContent = new StackPanel { Spacing = 6 };
         summaryContent.Children.Add(new TextBlock
@@ -235,6 +243,7 @@ public sealed class ReportsWindow : UserControl
         customerFilterPanel.IsVisible = selected == "customers";
         dateFilterPanel.IsVisible = selected == "daily";
         showCustomerDetails.IsVisible = selected == "customers";
+        hideZeroBalanceCustomers.IsVisible = selected == "customers";
     }
 
     private async Task LoadCustomersAsync()
@@ -434,6 +443,7 @@ public sealed class ReportsWindow : UserControl
         customerDetailLines = new List<string>();
         decimal grandBalance = 0;
         decimal grandPayments = 0;
+        var displayedCustomerCount = 0;
         foreach (var customer in customers)
         {
             var ledger = await db.LedgerEntries.AsNoTracking()
@@ -448,6 +458,11 @@ public sealed class ReportsWindow : UserControl
             var credits = ledger.Where(entry => entry.Type == LedgerEntryType.Payment || entry.Type == LedgerEntryType.Reversal).Sum(entry => entry.Amount);
             var balance = charges - credits;
             var paid = payments.Sum(payment => payment.Amount);
+
+            if (hideZeroBalanceCustomers.IsChecked == true && balance == 0m)
+                continue;
+
+            displayedCustomerCount++;
             grandBalance += balance;
             grandPayments += paid;
 
@@ -469,7 +484,14 @@ public sealed class ReportsWindow : UserControl
                     $"  {entry.EntryDate:dd/MM/yyyy HH:mm} | {Tr.Loc.TranslateText(entry.Type.ToString())} | {entry.Amount:C} | {entry.Description}"));
         }
 
-        summary.Text = $"{Tr.Loc.TranslateText("Customers")}: {customers.Count}    |    {Tr.Loc.TranslateText("Payments received")}: {grandPayments:C}    |    {Tr.Loc.TranslateText("Total balance owed")}: {grandBalance:C}";
+        if (displayedCustomerCount == 0)
+        {
+            summary.Text = Tr.Loc.TranslateText("No customers with a non-zero balance owed.");
+            RenderResults(Array.Empty<string>());
+            return;
+        }
+
+        summary.Text = $"{Tr.Loc.TranslateText("Customers")}: {displayedCustomerCount}    |    {Tr.Loc.TranslateText("Payments received")}: {grandPayments:C}    |    {Tr.Loc.TranslateText("Total balance owed")}: {grandBalance:C}";
         currentReportLines = customerSummaryLines.ToList();
         if (showCustomerDetails.IsChecked == true)
             currentReportLines.AddRange(customerDetailLines);
