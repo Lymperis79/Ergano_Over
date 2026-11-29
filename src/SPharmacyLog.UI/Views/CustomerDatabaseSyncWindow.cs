@@ -284,6 +284,19 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
     private static string T(string value) => SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(value);
 
+    private static string OperatorValue(string? displayedValue) => displayedValue switch
+    {
+        "Ίσο με" => "Equals",
+        "Διαφορετικό από" => "NotEquals",
+        "Περιέχει" => "Contains",
+        "Αρχίζει με" => "StartsWith",
+        "Μεγαλύτερο από" => "GreaterThan",
+        "Μικρότερο από" => "LessThan",
+        "Είναι κενό" => "IsEmpty",
+        "Δεν είναι κενό" => "IsNotEmpty",
+        _ => string.IsNullOrWhiteSpace(displayedValue) ? "Equals" : displayedValue
+    };
+
     private static Border Card(Control content) => new()
     {
         Background = new SolidColorBrush(Color.Parse("#202B38")),
@@ -456,8 +469,8 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         line.Children.Add(remove);
         filtersPanel.Children.Add(line);
         remove.Click += (_, _) => filtersPanel.Children.Remove(line);
-        op.SelectionChanged += (_, _) => value.IsEnabled = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(op.SelectedItem?.ToString() ?? "Equals") is not ("IsEmpty" or "IsNotEmpty");
-        value.IsEnabled = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(op.SelectedItem?.ToString() ?? "Equals") is not ("IsEmpty" or "IsNotEmpty");
+        op.SelectionChanged += (_, _) => value.IsEnabled = OperatorValue(op.SelectedItem?.ToString()) is not ("IsEmpty" or "IsNotEmpty");
+        value.IsEnabled = OperatorValue(op.SelectedItem?.ToString()) is not ("IsEmpty" or "IsNotEmpty");
     }
 
     private void UpdateAuthenticationFields()
@@ -486,7 +499,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
                 .Select(row => new CustomerImportFilter
                 {
                     Column = row.Column.SelectedItem!.ToString()!,
-                    Operator = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(row.Operator.SelectedItem?.ToString() ?? T("Equals")),
+                    Operator = OperatorValue(row.Operator.SelectedItem?.ToString()),
                     Value = row.Value.Text ?? string.Empty
                 }).ToList(),
             FieldMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
