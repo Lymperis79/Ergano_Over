@@ -2237,7 +2237,7 @@ public partial class MainWindow : Window
         var scanDateText = new TextBox
         {
             Text = existing is null ? "Will be recorded when the borrowing is saved." :
-                (existing.SerializedPackScan is null ? existing.BorrowedAt : existing.SerializedPackScan.ScannedAt.ToLocalTime()).ToString("dd/MM/yyyy HH:mm:ss"),
+                (existing.SerializedPackScan is null ? DateTime.SpecifyKind(existing.BorrowedAt, DateTimeKind.Utc).ToLocalTime() : existing.SerializedPackScan.ScannedAt.ToLocalTime()).ToString("dd/MM/yyyy HH:mm:ss"),
             IsReadOnly = true,
             MinHeight = 34
         };
@@ -3020,7 +3020,7 @@ public partial class MainWindow : Window
         currentBorrowings = borrowings;
         borrowingList.ItemsSource = borrowings.Select(x =>
             x.SerializedPackScan is null
-                ? $"{x.BorrowedAt:dd/MM/yyyy HH:mm} | {x.MedicineName} | Qty {x.Quantity}"
+                ? $"{DateTime.SpecifyKind(x.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | {x.MedicineName} | Qty {x.Quantity}"
                 : $"{x.SerializedPackScan.ScannedAt:dd/MM/yyyy HH:mm} | {x.MedicineName} | SN {x.SerializedPackScan.SerialNumber} | GTIN {x.SerializedPackScan.Gtin14} | Exp {x.SerializedPackScan.ExpiryDate:dd/MM/yyyy} | Lot {x.SerializedPackScan.BatchLot}")
             .ToList();
         customerHistoryBorrowingIds.Clear();
@@ -3064,7 +3064,7 @@ public partial class MainWindow : Window
             };
         }).ToList();
         subscriptionHistoryList.ItemsSource = executedSubscriptions.Select(x => $"{x.Title} | Last changed {ToLocalSubscriptionTime(x.LastModifiedAt):dd/MM/yyyy HH:mm}").ToList();
-        ledgerList.ItemsSource = ledger.Select(x => $"{x.EntryDate:dd/MM/yyyy} | {x.Type} | {x.Amount:C} | {x.Description}").ToList();
+        ledgerList.ItemsSource = ledger.Select(x => $"{DateTime.SpecifyKind(x.EntryDate, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy} | {x.Type} | {x.Amount:C} | {x.Description}").ToList();
         ApplyTranslations();
     }
 
@@ -3318,7 +3318,7 @@ public partial class MainWindow : Window
                         new[]
                         {
                             $"{Tr.Loc.TranslateText("Quantity")}: {item.Quantity}",
-                            $"{Tr.Loc.TranslateText("Borrowed")}: {item.BorrowedAt:dd/MM/yyyy HH:mm}",
+                            $"{Tr.Loc.TranslateText("Borrowed")}: {DateTime.SpecifyKind(item.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm}",
                             item.DueDate.HasValue ? $"{Tr.Loc.TranslateText("Due date")}: {item.DueDate.Value:dd/MM/yyyy}" : string.Empty
                         },
                         Tr.Loc.TranslateText("Borrowed"),
@@ -3535,7 +3535,7 @@ public partial class MainWindow : Window
         if (record is null) { SetActivityStatus("The selected active borrowing could not be found."); return; }
         record.CustomerId = null;
         record.PrescriptionNumber = null;
-        record.BorrowedAt = DateTime.Now;
+        record.BorrowedAt = DateTime.UtcNow;
         record.ReturnedAt = null;
         await db.SaveChangesAsync();
         SetActivityStatus("Item moved to the basket.");
