@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -10,6 +8,7 @@ public static class LocalCacheDbContextFactory
 {
     private static readonly object Gate = new();
     private static bool _schemaChecked;
+    private const int CurrentSchemaVersion = 1;
 
     /// <summary>
     /// Builds a working LocalCacheDbContext pointed at the standard OS-specific
@@ -23,11 +22,23 @@ public static class LocalCacheDbContextFactory
     public static LocalCacheDbContext Create()
     {
         var dbPath = AppPaths.GetLocalCacheDbPath();
-        EnsureSchemaCurrent(dbPath);
+        try
+        {
+            EnsureSchemaCurrent(dbPath);
 
-        var context = new LocalCacheDbContext(BuildOptions(dbPath));
-        context.Database.EnsureCreated();
-        return context;
+            var context = new LocalCacheDbContext(BuildOptions(dbPath));
+            context.Database.EnsureCreated();
+            return context;
+        }
+        catch (LocalCacheUpgradeException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new LocalCacheUpgradeException(
+                "The local offline cache could not be opened safely. The existing cache has been preserved.", ex);
+        }
     }
 
     private static DbContextOptions<LocalCacheDbContext> BuildOptions(string dbPath) =>
@@ -35,180 +46,7 @@ public static class LocalCacheDbContextFactory
             .UseSqlite($"Data Source={dbPath}")
             .Options;
 
-    // ── Schema signature ──────────────────────────────────────────────────────
-
-    /// <summary>Hash of the cache model (entities, columns, nullability, indexes).</summary>
-    public static string ComputeModelSignature()
-    {
-        using var ctx = new LocalCacheDbContext(BuildOptions(AppPaths.GetLocalCacheDbPath()));
-        var sb = new StringBuilder();
-
-        foreach (var entity in ctx.Model.GetEntityTypes().OrderBy(e => e.Name, StringComparer.Ordinal))
-        {
-            sb.Append(entity.Name).Append('{');
-            foreach (var prop in entity.GetProperties().OrderBy(p => p.Name, StringComparer.Ordinal))
-                sb.Append(prop.Name).Append(':').Append(prop.ClrType.FullName)
-                  .Append(prop.IsNullable ? "?" : string.Empty).Append(';');
-            foreach (var index in entity.GetIndexes()
-                         .OrderBy(i => string.Join(",", i.Properties.Select(p => p.Name)), StringComparer.Ordinal))
-                sb.Append("ix(").Append(string.Join(",", index.Properties.Select(p => p.Name)))
-                  .Append(index.IsUnique ? ",unique" : string.Empty).Append(");");
-            sb.Append('}');
-        }
-
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
-    }
-
-    private static string SignaturePath(string dbPath) => dbPath + ".schema";
-
-    /// <summary>Adds columns that newer releases need to an existing cache file.
-    /// Returns true when something was added.</summary>
-    private static bool AddMissingColumns(string dbPath)
-    {
-        using var connection = new SqliteConnection($"Data Source={dbPath}");
-            connection.Open();
-
-            bool TableExists(string table)
-            {
-                using var cmd = connection.CreateCommand();
-                cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=$n";
-                cmd.Parameters.AddWithValue("$n", table);
-                return cmd.ExecuteScalar() != null;
-            }
-
-            bool ColumnExists(string table, string column)
-            {
-                using var cmd = connection.CreateCommand();
-                cmd.CommandText = $"PRAGMA table_info({table})";
-                using var reader = cmd.ExecuteReader();
-                while (reader.Read())
-                    if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
-                        return true;
-                return false;
-            }
-
-            bool IndexExists(string index)
-            {
-                using var cmd = connection.CreateCommand();
-                cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='index' AND name=$n";
-                cmd.Parameters.AddWithValue("$n", index);
-                return cmd.ExecuteScalar() != null;
-            }
-
-            var added = false;
-            void AddColumn(string table, string column, string ddl)
-            {
-                if (!TableExists(table) || ColumnExists(table, column)) return;
-                using var alter = connection.CreateCommand();
-                alter.CommandText = ddl;
-                alter.ExecuteNonQuery();
-                added = true;
-            }
-
-            AddColumn("PendingSubmissions", "LateJustification",
-                "ALTER TABLE PendingSubmissions ADD COLUMN LateJustification TEXT NULL");
-            AddColumn("PendingSubmissions", "ClientEventId",
-                "ALTER TABLE PendingSubmissions ADD COLUMN ClientEventId TEXT NULL");
-            AddColumn("PendingSubmissions", "ProcessingUntilUtc",
-                "ALTER TABLE PendingSubmissions ADD COLUMN ProcessingUntilUtc TEXT NULL");
-            AddColumn("PendingSubmissions", "ErganiProtocol",
-                "ALTER TABLE PendingSubmissions ADD COLUMN ErganiProtocol TEXT NULL");
-            AddColumn("PendingSubmissions", "ErganiSubmissionId",
-                "ALTER TABLE PendingSubmissions ADD COLUMN ErganiSubmissionId TEXT NULL");
-            AddColumn("PendingSubmissions", "ErganiResponseRawJson",
-                "ALTER TABLE PendingSubmissions ADD COLUMN ErganiResponseRawJson TEXT NULL");
-            AddColumn("PendingSubmissions", "ReviewRequired",
-                "ALTER TABLE PendingSubmissions ADD COLUMN ReviewRequired INTEGER NOT NULL DEFAULT 0");
-            AddColumn("PendingSubmissions", "ReviewReason",
-                "ALTER TABLE PendingSubmissions ADD COLUMN ReviewReason TEXT NULL");
-            AddColumn("FailedSubmissions", "ReviewRequired",
-                "ALTER TABLE FailedSubmissions ADD COLUMN ReviewRequired INTEGER NOT NULL DEFAULT 0");
-            AddColumn("FailedSubmissions", "ReviewReason",
-                "ALTER TABLE FailedSubmissions ADD COLUMN ReviewReason TEXT NULL");
-            if (TableExists("PendingSubmissions") && !IndexExists("IX_PendingSubmissions_ClientEventId"))
-            {
-                using var eventIndex = connection.CreateCommand();
-                eventIndex.CommandText = "CREATE UNIQUE INDEX IX_PendingSubmissions_ClientEventId ON PendingSubmissions (ClientEventId)";
-                eventIndex.ExecuteNonQuery();
-                added = true; // Preserve queued rows when the model signature changes for this index.
-            }
-            // Durable generic outbox for offline CRUD. Create the tables in-place so
-            // upgrading an existing cache never rebuilds it or drops queued attendance scans.
-            if (!TableExists("LocalSyncChanges"))
-            {
-                using var createChanges = connection.CreateCommand();
-                createChanges.CommandText = """
-                    CREATE TABLE LocalSyncChanges (
-                        Id INTEGER NOT NULL CONSTRAINT PK_LocalSyncChanges PRIMARY KEY AUTOINCREMENT,
-                        ChangeId TEXT NOT NULL,
-                        EntityType TEXT NOT NULL,
-                        Operation TEXT NOT NULL,
-                        EntityKey TEXT NOT NULL,
-                        CompanyId INTEGER NOT NULL,
-                        DeviceId TEXT NOT NULL,
-                        PayloadVersion INTEGER NOT NULL DEFAULT 1,
-                        PayloadJson TEXT NOT NULL,
-                        CreatedAtUtc TEXT NOT NULL,
-                        LastAttemptAtUtc TEXT NULL,
-                        LeaseUntilUtc TEXT NULL,
-                        Status TEXT NOT NULL DEFAULT 'Pending',
-                        AttemptCount INTEGER NOT NULL DEFAULT 0,
-                        LastError TEXT NULL,
-                        BaseServerVersion TEXT NULL,
-                        AppliedAtUtc TEXT NULL,
-                        ServerResultJson TEXT NULL
-                    );
-                    CREATE UNIQUE INDEX IX_LocalSyncChanges_ChangeId ON LocalSyncChanges (ChangeId);
-                    CREATE INDEX IX_LocalSyncChanges_Status_CreatedAtUtc ON LocalSyncChanges (Status, CreatedAtUtc);
-                    CREATE INDEX IX_LocalSyncChanges_CompanyId_EntityType_EntityKey ON LocalSyncChanges (CompanyId, EntityType, EntityKey);
-                    """;
-                createChanges.ExecuteNonQuery();
-                added = true;
-            }
-
-            if (!TableExists("LocalSyncCheckpoints"))
-            {
-                using var createCheckpoints = connection.CreateCommand();
-                createCheckpoints.CommandText = """
-                    CREATE TABLE LocalSyncCheckpoints (
-                        Key TEXT NOT NULL CONSTRAINT PK_LocalSyncCheckpoints PRIMARY KEY,
-                        CompanyId INTEGER NOT NULL,
-                        DeviceId TEXT NOT NULL,
-                        LastPullAtUtc TEXT NULL,
-                        LastPushAtUtc TEXT NULL,
-                        LastSuccessfulSyncAtUtc TEXT NULL,
-                        LastError TEXT NULL
-                    );
-                    CREATE INDEX IX_LocalSyncCheckpoints_CompanyId_DeviceId ON LocalSyncCheckpoints (CompanyId, DeviceId);
-                    """;
-                createCheckpoints.ExecuteNonQuery();
-                added = true;
-            }
-
-            // The cached company settings are re-filled from the main database on every sync, so an
-            // in-place column is enough (and queued scans are never lost to a rebuild).
-            AddColumn("CachedCompanySettings", "AlertEvents",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN AlertEvents INTEGER NOT NULL DEFAULT 1");
-            AddColumn("CachedCompanySettings", "ClockInAlertMinutes",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN ClockInAlertMinutes INTEGER NOT NULL DEFAULT 10");
-            AddColumn("CachedCompanySettings", "EarlyClockInWarningMinutes",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN EarlyClockInWarningMinutes INTEGER NOT NULL DEFAULT 0");
-            AddColumn("CachedCompanySettings", "EarlyClockOutWarningMinutes",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN EarlyClockOutWarningMinutes INTEGER NOT NULL DEFAULT 0");
-            AddColumn("CachedCompanySettings", "CompanyName",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN CompanyName TEXT NOT NULL DEFAULT ''");
-            AddColumn("CachedCompanySettings", "ShortClockInOutAlertEnabled",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN ShortClockInOutAlertEnabled INTEGER NOT NULL DEFAULT 0");
-            AddColumn("CachedCompanySettings", "ShortClockInOutAlertMinutes",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN ShortClockInOutAlertMinutes INTEGER NOT NULL DEFAULT 10");
-            AddColumn("CachedCompanySettings", "RepeatedClockInAlertEnabled",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN RepeatedClockInAlertEnabled INTEGER NOT NULL DEFAULT 0");
-            AddColumn("CachedCompanySettings", "RepeatedClockInAlertMinutes",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN RepeatedClockInAlertMinutes INTEGER NOT NULL DEFAULT 10");
-            AddColumn("CachedCompanySettings", "OfficialHolidayDatesJson",
-                "ALTER TABLE CachedCompanySettings ADD COLUMN OfficialHolidayDatesJson TEXT NOT NULL DEFAULT '[]'");
-        return added;
-    }
+    // ── Versioned SQLite schema upgrades ──────────────────────────────────────
 
     private static void EnsureSchemaCurrent(string dbPath)
     {
@@ -218,30 +56,205 @@ public static class LocalCacheDbContextFactory
         {
             if (_schemaChecked) return;
 
-            var signature = ComputeModelSignature();
-            var sigPath = SignaturePath(dbPath);
-            var stored = File.Exists(sigPath) ? File.ReadAllText(sigPath).Trim() : null;
-
-            // Apply every known additive upgrade before recording the new signature.
-            // If any ALTER/CREATE statement fails, let the exception reach the caller:
-            // never turn a failed upgrade into an automatic database rebuild.
-            var addedColumns = File.Exists(dbPath) && AddMissingColumns(dbPath);
-
-            // A changed model with no recognized additive upgrade is not safe to guess at.
-            // Preserve the database and require an explicit, reviewed recovery/upgrade path.
-            if (stored != null && stored != signature && !addedColumns)
+            try
             {
-                throw new InvalidOperationException(
-                    "The local offline cache schema differs from the application model, " +
-                    "and no safe automatic upgrade was identified. The cache was preserved. " +
-                    "Do not delete it while unsynchronized attendance scans may exist.");
-            }
+                using var connection = new SqliteConnection($"Data Source={dbPath}");
+                connection.Open();
 
-            // A cache from before signatures existed is upgraded using the known additive
-            // patches above. The signature is written only after all patches have succeeded.
-            File.WriteAllText(sigPath, signature);
-            _schemaChecked = true;
+                using var transaction = connection.BeginTransaction();
+                var version = ReadUserVersion(connection, transaction);
+
+                if (version > CurrentSchemaVersion)
+                {
+                    throw new LocalCacheUpgradeException(
+                        $"The local cache was created by a newer application version (schema {version}; " +
+                        $"this application supports up to {CurrentSchemaVersion}). Update the application before opening this cache.");
+                }
+
+                // Each numbered patch is applied once. The version is written only after
+                // every statement in that patch succeeds, in the same transaction.
+                if (version < 1)
+                {
+                    ApplyVersion1(connection, transaction);
+                    SetUserVersion(connection, transaction, 1);
+                }
+
+                transaction.Commit();
+                _schemaChecked = true;
+            }
+            catch (LocalCacheUpgradeException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new LocalCacheUpgradeException(
+                    "The local offline cache could not be upgraded. Its contents have been preserved; no partial schema upgrade was committed.",
+                    ex);
+            }
         }
+    }
+
+    private static int ReadUserVersion(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = CreateCommand(connection, transaction, "PRAGMA user_version");
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    private static void SetUserVersion(
+        SqliteConnection connection, SqliteTransaction transaction, int version)
+    {
+        using var command = CreateCommand(connection, transaction, $"PRAGMA user_version = {version}");
+        command.ExecuteNonQuery();
+    }
+
+    private static SqliteCommand CreateCommand(
+        SqliteConnection connection, SqliteTransaction transaction, string sql)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        return command;
+    }
+
+    /// <summary>
+    /// Version 1 collects the known additive upgrades previously applied by the
+    /// signature-based updater. Keep this method idempotent for databases that
+    /// were created by older releases before PRAGMA user_version was introduced.
+    /// </summary>
+    private static void ApplyVersion1(
+        SqliteConnection connection, SqliteTransaction transaction)
+    {
+        bool TableExists(string table)
+        {
+            using var command = CreateCommand(connection, transaction,
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=$n");
+            command.Parameters.AddWithValue("$n", table);
+            return command.ExecuteScalar() != null;
+        }
+
+        bool ColumnExists(string table, string column)
+        {
+            using var command = CreateCommand(connection, transaction, $"PRAGMA table_info({table})");
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        bool IndexExists(string index)
+        {
+            using var command = CreateCommand(connection, transaction,
+                "SELECT 1 FROM sqlite_master WHERE type='index' AND name=$n");
+            command.Parameters.AddWithValue("$n", index);
+            return command.ExecuteScalar() != null;
+        }
+
+        void AddColumn(string table, string column, string ddl)
+        {
+            if (!TableExists(table) || ColumnExists(table, column)) return;
+            using var command = CreateCommand(connection, transaction, ddl);
+            command.ExecuteNonQuery();
+        }
+
+        AddColumn("PendingSubmissions", "LateJustification",
+            "ALTER TABLE PendingSubmissions ADD COLUMN LateJustification TEXT NULL");
+        AddColumn("PendingSubmissions", "ClientEventId",
+            "ALTER TABLE PendingSubmissions ADD COLUMN ClientEventId TEXT NULL");
+        AddColumn("PendingSubmissions", "ProcessingUntilUtc",
+            "ALTER TABLE PendingSubmissions ADD COLUMN ProcessingUntilUtc TEXT NULL");
+        AddColumn("PendingSubmissions", "ErganiProtocol",
+            "ALTER TABLE PendingSubmissions ADD COLUMN ErganiProtocol TEXT NULL");
+        AddColumn("PendingSubmissions", "ErganiSubmissionId",
+            "ALTER TABLE PendingSubmissions ADD COLUMN ErganiSubmissionId TEXT NULL");
+        AddColumn("PendingSubmissions", "ErganiResponseRawJson",
+            "ALTER TABLE PendingSubmissions ADD COLUMN ErganiResponseRawJson TEXT NULL");
+        AddColumn("PendingSubmissions", "ReviewRequired",
+            "ALTER TABLE PendingSubmissions ADD COLUMN ReviewRequired INTEGER NOT NULL DEFAULT 0");
+        AddColumn("PendingSubmissions", "ReviewReason",
+            "ALTER TABLE PendingSubmissions ADD COLUMN ReviewReason TEXT NULL");
+        AddColumn("FailedSubmissions", "ReviewRequired",
+            "ALTER TABLE FailedSubmissions ADD COLUMN ReviewRequired INTEGER NOT NULL DEFAULT 0");
+        AddColumn("FailedSubmissions", "ReviewReason",
+            "ALTER TABLE FailedSubmissions ADD COLUMN ReviewReason TEXT NULL");
+
+        if (TableExists("PendingSubmissions") && !IndexExists("IX_PendingSubmissions_ClientEventId"))
+        {
+            using var command = CreateCommand(connection, transaction,
+                "CREATE UNIQUE INDEX IX_PendingSubmissions_ClientEventId ON PendingSubmissions (ClientEventId)");
+            command.ExecuteNonQuery();
+        }
+
+        if (!TableExists("LocalSyncChanges"))
+        {
+            using var command = CreateCommand(connection, transaction, """
+                CREATE TABLE LocalSyncChanges (
+                    Id INTEGER NOT NULL CONSTRAINT PK_LocalSyncChanges PRIMARY KEY AUTOINCREMENT,
+                    ChangeId TEXT NOT NULL,
+                    EntityType TEXT NOT NULL,
+                    Operation TEXT NOT NULL,
+                    EntityKey TEXT NOT NULL,
+                    CompanyId INTEGER NOT NULL,
+                    DeviceId TEXT NOT NULL,
+                    PayloadVersion INTEGER NOT NULL DEFAULT 1,
+                    PayloadJson TEXT NOT NULL,
+                    CreatedAtUtc TEXT NOT NULL,
+                    LastAttemptAtUtc TEXT NULL,
+                    LeaseUntilUtc TEXT NULL,
+                    Status TEXT NOT NULL DEFAULT 'Pending',
+                    AttemptCount INTEGER NOT NULL DEFAULT 0,
+                    LastError TEXT NULL,
+                    BaseServerVersion TEXT NULL,
+                    AppliedAtUtc TEXT NULL,
+                    ServerResultJson TEXT NULL
+                );
+                CREATE UNIQUE INDEX IX_LocalSyncChanges_ChangeId ON LocalSyncChanges (ChangeId);
+                CREATE INDEX IX_LocalSyncChanges_Status_CreatedAtUtc ON LocalSyncChanges (Status, CreatedAtUtc);
+                CREATE INDEX IX_LocalSyncChanges_CompanyId_EntityType_EntityKey ON LocalSyncChanges (CompanyId, EntityType, EntityKey);
+                """);
+            command.ExecuteNonQuery();
+        }
+
+        if (!TableExists("LocalSyncCheckpoints"))
+        {
+            using var command = CreateCommand(connection, transaction, """
+                CREATE TABLE LocalSyncCheckpoints (
+                    Key TEXT NOT NULL CONSTRAINT PK_LocalSyncCheckpoints PRIMARY KEY,
+                    CompanyId INTEGER NOT NULL,
+                    DeviceId TEXT NOT NULL,
+                    LastPullAtUtc TEXT NULL,
+                    LastPushAtUtc TEXT NULL,
+                    LastSuccessfulSyncAtUtc TEXT NULL,
+                    LastError TEXT NULL
+                );
+                CREATE INDEX IX_LocalSyncCheckpoints_CompanyId_DeviceId ON LocalSyncCheckpoints (CompanyId, DeviceId);
+                """);
+            command.ExecuteNonQuery();
+        }
+
+        AddColumn("CachedCompanySettings", "AlertEvents",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN AlertEvents INTEGER NOT NULL DEFAULT 1");
+        AddColumn("CachedCompanySettings", "ClockInAlertMinutes",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN ClockInAlertMinutes INTEGER NOT NULL DEFAULT 10");
+        AddColumn("CachedCompanySettings", "EarlyClockInWarningMinutes",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN EarlyClockInWarningMinutes INTEGER NOT NULL DEFAULT 0");
+        AddColumn("CachedCompanySettings", "EarlyClockOutWarningMinutes",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN EarlyClockOutWarningMinutes INTEGER NOT NULL DEFAULT 0");
+        AddColumn("CachedCompanySettings", "CompanyName",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN CompanyName TEXT NOT NULL DEFAULT ''");
+        AddColumn("CachedCompanySettings", "ShortClockInOutAlertEnabled",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN ShortClockInOutAlertEnabled INTEGER NOT NULL DEFAULT 0");
+        AddColumn("CachedCompanySettings", "ShortClockInOutAlertMinutes",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN ShortClockInOutAlertMinutes INTEGER NOT NULL DEFAULT 10");
+        AddColumn("CachedCompanySettings", "RepeatedClockInAlertEnabled",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN RepeatedClockInAlertEnabled INTEGER NOT NULL DEFAULT 0");
+        AddColumn("CachedCompanySettings", "RepeatedClockInAlertMinutes",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN RepeatedClockInAlertMinutes INTEGER NOT NULL DEFAULT 10");
+        AddColumn("CachedCompanySettings", "OfficialHolidayDatesJson",
+            "ALTER TABLE CachedCompanySettings ADD COLUMN OfficialHolidayDatesJson TEXT NOT NULL DEFAULT '[]'");
     }
 
     // ── Maintenance (also used by the Administration screen) ──────────────────
@@ -281,7 +294,13 @@ public static class LocalCacheDbContextFactory
         if (backup && File.Exists(dbPath))
         {
             bakPath = $"{dbPath}.{DateTime.Now:yyyyMMdd-HHmmss}.bak";
-            File.Copy(dbPath, bakPath, overwrite: true);
+            // Use SQLite's backup API so the .bak includes a consistent snapshot
+            // even when the source database is using WAL mode.
+            using var source = new SqliteConnection($"Data Source={dbPath}");
+            using var destination = new SqliteConnection($"Data Source={bakPath}");
+            source.Open();
+            destination.Open();
+            source.BackupDatabase(destination);
 
             var dir  = Path.GetDirectoryName(dbPath)!;
             var name = Path.GetFileName(dbPath);
@@ -292,7 +311,7 @@ public static class LocalCacheDbContextFactory
             }
         }
 
-        foreach (var f in new[] { dbPath, dbPath + "-wal", dbPath + "-shm", dbPath + "-journal", SignaturePath(dbPath) })
+        foreach (var f in new[] { dbPath, dbPath + "-wal", dbPath + "-shm", dbPath + "-journal", dbPath + ".schema" })
         {
             try { if (File.Exists(f)) File.Delete(f); } catch { /* best effort */ }
         }
