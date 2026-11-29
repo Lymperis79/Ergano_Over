@@ -910,6 +910,14 @@ public sealed class LocalizationService : ILocalizationService
         ["Purple"] = "Μωβ",
         ["Wine"] = "Κρασί",
         ["Midnight"] = "Μεσονύκτιο",
+        ["Preparing customer synchronization…"] = "Προετοιμασία συγχρονισμού πελατών…",
+        ["The saved customer synchronization settings are incomplete. An administrator must configure the source connection, table and Customer number mapping once."] = "Οι αποθηκευμένες ρυθμίσεις συγχρονισμού πελατών είναι ελλιπείς. Ένας διαχειριστής πρέπει να ρυθμίσει μία φορά τη σύνδεση προέλευσης, τον πίνακα και την αντιστοίχιση αριθμού πελάτη.",
+        ["Synchronize"] = "Συγχρονισμός",
+        ["Run the complete synchronization using the saved table, filters and field mappings? Customers with a NULL or empty source AMKA will be marked inactive. Existing inactive customers will remain unchanged."] = "Να εκτελεστεί πλήρης συγχρονισμός με τον αποθηκευμένο πίνακα, τα φίλτρα και τις αντιστοιχίσεις πεδίων; Οι πελάτες με NULL ή κενό ΑΜΚΑ στην πηγή θα σημειωθούν ως ανενεργοί. Οι ήδη ανενεργοί πελάτες θα παραμείνουν χωρίς αλλαγή.",
+        ["Run the complete synchronization using the saved table, filters and field mappings? Existing inactive customers will remain unchanged."] = "Να εκτελεστεί πλήρης συγχρονισμός με τον αποθηκευμένο πίνακα, τα φίλτρα και τις αντιστοιχίσεις πεδίων; Οι ήδη ανενεργοί πελάτες θα παραμείνουν χωρίς αλλαγή.",
+        ["Customer synchronization cancelled."] = "Ο συγχρονισμός πελατών ακυρώθηκε.",
+        ["Connecting to the source database and synchronizing customers…"] = "Σύνδεση με τη βάση προέλευσης και συγχρονισμός πελατών…",
+        ["Customer synchronization failed:"] = "Ο συγχρονισμός πελατών απέτυχε:",
     };
 
     public string TranslateText(string text)
