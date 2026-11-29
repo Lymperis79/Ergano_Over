@@ -904,6 +904,12 @@ public sealed class LocalizationService : ILocalizationService
         ["IsEmpty"] = "Είναι κενό",
         ["IsNotEmpty"] = "Δεν είναι κενό",
         ["— Do not import —"] = "— Να μη γίνει εισαγωγή —",
+        ["DarkBlue"] = "Σκούρο μπλε",
+        ["Graphite"] = "Γραφίτης",
+        ["Forest"] = "Δάσος",
+        ["Purple"] = "Μωβ",
+        ["Wine"] = "Κρασί",
+        ["Midnight"] = "Μεσονύκτιο",
     };
 
     public string TranslateText(string text)
