@@ -3546,14 +3546,46 @@ public partial class MainWindow : Window
     {
         if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= currentBorrowings.Count || !selectedCustomerId.HasValue) { SetActivityStatus("Select a borrowing record first."); return; }
         var selectedId = currentBorrowings[borrowingList.SelectedIndex].Id;
+        var customerId = selectedCustomerId.Value;
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
-        var record = await db.Borrowings.Include(x => x.SerializedPackScan).FirstOrDefaultAsync(x => x.Id == selectedId && x.CustomerId == selectedCustomerId.Value && x.Status == BorrowingStatus.Borrowed);
-        if (record is null) { SetActivityStatus("No active borrowing matches the entered barcode."); return; }
-        record.Status = BorrowingStatus.Returned;
-        record.ReturnedAt = DateTime.UtcNow;
-        if (record.SerializedPackScan is not null)
-            record.SerializedPackScan.HmvoStatus = SerializedPackStatuses.Returned;
-        await db.SaveChangesAsync(); SetActivityStatus("Item marked as returned."); await RefreshCustomerWorkspaceAsync();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        // A conditional state transition is the cross-PC concurrency guard. Only one
+        // workstation can change a Borrowed row to Returned; later attempts affect 0 rows.
+        var packId = await db.Borrowings
+            .Where(x => x.Id == selectedId && x.CustomerId == customerId && x.Status == BorrowingStatus.Borrowed)
+            .Select(x => x.SerializedPackScanId)
+            .FirstOrDefaultAsync();
+        if (packId is null && !await db.Borrowings.AnyAsync(x => x.Id == selectedId && x.CustomerId == customerId && x.Status == BorrowingStatus.Borrowed))
+        {
+            await transaction.RollbackAsync();
+            SetActivityStatus("This borrowing has already been changed on another workstation. Refresh the customer history.");
+            return;
+        }
+
+        var returnedAt = DateTime.UtcNow;
+        var changed = await db.Borrowings
+            .Where(x => x.Id == selectedId && x.CustomerId == customerId && x.Status == BorrowingStatus.Borrowed)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(x => x.Status, BorrowingStatus.Returned)
+                .SetProperty(x => x.ReturnedAt, returnedAt));
+        if (changed != 1)
+        {
+            await transaction.RollbackAsync();
+            SetActivityStatus("Another workstation has already changed this borrowing. Refresh the customer history.");
+            return;
+        }
+
+        if (packId.HasValue)
+        {
+            await db.SerializedPackScans
+                .Where(x => x.Id == packId.Value && x.HmvoStatus == SerializedPackStatuses.Dispensed)
+                .ExecuteUpdateAsync(update => update.SetProperty(x => x.HmvoStatus, SerializedPackStatuses.Returned));
+        }
+
+        await transaction.CommitAsync();
+        SetActivityStatus("Item marked as returned.");
+        await RefreshCustomerWorkspaceAsync();
     }
 
     private static DateTime ToLocalSubscriptionTime(DateTime utcTime) =>
@@ -4366,54 +4398,81 @@ public partial class MainWindow : Window
         {
             if (!TryParseLocalizedAmount(amount.Text, out var parsedAmount) || parsedAmount <= 0 || !TryParseUserDate(paidAt.Text, out var parsedPaidAt))
             { status.Text = "Enter a positive amount and valid payment date."; return; }
-            await using var db = new PharmacyDbContext(PharmacyDb.Options());
-            Payment? record;
-            decimal oldAmount = 0;
-            string? oldReference = null;
-            if (isEdit)
+            save.IsEnabled = false;
+            try
             {
-                record = await db.Payments.FirstOrDefaultAsync(x => x.Id == existing!.Id && x.CustomerId == selectedCustomerId.Value);
-                if (record is null) { status.Text = "The payment could not be found."; return; }
-                oldAmount = record.Amount;
-                oldReference = record.Reference;
-            }
-            else
-            {
-                record = new Payment { CustomerId = selectedCustomerId.Value };
-                db.Payments.Add(record);
-            }
-            record.Amount = parsedAmount;
-            record.Method = string.IsNullOrWhiteSpace(method.Text) ? "Cash" : method.Text.Trim();
-            record.Reference = reference.Text?.Trim();
-            record.PaidAt = DateTime.SpecifyKind(parsedPaidAt, DateTimeKind.Local).ToUniversalTime();
-            record.Notes = notes.Text?.Trim();
-            if (isEdit)
-            {
-                var linkedLedger = await db.LedgerEntries.FirstOrDefaultAsync(x => x.CustomerId == selectedCustomerId.Value &&
-                    x.Type == LedgerEntryType.Payment && x.SourceReference == oldReference &&
-                    x.Amount == oldAmount);
-                if (linkedLedger is not null)
+                await using var db = new PharmacyDbContext(PharmacyDb.Options());
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                Payment? record;
+                decimal oldAmount = 0;
+                string? oldReference = null;
+                if (isEdit)
                 {
-                    linkedLedger.Amount = parsedAmount;
-                    linkedLedger.EntryDate = DateTime.SpecifyKind(parsedPaidAt, DateTimeKind.Local).ToUniversalTime();
-                    linkedLedger.SourceReference = record.Reference;
-                    linkedLedger.Description = $"Payment - {record.Method}";
+                    record = await db.Payments.FirstOrDefaultAsync(x => x.Id == existing!.Id && x.CustomerId == selectedCustomerId.Value);
+                    if (record is null) { status.Text = "The payment could not be found."; return; }
+
+                    // Reject stale edits instead of silently overwriting changes saved by another PC.
+                    if (record.Amount != existing!.Amount ||
+                        record.Reference != existing.Reference ||
+                        record.PaidAt != existing.PaidAt ||
+                        record.Method != existing.Method ||
+                        record.Notes != existing.Notes)
+                    {
+                        await transaction.RollbackAsync();
+                        status.Text = "This payment was changed on another workstation. Close this window, refresh the customer, and try again.";
+                        return;
+                    }
+
+                    oldAmount = record.Amount;
+                    oldReference = record.Reference;
                 }
-            }
-            else
-            {
-                db.LedgerEntries.Add(new LedgerEntry
+                else
                 {
-                    CustomerId = selectedCustomerId.Value, Type = LedgerEntryType.Payment,
-                    Amount = parsedAmount, EntryDate = DateTime.SpecifyKind(parsedPaidAt, DateTimeKind.Local).ToUniversalTime(),
-                    Description = $"Payment - {record.Method}", SourceReference = record.Reference,
-                    RecordedBy = viewModel.User.Username
-                });
+                    record = new Payment { CustomerId = selectedCustomerId.Value, RecordedBy = viewModel.User.Username };
+                    db.Payments.Add(record);
+                }
+                record.Amount = parsedAmount;
+                record.Method = string.IsNullOrWhiteSpace(method.Text) ? "Cash" : method.Text.Trim();
+                record.Reference = reference.Text?.Trim();
+                record.PaidAt = DateTime.SpecifyKind(parsedPaidAt, DateTimeKind.Local).ToUniversalTime();
+                record.Notes = notes.Text?.Trim();
+                if (isEdit)
+                {
+                    var linkedLedger = await db.LedgerEntries.FirstOrDefaultAsync(x => x.CustomerId == selectedCustomerId.Value &&
+                        x.Type == LedgerEntryType.Payment && x.SourceReference == oldReference &&
+                        x.Amount == oldAmount);
+                    if (linkedLedger is not null)
+                    {
+                        linkedLedger.Amount = parsedAmount;
+                        linkedLedger.EntryDate = record.PaidAt;
+                        linkedLedger.SourceReference = record.Reference;
+                        linkedLedger.Description = $"Payment - {record.Method}";
+                    }
+                }
+                else
+                {
+                    db.LedgerEntries.Add(new LedgerEntry
+                    {
+                        CustomerId = selectedCustomerId.Value, Type = LedgerEntryType.Payment,
+                        Amount = parsedAmount, EntryDate = record.PaidAt,
+                        Description = $"Payment - {record.Method}", SourceReference = record.Reference,
+                        RecordedBy = viewModel.User.Username
+                    });
+                }
+                await db.SaveChangesAsync();
+                await transaction.CommitAsync();
+                dialog.Close();
+                SetActivityStatus(isEdit ? "Payment updated." : "Payment recorded and ledger updated.");
+                await RefreshCustomerWorkspaceAsync();
             }
-            await db.SaveChangesAsync();
-            dialog.Close();
-            SetActivityStatus(isEdit ? "Payment updated." : "Payment recorded and ledger updated.");
-            await RefreshCustomerWorkspaceAsync();
+            catch (Exception ex)
+            {
+                status.Text = $"The payment could not be saved. No partial payment/ledger update was committed. Details: {ex.Message}";
+            }
+            finally
+            {
+                if (dialog.IsVisible) save.IsEnabled = true;
+            }
         };
         await dialog.ShowDialog(this);
     }
