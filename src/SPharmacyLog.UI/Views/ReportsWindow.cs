@@ -716,7 +716,7 @@ public sealed class ReportsWindow : UserControl
         lines.Add(Tr.Loc.TranslateText("Current closed / executed subscriptions") + ":");
         lines.AddRange(subscriptions.Where(item => item.Status == SubscriptionStatus.Executed)
             .OrderBy(item => item.Customer?.FullName)
-            .Select(item => $"  {item.Customer?.CustomerNumber} | {item.Customer?.FullName} | {item.Title} | {Tr.Loc.TranslateText("Last changed")}: {item.LastModifiedAt:dd/MM/yyyy}"));
+            .Select(item => $"  {item.Customer?.CustomerNumber} | {item.Customer?.FullName} | {item.Title} | {Tr.Loc.TranslateText("Last changed")}: {DateTime.SpecifyKind(item.LastModifiedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy}"));
         if (!subscriptions.Any(item => item.Status == SubscriptionStatus.Executed)) lines.Add("  " + Tr.Loc.TranslateText("None"));
         lines.Add("");
         lines.Add(Tr.Loc.TranslateText("Opened subscriptions") + ":");
