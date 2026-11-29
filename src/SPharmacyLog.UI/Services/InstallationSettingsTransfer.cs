@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SPharmacyLog.Data;
 
 namespace SPharmacyLog.UI.Services;
@@ -19,7 +20,7 @@ public static class InstallationSettingsTransfer
         var entries = Files.Where(f => File.Exists(Path.Combine(Folder, f)))
             .Select(f => new Entry(f, File.ReadAllText(Path.Combine(Folder, f)))).ToList();
         entries.Add(new Entry("customer-sync-settings.json", JsonSerializer.Serialize(CustomerDatabaseSyncService.LoadSettings())));
-        var brandingPath = Path.Combine(AppContext.BaseDirectory, "application-settings.json");
+        var brandingPath = Path.Combine(Folder, "application-settings.json");
         if (File.Exists(brandingPath)) entries.Add(new Entry("application-settings.json", File.ReadAllText(brandingPath)));
         string? logoName = null, logoBase64 = null;
         var companyPath = Path.Combine(Folder, "company.json");
@@ -56,7 +57,7 @@ public static class InstallationSettingsTransfer
         {
             if (entry.Name == "application-settings.json")
             {
-                await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory, entry.Name), entry.Content);
+                await MergeJsonFileAsync(Path.Combine(Folder, entry.Name), entry.Content);
                 names.Add("application branding");
                 continue;
             }
@@ -72,6 +73,7 @@ public static class InstallationSettingsTransfer
                 if (config?.DatabaseProvider == DatabaseProvider.Sqlite) config.SqlitePath = PharmacyDb.DefaultSqlitePath;
                 await File.WriteAllTextAsync(Path.Combine(Folder, entry.Name), JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
             }
+            else if (entry.Name == "company.json") await MergeJsonFileAsync(Path.Combine(Folder, entry.Name), entry.Content);
             else await File.WriteAllTextAsync(Path.Combine(Folder, entry.Name), entry.Content);
             names.Add(entry.Name);
         }
@@ -82,27 +84,41 @@ public static class InstallationSettingsTransfer
             {
                 var target = Path.Combine(Folder, "company-logo" + ext);
                 await File.WriteAllBytesAsync(target, Convert.FromBase64String(bundle.LogoBase64));
-                var companyPath = Path.Combine(Folder, "company.json");
-                if (File.Exists(companyPath))
-                {
-                    using var doc = JsonDocument.Parse(File.ReadAllText(companyPath));
-                    var name = doc.RootElement.TryGetProperty("Name", out var n) ? n.GetString() : "";
-                    await File.WriteAllTextAsync(companyPath, JsonSerializer.Serialize(new { Name = name, LogoFile = target }, new JsonSerializerOptions { WriteIndented = true }));
-                }
+                await UpdateCompanyPropertyAsync("LogoFile", JsonValue.Create(target));
                 names.Add("company logo");
             }
         }
         else
         {
-            var companyPath = Path.Combine(Folder, "company.json");
-            if (File.Exists(companyPath))
-            {
-                using var doc = JsonDocument.Parse(File.ReadAllText(companyPath));
-                var name = doc.RootElement.TryGetProperty("Name", out var n) ? n.GetString() : "";
-                await File.WriteAllTextAsync(companyPath, JsonSerializer.Serialize(new { Name = name, LogoFile = (string?)null }, new JsonSerializerOptions { WriteIndented = true }));
-            }
+            await UpdateCompanyPropertyAsync("LogoFile", null);
         }
         return names.ToArray();
+    }
+
+    private static async Task MergeJsonFileAsync(string path, string incomingJson)
+    {
+        var incoming = JsonNode.Parse(incomingJson) as JsonObject
+            ?? throw new InvalidDataException("A settings file in the package is not a JSON object.");
+        JsonObject existing;
+        if (File.Exists(path))
+            existing = JsonNode.Parse(await File.ReadAllTextAsync(path)) as JsonObject ?? new JsonObject();
+        else
+            existing = new JsonObject();
+        foreach (var property in incoming)
+            existing[property.Key] = property.Value?.DeepClone();
+        await File.WriteAllTextAsync(path, existing.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static async Task UpdateCompanyPropertyAsync(string propertyName, JsonNode? value)
+    {
+        var path = Path.Combine(Folder, "company.json");
+        JsonObject company;
+        if (File.Exists(path))
+            company = JsonNode.Parse(await File.ReadAllTextAsync(path)) as JsonObject ?? new JsonObject();
+        else
+            company = new JsonObject();
+        company[propertyName] = value?.DeepClone();
+        await File.WriteAllTextAsync(path, company.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
     private static async Task EncryptFileAsync(string path, byte[] payload, string password)
