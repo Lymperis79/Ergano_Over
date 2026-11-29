@@ -44,7 +44,7 @@ await using (var db = new PharmacyDbContext(options))
         {
             CustomerId = financialCustomer.Id,
             Amount = 2.75m,
-            PaidAt = DateTime.UtcNow,
+            PaidAt = DateTime.Now,
             RecordedBy = "smoke-test"
         });
     db.LedgerEntries.AddRange(
@@ -62,7 +62,7 @@ await using (var db = new PharmacyDbContext(options))
             CustomerId = financialCustomer.Id,
             Type = LedgerEntryType.Adjustment,
             Amount = 3.40m,
-            EntryDate = DateTime.UtcNow,
+            EntryDate = DateTime.Now,
             Description = "Smoke adjustment",
             RecordedBy = "smoke-test"
         });
@@ -88,7 +88,7 @@ await using (var db = new PharmacyDbContext(options))
         throw new Exception("SQLite migration or in-memory decimal payment aggregation returned an incorrect result.");
 
     var normalizedPaidAtUtc = DateTime.SpecifyKind(payments[0].PaidAt, DateTimeKind.Utc);
-    if (Math.Abs((DateTime.UtcNow - normalizedPaidAtUtc).TotalMinutes) > 5)
+    if (Math.Abs((DateTime.Now - normalizedPaidAtUtc).TotalMinutes) > 5)
         throw new Exception("SQLite migration did not normalize legacy Greece-local payment timestamps to UTC.");
 
     var totals = ledger.GroupBy(entry => entry.CustomerId)
