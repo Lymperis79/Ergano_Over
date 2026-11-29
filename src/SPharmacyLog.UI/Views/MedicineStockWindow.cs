@@ -94,27 +94,55 @@ public sealed class MedicineStockWindow : UserControl
                 .GroupBy(m => m.MedicineId)
                 .Select(g => new { MedicineId = g.Key, LastCountId = g.Max(m => m.Id) });
 
-            var movements = await db.MedicineStockMovements.AsNoTracking()
+            var term = search.Text?.Trim();
+            var stock = new List<StockRow>();
+            var medicineById = medicines.ToDictionary(m => m.Id);
+            var activeMedicineId = -1;
+            var activeBalances = new Dictionary<(DateTime? Expiry, string Lot), decimal>();
+            MedicineStockMovement? lastMovement = null;
+
+            void CompleteMedicineBalance()
+            {
+                if (activeMedicineId < 0 || lastMovement is null
+                    || !medicineById.TryGetValue(activeMedicineId, out var med))
+                    return;
+
+                var totalQuantity = activeBalances.Values.Sum();
+                if (totalQuantity <= 0) return;
+                stock.Add(new StockRow(
+                    med.Name,
+                    med.Barcode ?? "",
+                    totalQuantity,
+                    DateTime.SpecifyKind(lastMovement.MovementDate, DateTimeKind.Utc).ToLocalTime(),
+                    lastMovement.PerformedBy,
+                    med.Id));
+            }
+
+            // Stream the balance ledger in database-identity order. This avoids
+            // materializing the full movement history in memory on every refresh.
+            var balanceQuery = db.MedicineStockMovements.AsNoTracking()
                 .Where(m => !latestFullCounts.Any(count => count.MedicineId == m.MedicineId && count.LastCountId > m.Id))
-                .OrderBy(m => m.Id)
-                .ToListAsync();
+                .OrderBy(m => m.MedicineId)
+                .ThenBy(m => m.Id);
+            await foreach (var movement in balanceQuery.AsAsyncEnumerable())
+            {
+                if (movement.MedicineId != activeMedicineId)
+                {
+                    CompleteMedicineBalance();
+                    activeMedicineId = movement.MedicineId;
+                    activeBalances = new Dictionary<(DateTime? Expiry, string Lot), decimal>();
+                }
+
+                ApplyMovement(activeBalances, movement);
+                lastMovement = movement;
+            }
+            CompleteMedicineBalance();
 
             // Only the latest 500 audit rows are loaded for the history panel.
             var historyPage = await db.MedicineStockMovements.Include(m => m.Medicine).AsNoTracking()
                 .OrderByDescending(m => m.Id)
                 .Take(500)
                 .ToListAsync();
-            var term = search.Text?.Trim();
-            var stock = new List<StockRow>();
-            foreach (var medicineGroup in movements.GroupBy(m => m.MedicineId))
-            {
-                var med = medicines.FirstOrDefault(m => m.Id == medicineGroup.Key);
-                if (med == null) continue;
-                var totalQuantity = CalculateBalances(medicineGroup).Values.Sum();
-                if (totalQuantity <= 0) continue;
-                var last = medicineGroup.OrderByDescending(m => m.Id).First();
-                stock.Add(new StockRow(med.Name, med.Barcode ?? "", totalQuantity, DateTime.SpecifyKind(last.MovementDate, DateTimeKind.Utc).ToLocalTime(), last.PerformedBy, med.Id));
-            }
             if (!string.IsNullOrWhiteSpace(term))
                 stock = stock.Where(s => ContainsGreekInsensitive(s.Name, term)
                     || ContainsGreekInsensitive(s.Barcode, term)).ToList();
@@ -529,25 +557,30 @@ public sealed class MedicineStockWindow : UserControl
 
     private Window GetOwnerWindow() => TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException("The stock page is not attached to a window.");
 
+    private static void ApplyMovement(
+        Dictionary<(DateTime? Expiry, string Lot), decimal> balances,
+        MedicineStockMovement movement)
+    {
+        var key = (movement.ExpiryDate?.Date, movement.BatchLot ?? "");
+        if (movement.Type == MedicineStockMovementType.Count)
+        {
+            // A count with no expiry and no lot is a full medicine count and resets all batches.
+            if (!movement.ExpiryDate.HasValue && string.IsNullOrWhiteSpace(movement.BatchLot)) balances.Clear();
+            else if (movement.ExpiryDate.HasValue && string.IsNullOrWhiteSpace(movement.BatchLot))
+                foreach (var oldKey in balances.Keys.Where(k => k.Expiry == movement.ExpiryDate.Value.Date).ToList()) balances.Remove(oldKey);
+            else if (!movement.ExpiryDate.HasValue && !string.IsNullOrWhiteSpace(movement.BatchLot))
+                foreach (var oldKey in balances.Keys.Where(k => k.Lot.Equals(movement.BatchLot, StringComparison.OrdinalIgnoreCase)).ToList()) balances.Remove(oldKey);
+            balances[key] = movement.CountedQuantity ?? 0;
+        }
+        else if (movement.Type == MedicineStockMovementType.Add) balances[key] = balances.GetValueOrDefault(key) + movement.Quantity;
+        else balances[key] = balances.GetValueOrDefault(key) - movement.Quantity;
+    }
+
     private static Dictionary<(DateTime? Expiry, string Lot), decimal> CalculateBalances(IEnumerable<MedicineStockMovement> movements)
     {
         var balances = new Dictionary<(DateTime? Expiry, string Lot), decimal>();
         foreach (var movement in movements.OrderBy(m => m.Id))
-        {
-            var key = (movement.ExpiryDate?.Date, movement.BatchLot ?? "");
-            if (movement.Type == MedicineStockMovementType.Count)
-            {
-                // A count with no expiry and no lot is a full medicine count and resets all batches.
-                if (!movement.ExpiryDate.HasValue && string.IsNullOrWhiteSpace(movement.BatchLot)) balances.Clear();
-                else if (movement.ExpiryDate.HasValue && string.IsNullOrWhiteSpace(movement.BatchLot))
-                    foreach (var oldKey in balances.Keys.Where(k => k.Expiry == movement.ExpiryDate.Value.Date).ToList()) balances.Remove(oldKey);
-                else if (!movement.ExpiryDate.HasValue && !string.IsNullOrWhiteSpace(movement.BatchLot))
-                    foreach (var oldKey in balances.Keys.Where(k => k.Lot.Equals(movement.BatchLot, StringComparison.OrdinalIgnoreCase)).ToList()) balances.Remove(oldKey);
-                balances[key] = movement.CountedQuantity ?? 0;
-            }
-            else if (movement.Type == MedicineStockMovementType.Add) balances[key] = balances.GetValueOrDefault(key) + movement.Quantity;
-            else balances[key] = balances.GetValueOrDefault(key) - movement.Quantity;
-        }
+            ApplyMovement(balances, movement);
         return balances;
     }
     private static void AddField(Panel panel, string label, Control control)
