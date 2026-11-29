@@ -4399,6 +4399,7 @@ public partial class MainWindow : Window
             if (!TryParseLocalizedAmount(amount.Text, out var parsedAmount) || parsedAmount <= 0 || !TryParseUserDate(paidAt.Text, out var parsedPaidAt))
             { status.Text = "Enter a positive amount and valid payment date."; return; }
             save.IsEnabled = false;
+            var paymentSaved = false;
             try
             {
                 await using var db = new PharmacyDbContext(PharmacyDb.Options());
@@ -4461,17 +4462,22 @@ public partial class MainWindow : Window
                 }
                 await db.SaveChangesAsync();
                 await transaction.CommitAsync();
-                dialog.Close();
-                SetActivityStatus(isEdit ? "Payment updated." : "Payment recorded and ledger updated.");
-                await RefreshCustomerWorkspaceAsync();
+                paymentSaved = true;
             }
             catch (Exception ex)
             {
-                status.Text = $"The payment could not be saved. No partial payment/ledger update was committed. Details: {ex.Message}";
+                status.Text = $"The payment could not be saved. The database transaction was rolled back. Details: {ex.Message}";
             }
             finally
             {
                 if (dialog.IsVisible) save.IsEnabled = true;
+            }
+
+            if (paymentSaved)
+            {
+                dialog.Close();
+                SetActivityStatus(isEdit ? "Payment updated." : "Payment recorded and ledger updated.");
+                await RefreshCustomerWorkspaceAsync();
             }
         };
         await dialog.ShowDialog(this);
