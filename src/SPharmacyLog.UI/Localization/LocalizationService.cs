@@ -172,6 +172,20 @@ public sealed class LocalizationService : ILocalizationService
 
     private static readonly IReadOnlyDictionary<string, string> UiGreek = new Dictionary<string, string>
     {
+        ["Search customer..."] = "Αναζήτηση πελάτη...",
+        ["Activity date"] = "Ημερομηνία δραστηριότητας",
+        ["Review customer accounts, subscriptions and daily activity"] = "Προβολή καρτελών πελατών, συνταγών και ημερήσιας δραστηριότητας",
+        ["Report summary"] = "Σύνοψη αναφοράς",
+        ["Report details"] = "Λεπτομέρειες αναφοράς",
+        ["Show payment history and account ledger details"] = "Εμφάνιση ιστορικού πληρωμών και αναλυτικών εγγραφών καρτέλας",
+        ["Hide customers with zero balance owed"] = "Απόκρυψη πελατών με μηδενικό οφειλόμενο υπόλοιπο",
+        ["Hide customers with all zero amounts"] = "Απόκρυψη πελατών με μηδενικά ποσά σε όλα τα πεδία",
+        ["No report details available."] = "Δεν υπάρχουν διαθέσιμες λεπτομέρειες αναφοράς.",
+        ["No customers with non-zero amounts."] = "Δεν υπάρχουν πελάτες με μη μηδενικά ποσά.",
+        ["No customers with a non-zero balance owed."] = "Δεν υπάρχουν πελάτες με μη μηδενικό οφειλόμενο υπόλοιπο.",
+        ["No active prescriptions expire in the next 7 days."] = "Δεν λήγουν ενεργές συνταγές τις επόμενες 7 ημέρες.",
+        ["Active prescriptions expiring"] = "Ενεργές συνταγές που λήγουν",
+        ["Select a report date."] = "Επιλέξτε ημερομηνία αναφοράς.",
         ["Medicine stock control"] = "Έλεγχος αποθέματος φαρμάκων",
         ["Medicine / barcode / lot"] = "Φάρμακο / barcode / παρτίδα",
         ["Stock count"] = "Απογραφή",
