@@ -87,7 +87,7 @@ public sealed class MedicineStockWindow : UserControl
                 var totalQuantity = CalculateBalances(medicineGroup).Values.Sum();
                 if (totalQuantity <= 0) continue;
                 var last = medicineGroup.OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id).First();
-                stock.Add(new StockRow(med.Name, med.Barcode ?? "", totalQuantity, last.MovementDate, last.PerformedBy, med.Id));
+                stock.Add(new StockRow(med.Name, med.Barcode ?? "", totalQuantity, DateTime.SpecifyKind(last.MovementDate, DateTimeKind.Utc).ToLocalTime(), last.PerformedBy, med.Id));
             }
             if (!string.IsNullOrWhiteSpace(term))
                 stock = stock.Where(s => s.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
