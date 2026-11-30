@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace SPharmacyLog.Data;
 
@@ -50,8 +51,61 @@ public static class PharmacyDb
 
     public static async Task ApplyMigrationsAsync(DbConfig config)
     {
+        if (config.DatabaseProvider == DatabaseProvider.MariaDb)
+            await EnsureMariaDbTimezoneSupportAsync(config.ConnectionString);
+
         await using var db = new PharmacyDbContext(CreateOptions(config));
+
+        var knownMigrations = db.Database.GetMigrations()
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (knownMigrations.Count == 0)
+            throw new InvalidOperationException(
+                "No PharmaPoint database migrations were found. Database upgrades cannot continue.");
+
+        var appliedMigrations = (await db.Database.GetAppliedMigrationsAsync()).ToList();
+        var unknownMigrations = appliedMigrations
+            .Where(migration => !knownMigrations.Contains(migration))
+            .ToList();
+
+        if (unknownMigrations.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "This database contains migrations that are not included in this version of PharmaPoint. " +
+                "To protect your data, no database upgrade was performed. " +
+                "Please update PharmaPoint to a version compatible with this database. " +
+                "Unrecognized migration(s): " + string.Join(", ", unknownMigrations));
+        }
+
         await db.Database.MigrateAsync();
+    }
+
+    private static async Task EnsureMariaDbTimezoneSupportAsync(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("A MariaDB connection string is required.");
+
+        await using var connection = new MySqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                CONVERT_TZ('2026-01-15 12:00:00', 'Europe/Athens', '+00:00') IS NOT NULL
+                AND
+                CONVERT_TZ('2026-07-15 12:00:00', 'Europe/Athens', '+00:00') IS NOT NULL;
+            """;
+
+        var result = await command.ExecuteScalarAsync();
+
+        if (result is null || result is DBNull || Convert.ToInt32(result) != 1)
+        {
+            throw new InvalidOperationException(
+                "MariaDB timezone data is missing or incomplete. " +
+                "The Europe/Athens timezone must be available on the database server. " +
+                "Ask the database administrator to load the MySQL/MariaDB timezone tables, " +
+                "then restart PharmaPoint. No database migration was performed.");
+        }
     }
 
     public static async Task<bool> HasUsersAsync(DbConfig config)

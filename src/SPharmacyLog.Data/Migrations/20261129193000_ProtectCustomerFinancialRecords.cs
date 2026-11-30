@@ -42,10 +42,12 @@ public sealed class ProtectCustomerFinancialRecords : Migration
 
         if (ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
         {
-            // SQLite cannot change FK actions in place. Rebuild the three tables,
-            // copying every row and preserving the existing GS1 and barcode indexes.
-            migrationBuilder.Sql("PRAGMA foreign_keys = OFF;", suppressTransaction: true);
+            // SQLite requires table rebuilds to change foreign-key actions.
+            // Keep the rebuild atomic while foreign-key enforcement is temporarily disabled.
             migrationBuilder.Sql("""
+                PRAGMA foreign_keys = OFF;
+                BEGIN;
+
                 CREATE TABLE Payments_New (
                     Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
                     CustomerId INTEGER NOT NULL,
@@ -57,10 +59,13 @@ public sealed class ProtectCustomerFinancialRecords : Migration
                     RecordedBy TEXT NOT NULL,
                     FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE RESTRICT
                 );
-                INSERT INTO Payments_New (Id, CustomerId, Amount, PaidAt, Method, Reference, Notes, RecordedBy)
-                SELECT Id, CustomerId, Amount, PaidAt, Method, Reference, Notes, RecordedBy FROM Payments;
+                INSERT INTO Payments_New
+                    (Id, CustomerId, Amount, PaidAt, Method, Reference, Notes, RecordedBy)
+                SELECT Id, CustomerId, Amount, PaidAt, Method, Reference, Notes, RecordedBy
+                FROM Payments;
                 DROP TABLE Payments;
                 ALTER TABLE Payments_New RENAME TO Payments;
+                CREATE INDEX IX_Payments_CustomerId ON Payments(CustomerId);
 
                 CREATE TABLE LedgerEntries_New (
                     Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -73,11 +78,14 @@ public sealed class ProtectCustomerFinancialRecords : Migration
                     RecordedBy TEXT NOT NULL,
                     FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE RESTRICT
                 );
-                INSERT INTO LedgerEntries_New (Id, CustomerId, Type, Amount, EntryDate, Description, SourceReference, RecordedBy)
-                SELECT Id, CustomerId, Type, Amount, EntryDate, Description, SourceReference, RecordedBy FROM LedgerEntries;
+                INSERT INTO LedgerEntries_New
+                    (Id, CustomerId, Type, Amount, EntryDate, Description, SourceReference, RecordedBy)
+                SELECT Id, CustomerId, Type, Amount, EntryDate, Description, SourceReference, RecordedBy
+                FROM LedgerEntries;
                 DROP TABLE LedgerEntries;
                 ALTER TABLE LedgerEntries_New RENAME TO LedgerEntries;
-                CREATE INDEX IX_LedgerEntries_CustomerId_EntryDate ON LedgerEntries(CustomerId, EntryDate);
+                CREATE INDEX IX_LedgerEntries_CustomerId_EntryDate
+                    ON LedgerEntries(CustomerId, EntryDate);
 
                 CREATE TABLE Borrowings_New (
                     Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -97,57 +105,58 @@ public sealed class ProtectCustomerFinancialRecords : Migration
                     FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE SET NULL,
                     FOREIGN KEY(SerializedPackScanId) REFERENCES SerializedPackScans(Id) ON DELETE RESTRICT
                 );
-                INSERT INTO Borrowings_New (
-                    Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
-                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes,
-                    PrescriptionNumber, SerializedPackScanId
-                )
-                SELECT
-                    Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
-                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes,
-                    PrescriptionNumber, SerializedPackScanId
+                INSERT INTO Borrowings_New
+                    (Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
+                     Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes,
+                     PrescriptionNumber, SerializedPackScanId)
+                SELECT Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
+                       Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes,
+                       PrescriptionNumber, SerializedPackScanId
                 FROM Borrowings;
                 DROP TABLE Borrowings;
                 ALTER TABLE Borrowings_New RENAME TO Borrowings;
+                CREATE INDEX IX_Borrowings_CustomerId ON Borrowings(CustomerId);
                 CREATE UNIQUE INDEX IX_Borrowings_InternalBarcode ON Borrowings(InternalBarcode);
                 CREATE INDEX IX_Borrowings_SerializedPackScanId ON Borrowings(SerializedPackScanId);
+
+                COMMIT;
+                PRAGMA foreign_keys = ON;
                 """, suppressTransaction: true);
-            migrationBuilder.Sql("PRAGMA foreign_keys = ON;", suppressTransaction: true);
         }
         else
         {
-                migrationBuilder.DropForeignKey(
-                    name: "FK_Payments_Customers_CustomerId",
-                    table: "Payments");
-                migrationBuilder.AddForeignKey(
-                    name: "FK_Payments_Customers_CustomerId",
-                    table: "Payments",
-                    column: "CustomerId",
-                    principalTable: "Customers",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.Restrict);
-        
-                migrationBuilder.DropForeignKey(
-                    name: "FK_LedgerEntries_Customers_CustomerId",
-                    table: "LedgerEntries");
-                migrationBuilder.AddForeignKey(
-                    name: "FK_LedgerEntries_Customers_CustomerId",
-                    table: "LedgerEntries",
-                    column: "CustomerId",
-                    principalTable: "Customers",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.Restrict);
-        
-                migrationBuilder.DropForeignKey(
-                    name: "FK_Borrowings_Customers_CustomerId",
-                    table: "Borrowings");
-                migrationBuilder.AddForeignKey(
-                    name: "FK_Borrowings_Customers_CustomerId",
-                    table: "Borrowings",
-                    column: "CustomerId",
-                    principalTable: "Customers",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.SetNull);
+            migrationBuilder.DropForeignKey(
+                name: "FK_Payments_Customers_CustomerId",
+                table: "Payments");
+            migrationBuilder.AddForeignKey(
+                name: "FK_Payments_Customers_CustomerId",
+                table: "Payments",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Restrict);
+
+            migrationBuilder.DropForeignKey(
+                name: "FK_LedgerEntries_Customers_CustomerId",
+                table: "LedgerEntries");
+            migrationBuilder.AddForeignKey(
+                name: "FK_LedgerEntries_Customers_CustomerId",
+                table: "LedgerEntries",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Restrict);
+
+            migrationBuilder.DropForeignKey(
+                name: "FK_Borrowings_Customers_CustomerId",
+                table: "Borrowings");
+            migrationBuilder.AddForeignKey(
+                name: "FK_Borrowings_Customers_CustomerId",
+                table: "Borrowings",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.SetNull);
         }
 
         // Earlier releases stored transaction timestamps in Greece local time.
