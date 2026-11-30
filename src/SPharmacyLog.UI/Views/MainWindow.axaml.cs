@@ -539,6 +539,63 @@ public partial class MainWindow : Window
             await dialog.ShowDialog(this);
         }
 
+        async Task ShowCurrentlyBorrowedListAsync()
+        {
+            await using var db = new PharmacyDbContext(PharmacyDb.Options());
+            var borrowings = await db.Borrowings.AsNoTracking()
+                .Include(item => item.Customer)
+                .Where(item => item.Status == BorrowingStatus.Borrowed && item.Quantity > 0)
+                .OrderBy(item => item.Customer!.FullName)
+                .ThenBy(item => item.BorrowedAt)
+                .ToListAsync();
+
+            var dialog = new Window
+            {
+                Title = Tr.Loc.TranslateText("Currently borrowed medicines"),
+                Width = 780, Height = 620, MinWidth = 540, MinHeight = 380,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            var list = new StackPanel { Spacing = 7 };
+            if (borrowings.Count == 0)
+                list.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("No medicines are currently borrowed."), Margin = new Thickness(12), Foreground = Brushes.LightGray });
+
+            foreach (var borrowing in borrowings)
+            {
+                var customerName = borrowing.Customer?.FullName;
+                if (string.IsNullOrWhiteSpace(customerName))
+                    customerName = $"{borrowing.Customer?.FirstName} {borrowing.Customer?.Surname}".Trim();
+                var details = new StackPanel
+                {
+                    Spacing = 3,
+                    Children =
+                    {
+                        new TextBlock { Text = borrowing.MedicineName, FontWeight = FontWeight.SemiBold },
+                        new TextBlock { Text = $"{borrowing.Customer?.CustomerNumber} | {customerName}", Foreground = Brushes.LightGray },
+                        new TextBlock { Text = $"{Tr.Loc.TranslateText("Qty")}: {borrowing.Quantity}    |    {Tr.Loc.TranslateText("Borrowed")}: {DateTime.SpecifyKind(borrowing.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm}", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#75C8F2")) }
+                    }
+                };
+                if (!string.IsNullOrWhiteSpace(borrowing.Notes))
+                    details.Children.Add(new TextBlock { Text = borrowing.Notes, FontSize = 12, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
+                list.Children.Add(new Border { Background = new SolidColorBrush(Color.Parse("#202733")), BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = details });
+            }
+
+            var close = new Button { Content = Tr.Loc.TranslateText("Close"), MinWidth = 100 };
+            close.Click += (_, _) => dialog.Close();
+            var content = new Grid
+            {
+                RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(14),
+                Children =
+                {
+                    new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+                    new Border { Padding = new Thickness(0, 12, 0, 0), Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { close } } }
+                }
+            };
+            Grid.SetRow((Control)content.Children[1], 1);
+            dialog.Content = content;
+            AttachDialogLocalization(dialog);
+            await dialog.ShowDialog(this);
+        }
+
         var customersValue = new TextBlock { Text = "—", FontSize = 30, FontWeight = FontWeight.Bold };
         AddGroupHeader("General", "👥", "#397DA5");
         var generalCards = new Grid { ColumnDefinitions = CreateColumns(GridLength.Star) };
@@ -559,7 +616,7 @@ public partial class MainWindow : Window
         var returnedTodayValue = new TextBlock { Text = "—", FontSize = 30, FontWeight = FontWeight.Bold };
         AddGroupHeader("Medicine", "💊", "#4A9B72");
         var medicineCards = new Grid { ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Star) };
-        AddCard(medicineCards, "Currently borrowed", borrowedValue, 0, "#397DA5");
+        AddCard(medicineCards, "Currently borrowed", borrowedValue, 0, "#397DA5", () => _ = ShowCurrentlyBorrowedListAsync());
         AddCard(medicineCards, "Returned today", returnedTodayValue, 1, "#4A9B72");
         root.Children.Add(medicineCards);
 
