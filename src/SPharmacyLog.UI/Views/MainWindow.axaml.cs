@@ -576,7 +576,41 @@ public partial class MainWindow : Window
                 };
                 if (!string.IsNullOrWhiteSpace(borrowing.Notes))
                     details.Children.Add(new TextBlock { Text = borrowing.Notes, FontSize = 12, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
-                list.Children.Add(new Border { Background = new SolidColorBrush(Color.Parse("#202733")), BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = details });
+
+                var itemLayout = new Grid
+                {
+                    ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Auto),
+                    ColumnSpacing = 12,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                itemLayout.Children.Add(details);
+                if (borrowing.CustomerId.HasValue)
+                {
+                    var showCustomer = new Button
+                    {
+                        Content = Tr.Loc.TranslateText("Show..."),
+                        MinWidth = 90,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    var customerId = borrowing.CustomerId.Value;
+                    showCustomer.Click += async (_, _) =>
+                    {
+                        dialog.Close();
+                        await OpenCustomerBorrowingsAsync(customerId);
+                    };
+                    Grid.SetColumn(showCustomer, 1);
+                    itemLayout.Children.Add(showCustomer);
+                }
+
+                list.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(Color.Parse("#202733")),
+                    BorderBrush = new SolidColorBrush(Color.Parse("#354152")),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12),
+                    Child = itemLayout
+                });
             }
 
             var close = new Button { Content = Tr.Loc.TranslateText("Close"), MinWidth = 100 };
@@ -2132,6 +2166,43 @@ public partial class MainWindow : Window
         else _ = SearchCustomersAsync();
         ClearCustomerForm(showNewCustomerForm: false);
         ApplyTranslations();
+    }
+
+    private async Task OpenCustomerBorrowingsAsync(int customerId)
+    {
+        if (!CanAccessMenu(MenuCustomers) || !CanAccessMenu(MenuBorrowing))
+        {
+            ShowNoMenuAccess();
+            return;
+        }
+
+        activeNavigationKey = MenuCustomers;
+        UpdateActiveNavigationVisual();
+        ShowCustomers();
+
+        // The dashboard list can include inactive customers too.
+        if (showInactiveCustomersCheckBox is not null)
+            showInactiveCustomersCheckBox.IsChecked = true;
+
+        await SearchCustomersAsync();
+        var customerItem = customerList.Items
+            .OfType<CustomerListItem>()
+            .FirstOrDefault(item => item.Id == customerId);
+        if (customerItem is null)
+            return;
+
+        suppressCustomerSelectionChanged = true;
+        customerList.SelectedItem = customerItem;
+        suppressCustomerSelectionChanged = false;
+
+        await LoadCustomerAsync(customerId);
+        await RefreshCustomerWorkspaceAsync();
+
+        var borrowingsTab = customerTabs.Items
+            .OfType<TabItem>()
+            .FirstOrDefault(tab => string.Equals(tab.Header?.ToString(), "Borrowings", StringComparison.OrdinalIgnoreCase));
+        if (borrowingsTab is not null && borrowingsTab.IsVisible)
+            customerTabs.SelectedItem = borrowingsTab;
     }
 
     private TabItem BuildCustomerDetailsTab()
