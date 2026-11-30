@@ -146,6 +146,75 @@
 
                 </Border>
 
+                <!-- Locally queued scans are not failed API submissions. -->
+                <Border Background="{DynamicResource CardBrush}"
+                        CornerRadius="8"
+                        Padding="16"
+                        Margin="0,0,0,8"
+                        IsVisible="{Binding QueuedSubmissions.Count}">
+                    <StackPanel Spacing="10">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding QueuedSectionTitle}"
+                                       FontSize="15"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding QueuedCountText}"
+                                       FontSize="12"
+                                       Foreground="Gray" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding QueuedSubmissions}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FailedSubmissionRow">
+                                    <Border Background="{DynamicResource HoverBrush}"
+                                            CornerRadius="6"
+                                            Padding="12,8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding MovementIcon}"
+                                                       FontSize="14"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" />
+                                            <StackPanel Grid.Column="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ScanTimeText}"
+                                                           FontFamily="Consolas,Menlo,monospace"
+                                                           FontSize="12" />
+                                                <TextBlock Text="{Binding ErrorDescription}"
+                                                           FontSize="11"
+                                                           Foreground="#EF9A9A"
+                                                           TextWrapping="Wrap"
+                                                           IsVisible="{Binding ErrorDescription,
+                                                               Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding StatusText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"
+                                                       Margin="8,0" />
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding RetryCount, StringFormat='Attempts: {0}'}"
+                                                       FontSize="11"
+                                                       Foreground="#666666"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" />
+                                            <TextBlock Grid.Column="4"
+                                                       Text="{Binding LastRetryText, StringFormat='Last: {0}'}"
+                                                       FontSize="11"
+                                                       Foreground="#666666"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
 
 <!-- Filters -->
 
