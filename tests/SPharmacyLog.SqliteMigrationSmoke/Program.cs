@@ -177,3 +177,102 @@ await using (var db = new PharmacyDbContext(options))
     Console.WriteLine("PASS: Payments and LedgerEntries use ON DELETE RESTRICT.");
     Console.WriteLine("PASS: database trigger prevents every customer hard-delete.");
 }
+
+
+// Run stock concurrency against a temporary file-backed database. Each context
+// creates its own SQLite connection, matching the independent-client shape.
+var stockDatabasePath = Path.Combine(
+    Path.GetTempPath(), $"pharmapoint-stock-concurrency-{Guid.NewGuid():N}.db");
+try
+{
+    var stockConfig = new DbConfig
+    {
+        DatabaseProvider = DatabaseProvider.Sqlite,
+        SqlitePath = stockDatabasePath
+    };
+
+    await PharmacyDb.ApplyMigrationsAsync(stockConfig);
+
+    int stockMedicineId;
+    await using (var seedDb = new PharmacyDbContext(PharmacyDb.CreateOptions(stockConfig)))
+    {
+        var medicine = new MedicineCatalogItem
+        {
+            Name = "SQLite concurrency smoke medicine",
+            Barcode = $"SMOKE-{Guid.NewGuid():N}"
+        };
+        seedDb.Medicines.Add(medicine);
+        await seedDb.SaveChangesAsync();
+
+        seedDb.MedicineStockMovements.Add(new MedicineStockMovement
+        {
+            MedicineId = medicine.Id,
+            Type = MedicineStockMovementType.Count,
+            Quantity = 0,
+            CountedQuantity = 10,
+            PerformedBy = "stock-concurrency-smoke"
+        });
+        await seedDb.SaveChangesAsync();
+        stockMedicineId = medicine.Id;
+    }
+
+    var startRemovals = new TaskCompletionSource(
+        TaskCreationOptions.RunContinuationsAsynchronously);
+
+    async Task<MedicineStockOperationResult> RemoveSevenAsync(string operatorName)
+    {
+        await using var independentDb =
+            new PharmacyDbContext(PharmacyDb.CreateOptions(stockConfig));
+        await startRemovals.Task;
+        return await new MedicineStockService(independentDb).SaveMovementAsync(
+            stockMedicineId,
+            MedicineStockMovementType.Remove,
+            7,
+            operatorName);
+    }
+
+    var firstRemoval = RemoveSevenAsync("stock-smoke-pc-1");
+    var secondRemoval = RemoveSevenAsync("stock-smoke-pc-2");
+    startRemovals.SetResult();
+
+    var removalResults = await Task.WhenAll(firstRemoval, secondRemoval);
+    if (removalResults.Count(result => result.Status == MedicineStockOperationStatus.Success) != 1
+        || removalResults.Count(result => result.Status == MedicineStockOperationStatus.InsufficientStock) != 1)
+    {
+        throw new Exception(
+            "SQLite concurrent stock removal did not produce exactly one success and one insufficient-stock result. " +
+            "Results: " + string.Join(", ", removalResults.Select(result => result.Status)));
+    }
+
+    await using (var verifyDb = new PharmacyDbContext(PharmacyDb.CreateOptions(stockConfig)))
+    {
+        var movements = await verifyDb.MedicineStockMovements
+            .AsNoTracking()
+            .Where(movement => movement.MedicineId == stockMedicineId)
+            .ToListAsync();
+        var available = MedicineStockService.CalculateAvailable(movements);
+        var removalCount = movements.Count(movement =>
+            movement.Type == MedicineStockMovementType.Remove);
+
+        if (available != 3 || removalCount != 1)
+        {
+            throw new Exception(
+                $"SQLite concurrent stock removal produced an invalid ledger. Available={available}, removals={removalCount}.");
+        }
+    }
+
+    Console.WriteLine("PASS: concurrent SQLite stock removals from independent contexts cannot oversell inventory.");
+}
+finally
+{
+    // Microsoft.Data.Sqlite pools closed connections by default. Release pooled
+    // handles before deleting the temporary database on Windows.
+    SqliteConnection.ClearAllPools();
+
+    foreach (var suffix in new[] { "", "-shm", "-wal" })
+    {
+        var file = stockDatabasePath + suffix;
+        if (File.Exists(file))
+            File.Delete(file);
+    }
+}
