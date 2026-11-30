@@ -69,6 +69,10 @@ public class CacheSyncService : ICacheSyncService
             .Where(e => e.CompanyId == companyId && e.IsActive)
             .ToListAsync();
 
+        // Keep barcode staging and replacement in one database transaction. A crash or
+        // exception must roll back placeholder values so offline scans never see them.
+        await using var cacheTransaction = await cache.Database.BeginTransactionAsync();
+
         // CachedEmployees has a unique (CompanyId, BarcodeId) index. If a data import
         // changes multiple barcodes (e.g. swapping/reassigning them), SQLite/EF may
         // detect a circular update dependency while applying the final values together.
@@ -143,6 +147,7 @@ public class CacheSyncService : ICacheSyncService
         result.SchedulesSynced = schedules.Count;
 
         await cache.SaveChangesAsync();
+        await cacheTransaction.CommitAsync();
 
         _logger.LogInformation(
             "Cache refreshed for company {CompanyId}: {EmployeeCount} employees, {ScheduleCount} schedules.",
