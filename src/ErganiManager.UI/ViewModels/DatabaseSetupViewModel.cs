@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ErganiManager.Core.Interfaces;
@@ -23,6 +24,9 @@ public partial class DatabaseSetupViewModel : ViewModelBase
     [ObservableProperty] private string _sqlServerUsername = string.Empty;
     [ObservableProperty] private string _sqlServerPassword = string.Empty;
 
+    public ObservableCollection<CompaniesViewModel.ErganiEnvironmentOption> AvailableErganiEnvironments { get; } = new();
+    [ObservableProperty] private string _selectedErganiBaseUrl = "https://eservices.yeka.gr/WebServicesAPI/api";
+
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isTesting;
     [ObservableProperty] private bool _connectionVerified;
@@ -42,6 +46,8 @@ public partial class DatabaseSetupViewModel : ViewModelBase
     {
         _connectionState = connectionState;
         _adminBootstrap = adminBootstrap;
+        AvailableErganiEnvironments.Add(new CompaniesViewModel.ErganiEnvironmentOption("https://eservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentProduction", Loc));
+        AvailableErganiEnvironments.Add(new CompaniesViewModel.ErganiEnvironmentOption("https://trialeservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentTrial", Loc));
 
         // If a config already exists (retry after failed schema creation),
         // pre-populate the form so the user sees their previous settings.
@@ -79,7 +85,7 @@ public partial class DatabaseSetupViewModel : ViewModelBase
     {
         return new DbConfig
         {
-            DatabaseProvider = DatabaseProvider.SqlServer,
+            DatabaseProvider = DatabaseProvider.SqlServer,\n            ErganiBaseUrl = SelectedErganiBaseUrl,
             ConnectionString = SqlServerUseWindowsAuth
                 ? $"Server={SqlServerHost};Database={SqlServerDatabase};Trusted_Connection=True;TrustServerCertificate=True;"
                 : $"Server={SqlServerHost};Database={SqlServerDatabase};User Id={SqlServerUsername};Password={SqlServerPassword};TrustServerCertificate=True;"
