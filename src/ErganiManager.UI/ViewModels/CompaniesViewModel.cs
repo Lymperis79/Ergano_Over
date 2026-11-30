@@ -71,16 +71,25 @@ IAdminSectionViewModel
     public ObservableCollection<LocalizedCodeOption> AvailableUsertypes { get; }
         = new();
 
+    public ObservableCollection<ErganiEnvironmentOption> AvailableErganiEnvironments { get; }
+        = new();
+
     private void InitUsertypes()
     {
         AvailableUsertypes.Add(new LocalizedCodeOption("01", L.UsertypeExternal, Loc));
         AvailableUsertypes.Add(new LocalizedCodeOption("02", L.UsertypeErgani, Loc));
         AvailableUsertypes.Add(new LocalizedCodeOption("03", L.UsertypeEfka, Loc));
 
+        AvailableErganiEnvironments.Add(new ErganiEnvironmentOption(
+            "https://eservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentProduction", Loc));
+        AvailableErganiEnvironments.Add(new ErganiEnvironmentOption(
+            "https://trialeservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentTrial", Loc));
+
         // Re-render the descriptions when the language changes
         Loc.LanguageChanged += (_, _) =>
         {
             foreach (var o in AvailableUsertypes) o.Refresh();
+            foreach (var o in AvailableErganiEnvironments) o.Refresh();
         };
     }
 
@@ -359,7 +368,7 @@ IAdminSectionViewModel
         FormErganiUsertype =
             "01";
 
-        FormErganiBaseUrl = "https://eservices.yeka.gr/WebServicesApi/api";
+        FormErganiBaseUrl = "https://eservices.yeka.gr/WebServicesAPI/api";
 
         FormIsActive =
             true;
@@ -460,7 +469,9 @@ IAdminSectionViewModel
                 ? "01"
                 : company.ErganiUsertype;
 
-        FormErganiBaseUrl = company.ErganiBaseUrl ?? string.Empty;
+        FormErganiBaseUrl = string.IsNullOrWhiteSpace(company.ErganiBaseUrl)
+            ? "https://eservices.yeka.gr/WebServicesAPI/api"
+            : company.ErganiBaseUrl;
 
         FormIsActive =
             company.IsActive;
@@ -719,7 +730,6 @@ IAdminSectionViewModel
                 var latest = await _companyService.GetByIdAsync(FormId);
                 if (latest != null)
                 {
-                    dto.ErganiBaseUrl = latest.ErganiBaseUrl;
                     dto.EarlyClockInBlockMinutes = latest.EarlyClockInBlockMinutes;
                     dto.EarlyDepartureAlertMinutes = latest.EarlyDepartureAlertMinutes;
                     dto.BlockClockInWithoutSchedule = latest.BlockClockInWithoutSchedule;
@@ -1172,4 +1182,21 @@ IAdminSectionViewModel
     }
 
 
+    /// <summary>Selectable Ergani API environment. The URL is the persisted value; the label is localized.</summary>
+    public sealed class ErganiEnvironmentOption
+    {
+        private readonly string _localizationKey;
+        private readonly ILocalizationService _localization;
+
+        public ErganiEnvironmentOption(string baseUrl, string localizationKey, ILocalizationService localization)
+        {
+            BaseUrl = baseUrl;
+            _localizationKey = localizationKey;
+            _localization = localization;
+        }
+
+        public string BaseUrl { get; }
+        public string Display => _localization[_localizationKey];
+        public void Refresh() => OnPropertyChanged(nameof(Display));
+    }
 }
