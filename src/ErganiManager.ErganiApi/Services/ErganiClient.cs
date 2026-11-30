@@ -405,12 +405,30 @@ public class ErganiClient : IErganiClient
 
     // ── HTTP client factory helpers ───────────────────────────────────────
 
-    private HttpClient BuildClient(string baseUrl)
+    private static readonly HashSet<string> AllowedApiHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "eservices.yeka.gr",
+        "trialeservices.yeka.gr"
+    };
+
+    private static Uri ValidateBaseUrl(string baseUrl)
     {
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri) ||
-            (apiUri.Scheme != Uri.UriSchemeHttp && apiUri.Scheme != Uri.UriSchemeHttps))
+            !string.Equals(apiUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !AllowedApiHosts.Contains(apiUri.Host) ||
+            !string.IsNullOrEmpty(apiUri.UserInfo))
+        {
             throw new InvalidOperationException(
-                "The selected company's Ergani API URL is missing or invalid. Set it in Company settings.");
+                "The Ergani API URL is not allowed. Use HTTPS with either " +
+                "https://eservices.yeka.gr or https://trialeservices.yeka.gr.");
+        }
+
+        return apiUri;
+    }
+
+    private HttpClient BuildClient(string baseUrl)
+    {
+        var apiUri = ValidateBaseUrl(baseUrl);
 
         var client = _httpClientFactory.CreateClient("ErganiApi");
         client.BaseAddress = new Uri(apiUri.ToString().TrimEnd('/') + "/");
