@@ -1732,7 +1732,7 @@ public partial class MainWindow : Window
         basketList = new ListBox { MinHeight = 260 };
         basketSearchBox = new TextBox
         {
-            Watermark = Tr.Loc.TranslateText("Search by medicine name or GTIN…"),
+            PlaceholderText = Tr.Loc.TranslateText("Search by medicine name or GTIN…"),
             MinHeight = 38
         };
         basketSearchBox.TextChanged += (_, _) => ApplyBasketFilter();
