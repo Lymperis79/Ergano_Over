@@ -33,6 +33,7 @@ public sealed class ReportsWindow : UserControl
     private List<string> currentReportLines = new();
     private List<string> customerSummaryLines = new();
     private List<string> customerDetailLines = new();
+    private readonly Dictionary<string, int> borrowedCustomerLineIds = new(StringComparer.Ordinal);
     private readonly CheckBox showCustomerDetails = new()
     {
         Content = Tr.Loc.TranslateText("Show payment history and account ledger details"),
@@ -61,6 +62,7 @@ public sealed class ReportsWindow : UserControl
         reportType.Items.Add(new ComboBoxItem { Content = Tr.Loc.TranslateText("Customer balances and payments"), Tag = "customers" });
         reportType.Items.Add(new ComboBoxItem { Content = Tr.Loc.TranslateText("Upcoming subscriptions - next 7 days"), Tag = "upcoming" });
         reportType.Items.Add(new ComboBoxItem { Content = Tr.Loc.TranslateText("Daily subscriptions and borrowing status"), Tag = "daily" });
+        reportType.Items.Add(new ComboBoxItem { Content = Tr.Loc.TranslateText("Customers with currently borrowed medicines"), Tag = "borrowed-customers" });
         reportType.SelectedIndex = 0;
 
         customerFilterPanel.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Customer") });
@@ -266,6 +268,7 @@ public sealed class ReportsWindow : UserControl
         var selected = (reportType.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         customerFilterPanel.IsVisible = selected == "customers";
         dateFilterPanel.IsVisible = selected == "daily";
+        borrowedCustomerLineIds.Clear();
         showCustomerDetails.IsVisible = selected == "customers";
         hideZeroBalanceCustomers.IsVisible = selected == "customers";
         hideAllZeroAmountCustomers.IsVisible = selected == "customers";
@@ -369,6 +372,25 @@ public sealed class ReportsWindow : UserControl
                 Foreground = new SolidColorBrush(Color.Parse(isSection ? "#75C8F2" : isIndented ? "#C3CEDA" : "#F0F4F8"))
             };
             var background = isSection ? "#202F40" : (rowIndex++ % 2 == 0 ? "#1A2430" : "#17212C");
+            if ((reportType.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "borrowed-customers" &&
+                borrowedCustomerLineIds.TryGetValue(line, out var customerId))
+            {
+                var customerButton = new Button
+                {
+                    Content = text,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Background = new SolidColorBrush(Color.Parse(background)),
+                    BorderBrush = new SolidColorBrush(Color.Parse("#344E66")),
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(10, 7),
+                    Margin = new Thickness(0, 1),
+                    Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand)
+                };
+                customerButton.Click += async (_, _) => await ShowBorrowedCustomerDetailsAsync(customerId);
+                resultsContent.Children.Add(customerButton);
+                continue;
+            }
             resultsContent.Children.Add(new Border
             {
                 Padding = new Thickness(isIndented ? 12 : 10, isSection ? 9 : 7),
@@ -409,6 +431,9 @@ public sealed class ReportsWindow : UserControl
                     break;
                 case "daily":
                     await GenerateDailyStatusAsync();
+                    break;
+                case "borrowed-customers":
+                    await GenerateBorrowedCustomersReportAsync();
                     break;
                 default:
                     summary.Text = Tr.Loc.TranslateText("Select a report.");
@@ -668,6 +693,91 @@ public sealed class ReportsWindow : UserControl
         if (showCustomerDetails.IsChecked == true)
             currentReportLines.AddRange(customerDetailLines);
         RenderResults(currentReportLines);
+    }
+
+    private async Task GenerateBorrowedCustomersReportAsync()
+    {
+        borrowedCustomerLineIds.Clear();
+        await using var db = new PharmacyDbContext(PharmacyDb.Options());
+        var borrowings = await db.Borrowings.AsNoTracking()
+            .Include(item => item.Customer)
+            .Where(item => item.Status == BorrowingStatus.Borrowed && item.CustomerId != null && item.Quantity > 0)
+            .ToListAsync();
+
+        var customerTotals = borrowings
+            .Where(item => item.Customer is not null)
+            .GroupBy(item => item.Customer!)
+            .Select(group => new { Customer = group.Key, Quantity = group.Sum(item => item.Quantity) })
+            .Where(item => item.Quantity > 0)
+            .OrderBy(item => item.Customer.FullName)
+            .ThenBy(item => item.Customer.CustomerNumber)
+            .ToList();
+
+        var lines = new List<string>();
+        foreach (var item in customerTotals)
+        {
+            var line = $"{item.Customer.CustomerNumber} | {item.Customer.FullName} | {Tr.Loc.TranslateText("Currently borrowed quantity")}: {item.Quantity}";
+            lines.Add(line);
+            borrowedCustomerLineIds[line] = item.Customer.Id;
+        }
+        if (lines.Count == 0)
+            lines.Add(Tr.Loc.TranslateText("No customers currently have borrowed medicines."));
+
+        summary.Text = $"{Tr.Loc.TranslateText("Customers with borrowed medicines")}: {customerTotals.Count}    |    {Tr.Loc.TranslateText("Total borrowed quantity")}: {customerTotals.Sum(item => item.Quantity)}";
+        RenderResults(lines);
+    }
+
+    private async Task ShowBorrowedCustomerDetailsAsync(int customerId)
+    {
+        await using var db = new PharmacyDbContext(PharmacyDb.Options());
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(item => item.Id == customerId);
+        if (customer is null) return;
+
+        var borrowings = await db.Borrowings.AsNoTracking()
+            .Where(item => item.CustomerId == customerId && item.Status == BorrowingStatus.Borrowed && item.Quantity > 0)
+            .OrderBy(item => item.BorrowedAt)
+            .ToListAsync();
+
+        var dialog = new Window
+        {
+            Title = $"{customer.CustomerNumber} | {customer.FullName}",
+            Width = 700, Height = 560, MinWidth = 500, MinHeight = 360,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        var list = new StackPanel { Spacing = 7 };
+        foreach (var borrowing in borrowings)
+        {
+            var detail = new StackPanel
+            {
+                Spacing = 3,
+                Children =
+                {
+                    new TextBlock { Text = borrowing.MedicineName, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = $"{Tr.Loc.TranslateText("Qty")}: {borrowing.Quantity}    |    {Tr.Loc.TranslateText("Borrowed")}: {DateTime.SpecifyKind(borrowing.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm}", Foreground = new SolidColorBrush(Color.Parse("#75C8F2")), FontSize = 12 }
+                }
+            };
+            if (!string.IsNullOrWhiteSpace(borrowing.Notes))
+                detail.Children.Add(new TextBlock { Text = borrowing.Notes, Foreground = Brushes.LightGray, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+            list.Children.Add(new Border { Background = new SolidColorBrush(Color.Parse("#202733")), BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = detail });
+        }
+        if (borrowings.Count == 0)
+            list.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("No medicines are currently borrowed by this customer."), Margin = new Thickness(10) });
+
+        var close = new Button { Content = Tr.Loc.TranslateText("Close"), MinWidth = 100 };
+        close.Click += (_, _) => dialog.Close();
+        var content = new Grid
+        {
+            RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(14),
+            Children =
+            {
+                new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+                new Border { Padding = new Thickness(0, 12, 0, 0), Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { close } } }
+            }
+        };
+        Grid.SetRow((Control)content.Children[1], 1);
+        dialog.Content = content;
+        AttachDialogLocalization(dialog);
+        await dialog.ShowDialog(TopLevel.GetTopLevel(this) as Window);
     }
 
     private async Task GenerateUpcomingSubscriptionsAsync()
