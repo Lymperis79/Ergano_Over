@@ -22,26 +22,101 @@ public sealed class AddBorrowingBasketAndPrescriptionNumber : Migration
             type: textColumnType,
             nullable: true);
 
-        migrationBuilder.AlterColumn<int>(
-            name: "CustomerId",
-            table: "Borrowings",
-            type: ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) ? "INTEGER" : "int",
-            nullable: true,
-            oldClrType: typeof(int),
-            oldType: ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) ? "INTEGER" : "int");
+        if (ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            // SQLite cannot ALTER a column to nullable. Rebuild this table safely
+            // while preserving all borrowing records and its unique index.
+            migrationBuilder.Sql("PRAGMA foreign_keys = OFF;", suppressTransaction: true);
+            migrationBuilder.Sql("""
+                CREATE TABLE Borrowings_New (
+                    Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                    CustomerId INTEGER NULL,
+                    MedicineName TEXT NOT NULL,
+                    OriginalBarcode TEXT NULL,
+                    InternalBarcode TEXT NOT NULL,
+                    Quantity INTEGER NOT NULL,
+                    BorrowedAt TEXT NOT NULL,
+                    DueDate TEXT NULL,
+                    ReturnedAt TEXT NULL,
+                    Status INTEGER NOT NULL,
+                    Value TEXT NULL,
+                    Notes TEXT NULL,
+                    PrescriptionNumber TEXT NULL,
+                    FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE CASCADE
+                );
+                INSERT INTO Borrowings_New (
+                    Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
+                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes, PrescriptionNumber
+                )
+                SELECT
+                    Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
+                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes, PrescriptionNumber
+                FROM Borrowings;
+                DROP TABLE Borrowings;
+                ALTER TABLE Borrowings_New RENAME TO Borrowings;
+                CREATE UNIQUE INDEX IX_Borrowings_InternalBarcode ON Borrowings(InternalBarcode);
+                """, suppressTransaction: true);
+            migrationBuilder.Sql("PRAGMA foreign_keys = ON;", suppressTransaction: true);
+        }
+        else
+        {
+            migrationBuilder.AlterColumn<int>(
+                name: "CustomerId",
+                table: "Borrowings",
+                type: "int",
+                nullable: true,
+                oldClrType: typeof(int),
+                oldType: "int");
+        }
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AlterColumn<int>(
-            name: "CustomerId",
-            table: "Borrowings",
-            type: ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) ? "INTEGER" : "int",
-            nullable: false,
-            defaultValue: 0,
-            oldClrType: typeof(int),
-            oldType: ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) ? "INTEGER" : "int",
-            oldNullable: true);
+        if (ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            migrationBuilder.Sql("PRAGMA foreign_keys = OFF;", suppressTransaction: true);
+            migrationBuilder.Sql("""
+                CREATE TABLE Borrowings_New (
+                    Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                    CustomerId INTEGER NOT NULL DEFAULT 0,
+                    MedicineName TEXT NOT NULL,
+                    OriginalBarcode TEXT NULL,
+                    InternalBarcode TEXT NOT NULL,
+                    Quantity INTEGER NOT NULL,
+                    BorrowedAt TEXT NOT NULL,
+                    DueDate TEXT NULL,
+                    ReturnedAt TEXT NULL,
+                    Status INTEGER NOT NULL,
+                    Value TEXT NULL,
+                    Notes TEXT NULL,
+                    FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE CASCADE
+                );
+                INSERT INTO Borrowings_New (
+                    Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
+                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes
+                )
+                SELECT
+                    Id, COALESCE(CustomerId, 0), MedicineName, OriginalBarcode, InternalBarcode,
+                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes
+                FROM Borrowings;
+                DROP TABLE Borrowings;
+                ALTER TABLE Borrowings_New RENAME TO Borrowings;
+                CREATE UNIQUE INDEX IX_Borrowings_InternalBarcode ON Borrowings(InternalBarcode);
+                """, suppressTransaction: true);
+            migrationBuilder.Sql("PRAGMA foreign_keys = ON;", suppressTransaction: true);
+        }
+        else
+        {
+            migrationBuilder.AlterColumn<int>(
+                name: "CustomerId",
+                table: "Borrowings",
+                type: "int",
+                nullable: false,
+                defaultValue: 0,
+                oldClrType: typeof(int),
+                oldType: "int",
+                oldNullable: true);
+        }
 
         migrationBuilder.DropColumn(name: "PrescriptionNumber", table: "Borrowings");
     }
