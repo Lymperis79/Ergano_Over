@@ -176,7 +176,7 @@ public static class GreekStrings
         [L.ErganiBaseUrl] = "URL Εργάνης",
         ["ErganiEnvironmentLabel"] = "Περιβάλλον API Εργάνης",
         ["ErganiEnvironmentProduction"] = "Παραγωγή (eservices.yeka.gr)",
-        ["ErganiEnvironmentTrial"] = "Δοκιμαστικό (trialeservices.yeka.gr)",
+        ["ErganiEnvironmentTrial"] = "Δοκιμαστικό (trialv2eservices.yeka.gr)",
         [L.Active] = "Ενεργή",
         [L.TimeRules] = "⏱ Κανόνες Χρόνου",
         [L.NightWorkingHours] = "🌙 Νυχτερινό ωράριο εργασίας",
