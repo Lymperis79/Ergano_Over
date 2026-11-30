@@ -19,7 +19,7 @@ IAdminSectionViewModel
     private readonly ICompanyService _companyService;
     private readonly IErganiDataImportService _erganiImport;
     private readonly ICacheSyncService _cacheSyncService;
-    private readonly IEmailAlertService _emailAlertService;
+    private readonly IEmailAlertService _emailAlertService;\n    private readonly IConnectionStateService _connectionState;
 
     private UserSession? _session;
 
@@ -281,7 +281,7 @@ IAdminSectionViewModel
         _cacheSyncService =
             cacheSyncService;
 
-        _emailAlertService = emailAlertService;
+        _emailAlertService = emailAlertService;\n        _connectionState = connectionState;
 
         InitUsertypes();
     }
@@ -368,7 +368,7 @@ IAdminSectionViewModel
         FormErganiUsertype =
             "01";
 
-        FormErganiBaseUrl = "https://eservices.yeka.gr/WebServicesAPI/api";
+        FormErganiBaseUrl = _connectionState.LoadConfig()?.ErganiBaseUrl ?? "https://eservices.yeka.gr/WebServicesAPI/api";
 
         FormIsActive =
             true;
