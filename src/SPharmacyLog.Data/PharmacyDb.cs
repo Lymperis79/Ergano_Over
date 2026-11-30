@@ -51,9 +51,6 @@ public static class PharmacyDb
 
     public static async Task ApplyMigrationsAsync(DbConfig config)
     {
-        if (config.DatabaseProvider == DatabaseProvider.MariaDb)
-            await EnsureMariaDbTimezoneSupportAsync(config.ConnectionString);
-
         await using var db = new PharmacyDbContext(CreateOptions(config));
 
         var knownMigrations = db.Database.GetMigrations()
@@ -75,6 +72,20 @@ public static class PharmacyDb
                 "To protect your data, no database upgrade was performed. " +
                 "Please update PharmaPoint to a version compatible with this database. " +
                 "Unrecognized migration(s): " + string.Join(", ", unknownMigrations));
+        }
+
+        // Timezone tables are required only by the one-time UTC timestamp migration.
+        // Checking them on every startup prevents existing MariaDB installations without
+        // timezone tables from opening the application even when no migration is pending.
+        var pendingMigrations = knownMigrations
+            .Except(appliedMigrations, StringComparer.Ordinal)
+            .ToList();
+
+        if (config.DatabaseProvider == DatabaseProvider.MariaDb &&
+            pendingMigrations.Any(migration =>
+                migration.Contains("Utc", StringComparison.OrdinalIgnoreCase)))
+        {
+            await EnsureMariaDbTimezoneSupportAsync(config.ConnectionString);
         }
 
         await db.Database.MigrateAsync();
