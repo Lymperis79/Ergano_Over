@@ -56,6 +56,9 @@ public sealed class ReportsWindow : UserControl
     private readonly StackPanel dateFilterPanel = new() { Spacing = 4 };
     private readonly TextBox borrowedMedicineSearch = new() { MinWidth = 280, PlaceholderText = Tr.Loc.TranslateText("Medicine name or GTIN...") };
     private readonly StackPanel borrowedMedicineFilterPanel = new() { Spacing = 4 };
+    private readonly TextBox borrowedCustomerSearch = new() { MinWidth = 280, PlaceholderText = Tr.Loc.TranslateText("Search customer name or number...") };
+    private readonly StackPanel borrowedCustomerFilterPanel = new() { Spacing = 4 };
+    private List<BorrowedCustomerReportRow> borrowedCustomerRows = new();
     private readonly Button borrowedMedicineSearchButton = new() { Content = Tr.Loc.TranslateText("Search"), MinWidth = 100, MinHeight = 36 };
     private List<BorrowedMedicineReportRow> borrowedMedicineRows = new();
     private readonly Button exportButton = new() { Content = Tr.Loc.TranslateText("Export to Excel"), MinWidth = 150, MinHeight = 38, IsEnabled = false };
@@ -75,6 +78,9 @@ public sealed class ReportsWindow : UserControl
         customerFilterPanel.Children.Add(customerSuggestions);
         dateFilterPanel.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Activity date") });
         dateFilterPanel.Children.Add(reportDate);
+        borrowedCustomerFilterPanel.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Filter customers") });
+        borrowedCustomerFilterPanel.Children.Add(borrowedCustomerSearch);
+        borrowedCustomerSearch.TextChanged += (_, _) => { if ((reportType.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "borrowed-customers") RenderBorrowedCustomerReport(); };
         borrowedMedicineFilterPanel.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Filter borrowed medicines") });
         borrowedMedicineFilterPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { borrowedMedicineSearch, borrowedMedicineSearchButton } });
         borrowedMedicineSearchButton.Click += (_, _) => RenderBorrowedMedicineReport();
@@ -85,6 +91,7 @@ public sealed class ReportsWindow : UserControl
         filters.Children.Add(typePanel);
         filters.Children.Add(customerFilterPanel);
         filters.Children.Add(dateFilterPanel);
+        filters.Children.Add(borrowedCustomerFilterPanel);
         filters.Children.Add(borrowedMedicineFilterPanel);
 
         var generate = new Button
@@ -297,6 +304,8 @@ public sealed class ReportsWindow : UserControl
         customerFilterPanel.IsVisible = selected == "customers";
         dateFilterPanel.IsVisible = selected == "daily";
         borrowedMedicineFilterPanel.IsVisible = selected == "borrowed-medicines";
+        borrowedCustomerFilterPanel.IsVisible = selected == "borrowed-customers";
+        borrowedCustomerSearch.Text = string.Empty;
         borrowedCustomerLineIds.Clear();
         borrowedMedicineRows.Clear();
         borrowedMedicineSearch.Text = string.Empty;
@@ -738,28 +747,47 @@ public sealed class ReportsWindow : UserControl
             .Where(item => item.Status == BorrowingStatus.Borrowed && item.CustomerId != null && item.Quantity > 0)
             .ToListAsync();
 
-        var customerTotals = borrowings
+        borrowedCustomerRows = borrowings
             .Where(item => item.Customer is not null)
             .GroupBy(item => item.Customer!)
-            .Select(group => new { Customer = group.Key, Quantity = group.Sum(item => item.Quantity) })
+            .Select(group => new BorrowedCustomerReportRow(
+                group.Key.Id,
+                group.Key.CustomerNumber ?? string.Empty,
+                group.Key.FullName ?? string.Empty,
+                group.Sum(item => item.Quantity)))
             .Where(item => item.Quantity > 0)
-            .OrderBy(item => item.Customer.FullName)
-            .ThenBy(item => item.Customer.CustomerNumber)
+            .OrderBy(item => item.CustomerName)
+            .ThenBy(item => item.CustomerNumber)
             .ToList();
 
+        RenderBorrowedCustomerReport();
+    }
+
+    private void RenderBorrowedCustomerReport()
+    {
+        var query = borrowedCustomerSearch.Text?.Trim() ?? string.Empty;
+        var rows = string.IsNullOrWhiteSpace(query)
+            ? borrowedCustomerRows
+            : borrowedCustomerRows.Where(item =>
+                ContainsGreekInsensitive(item.CustomerName, query) ||
+                ContainsGreekInsensitive(item.CustomerNumber, query)).ToList();
+
         var lines = new List<string>();
-        foreach (var item in customerTotals)
+        borrowedCustomerLineIds.Clear();
+        foreach (var item in rows)
         {
-            var line = $"{item.Customer.CustomerNumber} | {item.Customer.FullName} | {Tr.Loc.TranslateText("Currently borrowed quantity")}: {item.Quantity}";
+            var line = $"{item.CustomerNumber} | {item.CustomerName} | {Tr.Loc.TranslateText("Currently borrowed quantity")}: {item.Quantity}";
             lines.Add(line);
-            borrowedCustomerLineIds[line] = item.Customer.Id;
+            borrowedCustomerLineIds[line] = item.CustomerId;
         }
         if (lines.Count == 0)
-            lines.Add(Tr.Loc.TranslateText("No customers currently have borrowed medicines."));
+            lines.Add(Tr.Loc.TranslateText("No customers match the search or currently have borrowed medicines."));
 
-        summary.Text = $"{Tr.Loc.TranslateText("Customers with borrowed medicines")}: {customerTotals.Count}    |    {Tr.Loc.TranslateText("Total borrowed quantity")}: {customerTotals.Sum(item => item.Quantity)}";
+        summary.Text = $"{Tr.Loc.TranslateText("Customers with borrowed medicines")}: {rows.Count}    |    {Tr.Loc.TranslateText("Total borrowed quantity")}: {rows.Sum(item => item.Quantity)}";
         RenderResults(lines);
     }
+
+    private sealed record BorrowedCustomerReportRow(int CustomerId, string CustomerNumber, string CustomerName, int Quantity);
 
     private async Task GenerateBorrowedMedicineReportAsync()
     {
