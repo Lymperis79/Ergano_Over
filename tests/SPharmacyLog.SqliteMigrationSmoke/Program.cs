@@ -37,14 +37,14 @@ await using (var db = new PharmacyDbContext(options))
         {
             CustomerId = financialCustomer.Id,
             Amount = 10.25m,
-            PaidAt = DateTime.Now,
+            PaidAt = new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Unspecified),
             RecordedBy = "smoke-test"
         },
         new Payment
         {
             CustomerId = financialCustomer.Id,
             Amount = 2.75m,
-            PaidAt = DateTime.Now,
+            PaidAt = new DateTime(2026, 7, 15, 12, 0, 0, DateTimeKind.Unspecified),
             RecordedBy = "smoke-test"
         });
     db.LedgerEntries.AddRange(
@@ -87,9 +87,12 @@ await using (var db = new PharmacyDbContext(options))
     if (payments.Count != 2 || !paymentTotals.TryGetValue(financialCustomer.Id, out var paidTotal) || paidTotal != 13.00m)
         throw new Exception("SQLite migration or in-memory decimal payment aggregation returned an incorrect result.");
 
-    var normalizedPaidAtUtc = DateTime.SpecifyKind(payments[0].PaidAt, DateTimeKind.Utc);
-    if (Math.Abs((DateTime.Now - normalizedPaidAtUtc).TotalMinutes) > 5)
-        throw new Exception("SQLite migration did not normalize legacy Greece-local payment timestamps to UTC.");
+    var winterUtc = DateTime.SpecifyKind(payments.Single(payment => payment.Amount == 10.25m).PaidAt, DateTimeKind.Utc);
+    var summerUtc = DateTime.SpecifyKind(payments.Single(payment => payment.Amount == 2.75m).PaidAt, DateTimeKind.Utc);
+    if (winterUtc != new DateTime(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc))
+        throw new Exception("SQLite migration did not convert EET (UTC+2) correctly. Actual: " + winterUtc.ToString("O"));
+    if (summerUtc != new DateTime(2026, 7, 15, 9, 0, 0, DateTimeKind.Utc))
+        throw new Exception("SQLite migration did not convert EEST (UTC+3) correctly. Actual: " + summerUtc.ToString("O"));
 
     var totals = ledger.GroupBy(entry => entry.CustomerId)
         .ToDictionary(
@@ -168,7 +171,7 @@ await using (var db = new PharmacyDbContext(options))
 
     Console.WriteLine("PASS: SQLite migration preserved payment/ledger data.");
     Console.WriteLine("PASS: SQLite decimal payment aggregation returned 13.00.");
-    Console.WriteLine("PASS: legacy Greece-local timestamps were normalized to UTC.");
+    Console.WriteLine("PASS: SQLite legacy Athens timestamps convert deterministically for EET and EEST.");
     Console.WriteLine("PASS: SQLite decimal aggregation returned 23.50.");
     Console.WriteLine("PASS: Borrowings.CustomerId uses ON DELETE SET NULL.");
     Console.WriteLine("PASS: Payments and LedgerEntries use ON DELETE RESTRICT.");
