@@ -84,7 +84,7 @@ IAdminSectionViewModel
         AvailableErganiEnvironments.Add(new ErganiEnvironmentOption(
             "https://eservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentProduction", Loc));
         AvailableErganiEnvironments.Add(new ErganiEnvironmentOption(
-            "https://trialeservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentTrial", Loc));
+            "https://trialv2eservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentTrial", Loc));
 
         // Re-render the descriptions when the language changes
         Loc.LanguageChanged += (_, _) =>
