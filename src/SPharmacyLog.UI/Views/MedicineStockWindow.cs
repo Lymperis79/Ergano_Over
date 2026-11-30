@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Data;
+﻿using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -33,9 +32,9 @@ public sealed class MedicineStockWindow : UserControl
     {
         currentUser = string.IsNullOrWhiteSpace(username) ? "Unknown user" : username;
         var heading = new TextBlock { Text = Tr.Loc.TranslateText("Medicine stock control"), FontSize = 25, FontWeight = FontWeight.Bold };
-        var count = ActionButton("Stock count", "▦", async () => await OpenMovementFormAsync(MedicineStockMovementType.Count));
-        var add = ActionButton("Add stock", "＋", async () => await OpenMovementFormAsync(MedicineStockMovementType.Add));
-        var remove = ActionButton("Remove stock", "−", async () => await OpenMovementFormAsync(MedicineStockMovementType.Remove));
+        var count = ActionButton("Stock count", "β–¦", async () => await OpenMovementFormAsync(MedicineStockMovementType.Count));
+        var add = ActionButton("Add stock", "οΌ‹", async () => await OpenMovementFormAsync(MedicineStockMovementType.Add));
+        var remove = ActionButton("Remove stock", "β’", async () => await OpenMovementFormAsync(MedicineStockMovementType.Remove));
         var refresh = new Button { Content = Tr.Loc.TranslateText("Refresh"), MinHeight = 36 };
         refresh.Click += async (_, _) => await LoadAsync();
         var find = new Button { Content = Tr.Loc.TranslateText("Search") };
@@ -133,7 +132,7 @@ public sealed class MedicineStockWindow : UserControl
                     activeBalances = new Dictionary<(DateTime? Expiry, string Lot), decimal>();
                 }
 
-                ApplyMovement(activeBalances, movement);
+                MedicineStockService.ApplyMovement(activeBalances, movement);
                 lastMovement = movement;
             }
             CompleteMedicineBalance();
@@ -308,10 +307,10 @@ public sealed class MedicineStockWindow : UserControl
                     && count.Id > m.Id))
                 .OrderBy(m => m.Id)
                 .ToListAsync();
-            var total = CalculateBalances(movements).Values.Where(v => v > 0).Sum();
+            var total = MedicineStockService.CalculateAvailable(movements);
             availableText.Text = $"{Tr.Loc.TranslateText("Available stock")}: {total:0.##}";
             if (total <= 0)
-                availableText.Text += " — " + Tr.Loc.TranslateText("No stock available.");
+                availableText.Text += " β€” " + Tr.Loc.TranslateText("No stock available.");
         }
 
         medicine.SelectionChanged += async (_, _) => await UpdateAvailableStockAsync();
@@ -357,7 +356,7 @@ public sealed class MedicineStockWindow : UserControl
                 if (parsedPack is not null)
                 {
                     // GS1 data identifies the medicine only; stock is tracked as a total.
-                    scanFeedback.Text = $"{Tr.Loc.TranslateText("GS1 QR decoded")}: {parsedPack.Gtin14} | {parsedPack.BatchLot} | {parsedPack.ExpiryDate:yyyy-MM-dd} — {Tr.Loc.TranslateText("Medicine matched")}: {allMedicines.First(m => m.Id == matchedMedicineId.Value).Name}";
+                    scanFeedback.Text = $"{Tr.Loc.TranslateText("GS1 QR decoded")}: {parsedPack.Gtin14} | {parsedPack.BatchLot} | {parsedPack.ExpiryDate:yyyy-MM-dd} β€” {Tr.Loc.TranslateText("Medicine matched")}: {allMedicines.First(m => m.Id == matchedMedicineId.Value).Name}";
                 }
                 else
                 {
@@ -466,83 +465,33 @@ public sealed class MedicineStockWindow : UserControl
             }
 
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
-            var movedAt = DateTime.UtcNow;
-            var actor = currentUser;
             var noteValue = string.IsNullOrWhiteSpace(notes.Text) ? null : notes.Text.Trim();
             var scannedValue = lastScannedBarcode ?? selected.Barcode;
 
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            if (isRemove)
+            try
             {
-                // Re-read the current balance inside a serializable transaction.
-                // The transaction prevents another workstation from committing
-                // a competing removal against the same stock before this save.
-                var allMovements = await db.MedicineStockMovements
-                    .Where(m => m.MedicineId == selected.Id)
-                    .Where(m => !db.MedicineStockMovements.Any(count => count.MedicineId == m.MedicineId
-                        && count.Type == MedicineStockMovementType.Count
-                        && count.ExpiryDate == null
-                        && (count.BatchLot == null || count.BatchLot == "")
-                        && count.Id > m.Id))
-                    .OrderBy(m => m.Id)
-                    .ToListAsync();
-                var balances = CalculateBalances(allMovements);
-                var buckets = balances
-                    .Where(b => b.Value > 0)
-                    .Select(b => new { b.Key.Expiry, b.Key.Lot, Balance = b.Value })
-                    .OrderBy(b => b.Expiry ?? DateTime.MaxValue)
-                    .ThenBy(b => b.Lot)
-                    .ToList();
-                var available = buckets.Sum(b => b.Balance);
-                if (qty > available)
+                var result = await new MedicineStockService(db).SaveMovementAsync(
+                    selected.Id,
+                    type,
+                    qty,
+                    currentUser,
+                    scannedValue,
+                    noteValue);
+
+                if (result.Status == MedicineStockOperationStatus.InsufficientStock)
                 {
-                    scanFeedback.Text = $"{Tr.Loc.TranslateText("Insufficient stock")}. {Tr.Loc.TranslateText("Available")}: {available:0.##}";
+                    scanFeedback.Text = $"{Tr.Loc.TranslateText("Insufficient stock")}. {Tr.Loc.TranslateText("Available")}: {result.Available:0.##}";
                     return;
                 }
 
-                var remaining = qty;
-                foreach (var bucket in buckets)
+                if (result.Status == MedicineStockOperationStatus.MedicineNotFound)
                 {
-                    if (remaining <= 0) break;
-                    var take = Math.Min(remaining, bucket.Balance);
-                    db.MedicineStockMovements.Add(new MedicineStockMovement
-                    {
-                        MedicineId = selected.Id,
-                        Type = type,
-                        Quantity = take,
-                        MovementDate = movedAt,
-                        ExpiryDate = bucket.Expiry,
-                        BatchLot = string.IsNullOrEmpty(bucket.Lot) ? null : bucket.Lot,
-                        BarcodeScanned = scannedValue,
-                        PerformedBy = actor,
-                        Notes = noteValue
-                    });
-                    remaining -= take;
+                    scanFeedback.Text = Tr.Loc.TranslateText("Medicine not found.");
+                    return;
                 }
-            }
-            else
-            {
-                db.MedicineStockMovements.Add(new MedicineStockMovement
-                {
-                    MedicineId = selected.Id,
-                    Type = type,
-                    Quantity = isCount ? 0 : qty,
-                    CountedQuantity = isCount ? qty : null,
-                    MovementDate = movedAt,
-                    BarcodeScanned = scannedValue,
-                    PerformedBy = actor,
-                    Notes = noteValue
-                });
-            }
-
-            try
-            {
-                await db.SaveChangesAsync();
-                await transaction.CommitAsync();
             }
             catch (Exception ex)
             {
-                await transaction.RollbackAsync();
                 scanFeedback.Text = Tr.Loc.TranslateText("Stock save failed") + ": " + ex.Message;
                 return;
             }
@@ -557,32 +506,6 @@ public sealed class MedicineStockWindow : UserControl
 
     private Window GetOwnerWindow() => TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException("The stock page is not attached to a window.");
 
-    private static void ApplyMovement(
-        Dictionary<(DateTime? Expiry, string Lot), decimal> balances,
-        MedicineStockMovement movement)
-    {
-        var key = (movement.ExpiryDate?.Date, movement.BatchLot ?? "");
-        if (movement.Type == MedicineStockMovementType.Count)
-        {
-            // A count with no expiry and no lot is a full medicine count and resets all batches.
-            if (!movement.ExpiryDate.HasValue && string.IsNullOrWhiteSpace(movement.BatchLot)) balances.Clear();
-            else if (movement.ExpiryDate.HasValue && string.IsNullOrWhiteSpace(movement.BatchLot))
-                foreach (var oldKey in balances.Keys.Where(k => k.Expiry == movement.ExpiryDate.Value.Date).ToList()) balances.Remove(oldKey);
-            else if (!movement.ExpiryDate.HasValue && !string.IsNullOrWhiteSpace(movement.BatchLot))
-                foreach (var oldKey in balances.Keys.Where(k => k.Lot.Equals(movement.BatchLot, StringComparison.OrdinalIgnoreCase)).ToList()) balances.Remove(oldKey);
-            balances[key] = movement.CountedQuantity ?? 0;
-        }
-        else if (movement.Type == MedicineStockMovementType.Add) balances[key] = balances.GetValueOrDefault(key) + movement.Quantity;
-        else balances[key] = balances.GetValueOrDefault(key) - movement.Quantity;
-    }
-
-    private static Dictionary<(DateTime? Expiry, string Lot), decimal> CalculateBalances(IEnumerable<MedicineStockMovement> movements)
-    {
-        var balances = new Dictionary<(DateTime? Expiry, string Lot), decimal>();
-        foreach (var movement in movements.OrderBy(m => m.Id))
-            ApplyMovement(balances, movement);
-        return balances;
-    }
     private static void AddField(Panel panel, string label, Control control)
     {
         panel.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText(label), FontWeight = FontWeight.SemiBold });
@@ -591,3 +514,5 @@ public sealed class MedicineStockWindow : UserControl
 
     private sealed record StockRow(string Name, string Barcode, decimal Quantity, DateTime LastMovement, string LastUser, int MedicineId);
 }
+
+
