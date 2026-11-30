@@ -269,6 +269,7 @@ IAdminSectionViewModel
         IErganiDataImportService erganiImport,
         ICacheSyncService cacheSyncService,
         IEmailAlertService emailAlertService,
+        IConnectionStateService connectionState,
         ILocalizationService localization,
         ErganiManager.UI.Services.CompanyLogoService logo)
     : base(localization, logo)
