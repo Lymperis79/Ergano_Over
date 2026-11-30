@@ -19,7 +19,8 @@ IAdminSectionViewModel
     private readonly ICompanyService _companyService;
     private readonly IErganiDataImportService _erganiImport;
     private readonly ICacheSyncService _cacheSyncService;
-    private readonly IEmailAlertService _emailAlertService;\n    private readonly IConnectionStateService _connectionState;
+    private readonly IEmailAlertService _emailAlertService;
+    private readonly IConnectionStateService _connectionState;
 
     private UserSession? _session;
 
@@ -281,7 +282,8 @@ IAdminSectionViewModel
         _cacheSyncService =
             cacheSyncService;
 
-        _emailAlertService = emailAlertService;\n        _connectionState = connectionState;
+        _emailAlertService = emailAlertService;
+        _connectionState = connectionState;
 
         InitUsertypes();
     }
