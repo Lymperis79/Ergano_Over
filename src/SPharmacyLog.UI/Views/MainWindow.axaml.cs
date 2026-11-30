@@ -57,7 +57,7 @@ public partial class MainWindow : Window
         previousBarcodeKeyboardLayout = null;
     }
 
-    private readonly MainWindowViewModel viewModel;
+    private readonly MainWindowViewModel viewModel = null!;
     private ComboBox languageBox = null!;
     private bool isApplyingTranslations;
     private string? activeNavigationKey;
@@ -121,6 +121,12 @@ public partial class MainWindow : Window
     private CheckBox showInactiveCustomersCheckBox = null!;
     private int? selectedCustomerId;
     private Button? customerSyncButton;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        pageHost = PageHost;
+    }
 
     public MainWindow(PharmacyUser user)
     {
