@@ -78,6 +78,58 @@ public static class PharmacyDb
         }
 
         await db.Database.MigrateAsync();
+
+        if (config.DatabaseProvider == DatabaseProvider.MariaDb)
+            await EnsureMariaDbStockTablesAreTransactionalAsync(config.ConnectionString);
+    }
+
+    private static async Task EnsureMariaDbStockTablesAreTransactionalAsync(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("A MariaDB connection string is required.");
+
+        // MedicineStockService serializes stock changes by updating the medicine row
+        // inside a transaction. Both the lock row and movement ledger must therefore
+        // use a transactional engine. Do not silently run multi-PC stock operations
+        // against MyISAM or another non-transactional engine.
+        await using var connection = new MySqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT TABLE_NAME, ENGINE
+            FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME IN ('Medicines', 'MedicineStockMovements');
+            """;
+
+        var engines = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                var tableName = reader.GetString(0);
+                var engine = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                engines[tableName] = engine;
+            }
+        }
+
+        var requiredTables = new[] { "Medicines", "MedicineStockMovements" };
+        var invalidTables = requiredTables
+            .Where(table => !engines.TryGetValue(table, out var engine)
+                || !engine.Equals("InnoDB", StringComparison.OrdinalIgnoreCase))
+            .Select(table => $"{table} ({(engines.TryGetValue(table, out var engine) ? engine : "missing")})")
+            .ToList();
+
+        if (invalidTables.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "PharmaPoint multi-PC stock safety requires the MariaDB InnoDB storage engine for " +
+                "both Medicines and MedicineStockMovements. Current table status: " +
+                string.Join(", ", invalidTables) +
+                ". Ask the database administrator to convert these tables to InnoDB, then restart PharmaPoint. " +
+                "The application has stopped startup to avoid unsafe stock transactions.");
+        }
     }
 
     private static async Task EnsureMariaDbTimezoneSupportAsync(string? connectionString)
