@@ -1183,7 +1183,7 @@ IAdminSectionViewModel
 
 
     /// <summary>Selectable Ergani API environment. The URL is the persisted value; the label is localized.</summary>
-    public sealed class ErganiEnvironmentOption
+    public sealed class ErganiEnvironmentOption : ObservableObject
     {
         private readonly string _localizationKey;
         private readonly ILocalizationService _localization;
