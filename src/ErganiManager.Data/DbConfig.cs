@@ -22,4 +22,7 @@ public class DbConfig
     public string? ConnectionString { get; set; }
 
     public DateTime? LastTestedSuccessfully { get; set; }
+
+    /// <summary>Selected Ergani API environment from installation setup, used as the default for new company imports.</summary>
+    public string ErganiBaseUrl { get; set; } = "https://eservices.yeka.gr/WebServicesAPI/api";
 }

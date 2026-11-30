@@ -37,6 +37,13 @@
                     </StackPanel>
                 </StackPanel>
 
+                <TextBlock Text="{Binding Loc[ErganiEnvironmentLabel]}" FontWeight="SemiBold" Margin="0,10,0,0" />
+                <ComboBox ItemsSource="{Binding AvailableErganiEnvironments}" SelectedValueBinding="{Binding BaseUrl}" SelectedValue="{Binding SelectedErganiBaseUrl}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding Display}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
                 <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,12,0,0" />
 
                 <Grid ColumnDefinitions="*,*" Margin="0,16,0,0">
