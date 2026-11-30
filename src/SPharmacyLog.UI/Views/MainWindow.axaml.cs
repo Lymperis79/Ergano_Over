@@ -122,6 +122,15 @@ public partial class MainWindow : Window
     private int? selectedCustomerId;
     private Button? customerSyncButton;
 
+    // Public parameterless constructor allows Avalonia's runtime XAML loader to
+    // resolve this resource. Normal application startup uses the authenticated-user
+    // constructor below; this constructor intentionally performs no user/session setup.
+    public MainWindow()
+    {
+        InitializeComponent();
+        pageHost = PageHost;
+    }
+
     public MainWindow(PharmacyUser user)
     {
         InitializeComponent();
