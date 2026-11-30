@@ -885,7 +885,7 @@ public sealed class ReportsWindow : UserControl
         dialog.Content = content;
         var owner = TopLevel.GetTopLevel(this) as Window;
         if (owner is null)
-            await dialog.ShowDialog();
+            dialog.Show();
         else
             await dialog.ShowDialog(owner);
     }
