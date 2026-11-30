@@ -31,14 +31,6 @@ public class ErganiClient : IErganiClient
 
     private static readonly ConcurrentDictionary<string, ErganiTokenCache> _tokenCache = new();
 
-    private const int MaxRetries = 3;
-    private static readonly TimeSpan[] RetryDelays =
-    {
-        TimeSpan.FromSeconds(5),
-        TimeSpan.FromSeconds(15),
-        TimeSpan.FromSeconds(30)
-    };
-
     public ErganiClient(IHttpClientFactory httpClientFactory, ILogger<ErganiClient> logger)
     {
         _httpClientFactory = httpClientFactory;
@@ -292,114 +284,121 @@ public class ErganiClient : IErganiClient
         RefreshExpiresAt  = auth.RefreshTokenExpired
     };
 
-    // ── Core POST with retry ──────────────────────────────────────────────
+    // ── Core POST: submissions are never automatically retried ────────────
 
     private async Task<ErganiCallResult<TResponse>> PostAsync<TPayload, TResponse>(
         ErganiCredentials credentials, string path,
         TPayload payload, CancellationToken ct)
     {
-        var result     = new ErganiCallResult<TResponse>();
         var requestJson = JsonSerializer.Serialize(payload, JsonOptions);
-        result.RequestPayloadJson = requestJson;
-        var stopwatch  = Stopwatch.StartNew();
-
-        for (int attempt = 1; attempt <= MaxRetries; attempt++)
+        var result = new ErganiCallResult<TResponse>
         {
-            try
+            RequestPayloadJson = requestJson
+        };
+        var stopwatch = Stopwatch.StartNew();
+        var requestStarted = false;
+
+        try
+        {
+            // Acquire the token before sending the submission. Once the POST is
+            // issued, a failed/interrupted response may mean Ergani processed it.
+            var token = await GetOrRefreshTokenAsync(credentials, ct);
+            var client = BuildAuthenticatedClient(credentials.BaseUrl, token);
+
+            using var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
+            requestStarted = true;
+            using var response = await client.PostAsync(path, content, ct);
+
+            var responseBody = await response.Content.ReadAsStringAsync(ct);
+            result.ResponseRawJson = responseBody;
+            result.HttpStatusCode = (int)response.StatusCode;
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
-                var token  = await GetOrRefreshTokenAsync(credentials, ct);
-                var client = BuildAuthenticatedClient(credentials.BaseUrl, token);
+                result.Success = false;
+                result.ErrorMessage =
+                    "Ergani rejected the submission (HTTP 401). No automatic retry was made; verify the credentials/token and submission status before submitting again.";
+                return result;
+            }
 
-                using var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
-                using var response = await client.PostAsync(path, content, ct);
+            if ((int)response.StatusCode >= 500)
+            {
+                result.Success = false;
+                result.IsServiceUnavailable = true;
+                result.ErrorMessage =
+                    $"Outcome unknown: Ergani returned HTTP {(int)response.StatusCode}. The server may have processed the submission before the error. Verify its status in Ergani before submitting again.";
+                return result;
+            }
 
-                var responseBody = await response.Content.ReadAsStringAsync(ct);
-                result.ResponseRawJson = responseBody;
-                result.HttpStatusCode  = (int)response.StatusCode;
-
-                if (response.StatusCode == HttpStatusCode.Unauthorized)
-                {
-                    // Token expired mid-flight — invalidate and retry once
-                    var key = $"{credentials.BaseUrl}|{credentials.Username}";
-                    _tokenCache.TryRemove(key, out _);
-                    if (attempt < MaxRetries) { await Task.Delay(RetryDelays[attempt - 1], ct); continue; }
-                    result.Success = false;
-                    result.ErrorMessage = "Ergani rejected the token (401). Credentials may have changed.";
-                    break;
-                }
-
-                if ((int)response.StatusCode >= 500)
-                {
-                    result.IsServiceUnavailable = true;
-                    result.ErrorMessage = $"Ergani service error HTTP {(int)response.StatusCode}. Attempt {attempt}/{MaxRetries}.";
-                    if (attempt < MaxRetries) { await Task.Delay(RetryDelays[attempt - 1], ct); continue; }
-                    result.Success = false;
-                    break;
-                }
-
-                if (response.StatusCode == HttpStatusCode.BadRequest)
-                {
-                    // 400 = business error (wrong AFM etc.)
-                    result.Success = false;
-                    result.IsBusinessError = true;
-                    try
-                    {
-                        using var doc = JsonDocument.Parse(responseBody);
-                        result.BusinessErrorDescription =
-                            doc.RootElement.TryGetProperty("message", out var msg)
-                                ? msg.GetString() : responseBody;
-                    }
-                    catch { result.BusinessErrorDescription = responseBody; }
-                    result.ErrorMessage = result.BusinessErrorDescription;
-                    break;
-                }
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    result.Success      = false;
-                    result.ErrorMessage = $"Ergani returned HTTP {(int)response.StatusCode}.";
-                    break;
-                }
-
+            if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                result.Success = false;
+                result.IsBusinessError = true;
                 try
                 {
-                    var data = JsonSerializer.Deserialize<TResponse>(responseBody, JsonOptions);
-                    result.Data    = data;
-                    result.Success = true;
-                    _logger.LogInformation("Ergani {Path} success on attempt {A}/{M}.",
-                        path, attempt, MaxRetries);
-                    break;
+                    using var doc = JsonDocument.Parse(responseBody);
+                    result.BusinessErrorDescription =
+                        doc.RootElement.TryGetProperty("message", out var msg)
+                            ? msg.GetString() : responseBody;
                 }
-                catch (JsonException jex)
+                catch
                 {
-                    result.Success      = false;
-                    result.ErrorMessage = "Could not parse Ergani response.";
-                    _logger.LogError(jex, "Ergani parse error at {Path}.", path);
-                    break;
+                    result.BusinessErrorDescription = responseBody;
                 }
+
+                result.ErrorMessage = result.BusinessErrorDescription;
+                return result;
             }
-            catch (TaskCanceledException) when (ct.IsCancellationRequested)
+
+            if (!response.IsSuccessStatusCode)
             {
-                result.Success = false; result.ErrorMessage = "Request cancelled."; break;
+                result.Success = false;
+                result.ErrorMessage = $"Ergani returned HTTP {(int)response.StatusCode}.";
+                return result;
             }
-            catch (TaskCanceledException)
+
+            try
             {
-                result.IsServiceUnavailable = true;
-                result.ErrorMessage = $"Timeout. Attempt {attempt}/{MaxRetries}.";
-                if (attempt < MaxRetries) { await Task.Delay(RetryDelays[attempt - 1], ct); continue; }
-                result.Success = false; break;
+                result.Data = JsonSerializer.Deserialize<TResponse>(responseBody, JsonOptions);
+                result.Success = true;
+                _logger.LogInformation("Ergani {Path} submission completed successfully.", path);
             }
-            catch (HttpRequestException hEx)
+            catch (JsonException jex)
             {
-                result.IsServiceUnavailable = true;
-                result.ErrorMessage = $"Network error: {hEx.Message}. Attempt {attempt}/{MaxRetries}.";
-                if (attempt < MaxRetries) { await Task.Delay(RetryDelays[attempt - 1], ct); continue; }
-                result.Success = false; break;
+                result.Success = false;
+                result.ErrorMessage =
+                    "Outcome unknown: Ergani returned a successful HTTP status, but its response could not be parsed. Verify the submission in Ergani before submitting again.";
+                _logger.LogError(jex, "Ergani response parse error at {Path}.", path);
             }
         }
+        catch (TaskCanceledException) when (ct.IsCancellationRequested)
+        {
+            result.Success = false;
+            result.ErrorMessage = requestStarted
+                ? "Outcome unknown: the submission was interrupted after the request started. Verify its status in Ergani before submitting again."
+                : "Request cancelled before the submission was sent.";
+        }
+        catch (TaskCanceledException)
+        {
+            result.Success = false;
+            result.IsServiceUnavailable = true;
+            result.ErrorMessage =
+                "Outcome unknown: the submission timed out. Ergani may have processed it. Verify its status in Ergani before submitting again.";
+        }
+        catch (HttpRequestException hEx)
+        {
+            result.Success = false;
+            result.IsServiceUnavailable = true;
+            result.ErrorMessage = requestStarted
+                ? $"Outcome unknown: the connection failed after the submission started ({hEx.Message}). Verify its status in Ergani before submitting again."
+                : $"Network error before the submission was sent: {hEx.Message}";
+        }
+        finally
+        {
+            stopwatch.Stop();
+            result.DurationMs = stopwatch.ElapsedMilliseconds;
+        }
 
-        stopwatch.Stop();
-        result.DurationMs = stopwatch.ElapsedMilliseconds;
         return result;
     }
 
