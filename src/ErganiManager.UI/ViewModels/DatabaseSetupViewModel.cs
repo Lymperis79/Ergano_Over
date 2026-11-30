@@ -47,7 +47,7 @@ public partial class DatabaseSetupViewModel : ViewModelBase
         _connectionState = connectionState;
         _adminBootstrap = adminBootstrap;
         AvailableErganiEnvironments.Add(new CompaniesViewModel.ErganiEnvironmentOption("https://eservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentProduction", Loc));
-        AvailableErganiEnvironments.Add(new CompaniesViewModel.ErganiEnvironmentOption("https://trialeservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentTrial", Loc));
+        AvailableErganiEnvironments.Add(new CompaniesViewModel.ErganiEnvironmentOption("https://trialv2eservices.yeka.gr/WebServicesAPI/api", "ErganiEnvironmentTrial", Loc));
 
         // If a config already exists (retry after failed schema creation),
         // pre-populate the form so the user sees their previous settings.
