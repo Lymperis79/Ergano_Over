@@ -69,6 +69,27 @@ public class CacheSyncService : ICacheSyncService
             .Where(e => e.CompanyId == companyId && e.IsActive)
             .ToListAsync();
 
+        // CachedEmployees has a unique (CompanyId, BarcodeId) index. If a data import
+        // changes multiple barcodes (e.g. swapping/reassigning them), SQLite/EF may
+        // detect a circular update dependency while applying the final values together.
+        // Temporarily move only the affected cached barcode values out of the unique
+        // index, save that staging step, then apply the actual employee values below.
+        var cacheEmployeeIds = employees.Select(e => e.Id).ToList();
+        var existingCachedEmployees = await cache.CachedEmployees
+            .Where(e => cacheEmployeeIds.Contains(e.Id))
+            .ToListAsync();
+        var employeesById = employees.ToDictionary(e => e.Id);
+        var barcodeChanges = existingCachedEmployees
+            .Where(c => employeesById.TryGetValue(c.Id, out var employee)
+                        && !string.Equals(c.BarcodeId, employee.BarcodeId, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var cached in barcodeChanges)
+            cached.BarcodeId = $"__cache_sync_stage_{cached.Id}_{Guid.NewGuid():N}__";
+
+        if (barcodeChanges.Count > 0)
+            await cache.SaveChangesAsync();
+
         foreach (var emp in employees)
         {
             var cachedEmp = await cache.CachedEmployees.FindAsync(emp.Id);
