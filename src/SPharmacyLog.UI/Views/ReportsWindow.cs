@@ -98,7 +98,12 @@ public sealed class ReportsWindow : UserControl
         };
         hideZeroBalanceCustomers.IsCheckedChanged += async (_, _) => await GenerateReportAsync();
         hideAllZeroAmountCustomers.IsCheckedChanged += async (_, _) => await GenerateReportAsync();
-        reportType.SelectionChanged += (_, _) => { UpdateFilterVisibility(); exportButton.IsEnabled = false; };
+        reportType.SelectionChanged += (_, _) =>
+        {
+            customerReportDebounce?.Cancel();
+            ClearReportOutput();
+            UpdateFilterVisibility();
+        };
         customerSearch.TextChanged += (_, _) =>
         {
             if (!isUpdatingCustomerSearch)
@@ -261,6 +266,19 @@ public sealed class ReportsWindow : UserControl
         {
             summary.Text = Tr.Loc.TranslateText("The Excel file could not be saved.") + " " + ex.Message;
         }
+    }
+
+    private void ClearReportOutput()
+    {
+        // A report selection starts a new context. Remove both the visible output
+        // and cached rows so an old report cannot be exported or mistaken for the new one.
+        summary.Text = string.Empty;
+        resultsContent.Children.Clear();
+        currentReportLines.Clear();
+        customerSummaryLines.Clear();
+        customerDetailLines.Clear();
+        borrowedCustomerLineIds.Clear();
+        exportButton.IsEnabled = false;
     }
 
     private void UpdateFilterVisibility()
