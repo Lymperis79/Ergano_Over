@@ -21,5 +21,5 @@ public class DbConfig
     /// <summary>Full ADO.NET connection string for the SQL Server main database.</summary>
     public string? ConnectionString { get; set; }
 
-    public DateTime? LastTestedSuccessfully { get; set; }
+    public DateTime? LastTestedSuccessfully { get; set; }\n\n    /// <summary>Selected Ergani API environment from installation setup, used as the default for new company imports.</summary>\n    public string ErganiBaseUrl { get; set; } = "https://eservices.yeka.gr/WebServicesAPI/api";
 }
