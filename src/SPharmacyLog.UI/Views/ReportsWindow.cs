@@ -307,6 +307,7 @@ public sealed class ReportsWindow : UserControl
         borrowedCustomerFilterPanel.IsVisible = selected == "borrowed-customers";
         borrowedCustomerSearch.Text = string.Empty;
         borrowedCustomerLineIds.Clear();
+        borrowedCustomerRows.Clear();
         borrowedMedicineRows.Clear();
         borrowedMedicineSearch.Text = string.Empty;
         showCustomerDetails.IsVisible = selected == "customers";
