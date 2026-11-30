@@ -42,19 +42,24 @@ public sealed class AddBorrowingBasketAndPrescriptionNumber : Migration
                     Value TEXT NULL,
                     Notes TEXT NULL,
                     PrescriptionNumber TEXT NULL,
-                    FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE CASCADE
+                    SerializedPackScanId INTEGER NULL,
+                    FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE CASCADE,
+                    FOREIGN KEY(SerializedPackScanId) REFERENCES SerializedPackScans(Id) ON DELETE RESTRICT
                 );
                 INSERT INTO Borrowings_New (
                     Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
-                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes, PrescriptionNumber
+                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes, PrescriptionNumber,
+                    SerializedPackScanId
                 )
                 SELECT
                     Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
-                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes, PrescriptionNumber
+                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes, PrescriptionNumber,
+                    SerializedPackScanId
                 FROM Borrowings;
                 DROP TABLE Borrowings;
                 ALTER TABLE Borrowings_New RENAME TO Borrowings;
                 CREATE UNIQUE INDEX IX_Borrowings_InternalBarcode ON Borrowings(InternalBarcode);
+                CREATE INDEX IX_Borrowings_SerializedPackScanId ON Borrowings(SerializedPackScanId);
                 """, suppressTransaction: true);
             migrationBuilder.Sql("PRAGMA foreign_keys = ON;", suppressTransaction: true);
         }
@@ -89,15 +94,17 @@ public sealed class AddBorrowingBasketAndPrescriptionNumber : Migration
                     Status INTEGER NOT NULL,
                     Value TEXT NULL,
                     Notes TEXT NULL,
-                    FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE CASCADE
+                    SerializedPackScanId INTEGER NULL,
+                    FOREIGN KEY(CustomerId) REFERENCES Customers(Id) ON DELETE CASCADE,
+                    FOREIGN KEY(SerializedPackScanId) REFERENCES SerializedPackScans(Id) ON DELETE RESTRICT
                 );
                 INSERT INTO Borrowings_New (
                     Id, CustomerId, MedicineName, OriginalBarcode, InternalBarcode,
-                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes
+                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes, SerializedPackScanId
                 )
                 SELECT
                     Id, COALESCE(CustomerId, 0), MedicineName, OriginalBarcode, InternalBarcode,
-                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes
+                    Quantity, BorrowedAt, DueDate, ReturnedAt, Status, Value, Notes, SerializedPackScanId
                 FROM Borrowings;
                 DROP TABLE Borrowings;
                 ALTER TABLE Borrowings_New RENAME TO Borrowings;
