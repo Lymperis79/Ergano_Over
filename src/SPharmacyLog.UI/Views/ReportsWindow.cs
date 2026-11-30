@@ -795,6 +795,7 @@ public sealed class ReportsWindow : UserControl
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var borrowings = await db.Borrowings.AsNoTracking()
             .Include(item => item.Customer)
+            .Include(item => item.SerializedPackScan)
             .Where(item => item.Status == BorrowingStatus.Borrowed && item.Quantity > 0)
             .OrderBy(item => item.MedicineName)
             .ThenBy(item => item.BorrowedAt)
@@ -802,25 +803,15 @@ public sealed class ReportsWindow : UserControl
 
         borrowedMedicineRows = borrowings.Select(item => new BorrowedMedicineReportRow(
             item.MedicineName ?? string.Empty,
-            ReadGtin(item),
+            !string.IsNullOrWhiteSpace(item.OriginalBarcode)
+                ? item.OriginalBarcode
+                : item.SerializedPackScan?.Gtin14 ?? string.Empty,
             item.Customer is null ? Tr.Loc.TranslateText("Unassigned customer") : $"{item.Customer.CustomerNumber} | {item.Customer.FullName}",
             item.Quantity,
             item.BorrowedAt,
             item.Notes ?? string.Empty)).ToList();
 
         RenderBorrowedMedicineReport();
-    }
-
-    private static string ReadGtin(object borrowing)
-    {
-        // GS1/GTIN field names have changed between older database versions.
-        // Read the available persisted field without binding the report to one schema name.
-        foreach (var name in new[] { "Gtin", "GTIN", "GtinCode", "Barcode", "RawBarcode" })
-        {
-            var value = borrowing.GetType().GetProperty(name)?.GetValue(borrowing)?.ToString();
-            if (!string.IsNullOrWhiteSpace(value)) return value;
-        }
-        return string.Empty;
     }
 
     private void RenderBorrowedMedicineReport()
