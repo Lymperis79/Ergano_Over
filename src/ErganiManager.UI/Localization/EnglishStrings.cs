@@ -176,7 +176,7 @@ public static class EnglishStrings
         [L.ErganiBaseUrl] = "Ergani Base URL",
         ["ErganiEnvironmentLabel"] = "Ergani API environment",
         ["ErganiEnvironmentProduction"] = "Production (eservices.yeka.gr)",
-        ["ErganiEnvironmentTrial"] = "Trial (trialeservices.yeka.gr)",
+        ["ErganiEnvironmentTrial"] = "Trial (trialv2eservices.yeka.gr)",
         [L.Active] = "Active",
         [L.TimeRules] = "⏱ Time Rules",
         [L.NightWorkingHours] = "🌙 Night working hours",
