@@ -203,6 +203,8 @@ public partial class SubmissionLogViewModel
     }
 
     public ObservableCollection<FailedSubmissionRow> FailedSubmissions { get; } = new();
+    public ObservableCollection<FailedSubmissionRow> QueuedSubmissions { get; } = new();
+    public string QueuedSectionTitle => Loc["Vm.Waiting to send"];
 
     [ObservableProperty]
     private bool _hasActiveCompany;
@@ -238,6 +240,9 @@ public partial class SubmissionLogViewModel
 
     [ObservableProperty]
     private string _failedCountText = string.Empty;
+
+    [ObservableProperty]
+    private string _queuedCountText = string.Empty;
 
     /*
      * Avalonia DatePicker uses DateTimeOffset?.
@@ -323,6 +328,7 @@ public partial class SubmissionLogViewModel
             .ToListAsync();
 
         FailedSubmissions.Clear();
+        QueuedSubmissions.Clear();
 
         foreach (var f in items)
         {
@@ -350,7 +356,7 @@ public partial class SubmissionLogViewModel
 
         foreach (var p in waiting)
         {
-            FailedSubmissions.Add(new FailedSubmissionRow
+            QueuedSubmissions.Add(new FailedSubmissionRow
             {
                 Id = p.Id,
                 EmployeeId = p.EmployeeId.ToString(),
@@ -366,9 +372,11 @@ public partial class SubmissionLogViewModel
 
         FailedCountText = FailedSubmissions.Count == 0
             ? Loc[L.NoFailedPending]
-            : string.Format(
-                Loc[L.PendingRetry],
-                FailedSubmissions.Count);
+            : string.Format(Loc[L.PendingRetry], FailedSubmissions.Count);
+
+        QueuedCountText = QueuedSubmissions.Count == 0
+            ? string.Empty
+            : string.Format(Loc[L.PendingRetry], QueuedSubmissions.Count);
     }
 
     private void OnQueuedScanUpdated(object? sender, QueuedScanUpdate update)
@@ -377,7 +385,7 @@ public partial class SubmissionLogViewModel
 
         Dispatcher.UIThread.Post(async () =>
         {
-            var row = FailedSubmissions.FirstOrDefault(r => r.IsPending && r.Id == update.PendingId);
+            var row = QueuedSubmissions.FirstOrDefault(r => r.Id == update.PendingId);
 
             if (update.Status == QueuedScanStatus.Retrying)
             {
@@ -415,9 +423,9 @@ public partial class SubmissionLogViewModel
             }
             else
             {
-                FailedCountText = FailedSubmissions.Count == 0
-                    ? Loc[L.NoFailedPending]
-                    : string.Format(Loc[L.PendingRetry], FailedSubmissions.Count);
+                QueuedCountText = QueuedSubmissions.Count == 0
+                    ? string.Empty
+                    : string.Format(Loc[L.PendingRetry], QueuedSubmissions.Count);
             }
         });
     }
