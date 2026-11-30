@@ -54,6 +54,10 @@ public sealed class ReportsWindow : UserControl
     };
     private readonly StackPanel customerFilterPanel = new() { Spacing = 4 };
     private readonly StackPanel dateFilterPanel = new() { Spacing = 4 };
+    private readonly TextBox borrowedMedicineSearch = new() { MinWidth = 280, PlaceholderText = Tr.Loc.TranslateText("Medicine name or GTIN...") };
+    private readonly StackPanel borrowedMedicineFilterPanel = new() { Spacing = 4 };
+    private readonly Button borrowedMedicineSearchButton = new() { Content = Tr.Loc.TranslateText("Search"), MinWidth = 100, MinHeight = 36 };
+    private List<BorrowedMedicineReportRow> borrowedMedicineRows = new();
     private readonly Button exportButton = new() { Content = Tr.Loc.TranslateText("Export to Excel"), MinWidth = 150, MinHeight = 38, IsEnabled = false };
     private bool initialReportLoadStarted;
 
@@ -63,6 +67,7 @@ public sealed class ReportsWindow : UserControl
         reportType.Items.Add(new ComboBoxItem { Content = Tr.Loc.TranslateText("Upcoming subscriptions - next 7 days"), Tag = "upcoming" });
         reportType.Items.Add(new ComboBoxItem { Content = Tr.Loc.TranslateText("Daily subscriptions and borrowing status"), Tag = "daily" });
         reportType.Items.Add(new ComboBoxItem { Content = Tr.Loc.TranslateText("Customers with currently borrowed medicines"), Tag = "borrowed-customers" });
+        reportType.Items.Add(new ComboBoxItem { Content = Tr.Loc.TranslateText("All medicines currently borrowed by customers"), Tag = "borrowed-medicines" });
         reportType.SelectedIndex = 0;
 
         customerFilterPanel.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Customer") });
@@ -76,6 +81,7 @@ public sealed class ReportsWindow : UserControl
         filters.Children.Add(typePanel);
         filters.Children.Add(customerFilterPanel);
         filters.Children.Add(dateFilterPanel);
+        filters.Children.Add(borrowedMedicineFilterPanel);
 
         var generate = new Button
         {
@@ -286,7 +292,10 @@ public sealed class ReportsWindow : UserControl
         var selected = (reportType.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         customerFilterPanel.IsVisible = selected == "customers";
         dateFilterPanel.IsVisible = selected == "daily";
+        borrowedMedicineFilterPanel.IsVisible = selected == "borrowed-medicines";
         borrowedCustomerLineIds.Clear();
+        borrowedMedicineRows.Clear();
+        borrowedMedicineSearch.Text = string.Empty;
         showCustomerDetails.IsVisible = selected == "customers";
         hideZeroBalanceCustomers.IsVisible = selected == "customers";
         hideAllZeroAmountCustomers.IsVisible = selected == "customers";
@@ -452,6 +461,9 @@ public sealed class ReportsWindow : UserControl
                     break;
                 case "borrowed-customers":
                     await GenerateBorrowedCustomersReportAsync();
+                    break;
+                case "borrowed-medicines":
+                    await GenerateBorrowedMedicineReportAsync();
                     break;
                 default:
                     summary.Text = Tr.Loc.TranslateText("Select a report.");
@@ -744,6 +756,59 @@ public sealed class ReportsWindow : UserControl
         summary.Text = $"{Tr.Loc.TranslateText("Customers with borrowed medicines")}: {customerTotals.Count}    |    {Tr.Loc.TranslateText("Total borrowed quantity")}: {customerTotals.Sum(item => item.Quantity)}";
         RenderResults(lines);
     }
+
+    private async Task GenerateBorrowedMedicineReportAsync()
+    {
+        await using var db = new PharmacyDbContext(PharmacyDb.Options());
+        var borrowings = await db.Borrowings.AsNoTracking()
+            .Include(item => item.Customer)
+            .Where(item => item.Status == BorrowingStatus.Borrowed && item.Quantity > 0)
+            .OrderBy(item => item.MedicineName)
+            .ThenBy(item => item.BorrowedAt)
+            .ToListAsync();
+
+        borrowedMedicineRows = borrowings.Select(item => new BorrowedMedicineReportRow(
+            item.MedicineName ?? string.Empty,
+            ReadGtin(item),
+            item.Customer is null ? Tr.Loc.TranslateText("Unassigned customer") : $"{item.Customer.CustomerNumber} | {item.Customer.FullName}",
+            item.Quantity,
+            item.BorrowedAt,
+            item.Notes ?? string.Empty)).ToList();
+
+        RenderBorrowedMedicineReport();
+    }
+
+    private static string ReadGtin(object borrowing)
+    {
+        // GS1/GTIN field names have changed between older database versions.
+        // Read the available persisted field without binding the report to one schema name.
+        foreach (var name in new[] { "Gtin", "GTIN", "GtinCode", "Barcode", "RawBarcode" })
+        {
+            var value = borrowing.GetType().GetProperty(name)?.GetValue(borrowing)?.ToString();
+            if (!string.IsNullOrWhiteSpace(value)) return value;
+        }
+        return string.Empty;
+    }
+
+    private void RenderBorrowedMedicineReport()
+    {
+        var query = borrowedMedicineSearch.Text?.Trim() ?? string.Empty;
+        var rows = string.IsNullOrWhiteSpace(query)
+            ? borrowedMedicineRows
+            : borrowedMedicineRows.Where(item =>
+                ContainsGreekInsensitive(item.MedicineName, query) ||
+                ContainsGreekInsensitive(item.Gtin, query)).ToList();
+
+        var lines = rows.Select(item =>
+            $"{item.MedicineName} | GTIN: {(string.IsNullOrWhiteSpace(item.Gtin) ? "-" : item.Gtin)} | {Tr.Loc.TranslateText("Customer")}: {item.Customer} | {Tr.Loc.TranslateText("Qty")}: {item.Quantity} | {Tr.Loc.TranslateText("Borrowed")}: {DateTime.SpecifyKind(item.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm}" +
+            (string.IsNullOrWhiteSpace(item.Notes) ? string.Empty : $" | {item.Notes}")).ToList();
+
+        summary.Text = $"{Tr.Loc.TranslateText("Borrowed medicine records")}: {rows.Count}    |    {Tr.Loc.TranslateText("Total borrowed quantity")}: {rows.Sum(item => item.Quantity)}";
+        if (lines.Count == 0) lines.Add(Tr.Loc.TranslateText("No borrowed medicines match the search."));
+        RenderResults(lines);
+    }
+
+    private sealed record BorrowedMedicineReportRow(string MedicineName, string Gtin, string Customer, int Quantity, DateTime BorrowedAt, string Notes);
 
     private async Task ShowBorrowedCustomerDetailsAsync(int customerId)
     {
