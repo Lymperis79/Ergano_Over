@@ -75,6 +75,10 @@ public sealed class ReportsWindow : UserControl
         customerFilterPanel.Children.Add(customerSuggestions);
         dateFilterPanel.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Activity date") });
         dateFilterPanel.Children.Add(reportDate);
+        borrowedMedicineFilterPanel.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Filter borrowed medicines") });
+        borrowedMedicineFilterPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { borrowedMedicineSearch, borrowedMedicineSearchButton } });
+        borrowedMedicineSearchButton.Click += (_, _) => RenderBorrowedMedicineReport();
+        borrowedMedicineSearch.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) RenderBorrowedMedicineReport(); };
 
         var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         var typePanel = new StackPanel { Spacing = 4, Children = { new TextBlock { Text = Tr.Loc.TranslateText("Report") }, reportType } };
