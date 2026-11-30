@@ -349,7 +349,7 @@ public partial class MainWindow : Window
         root.Children.Add(new TextBlock { Text = DateTime.Today.ToString("dddd, dd MMMM yyyy"), Foreground = Brushes.LightGray });
 
         var weatherRow = new Grid { ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Auto), Background = new SolidColorBrush(Color.Parse("#202733")), Margin = new Thickness(0, 2, 0, 4) };
-        var weatherText = new TextBlock { Text = "Weather: loading…", VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 12) };
+        var weatherText = new TextBlock { Text = Tr.Loc.TranslateText("Weather: loading…"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 12) };
         var weatherRefresh = new Button { Content = "↻", Margin = new Thickness(6), VerticalAlignment = VerticalAlignment.Center };
         weatherRow.Children.Add(weatherText);
         Grid.SetColumn(weatherRefresh, 1); weatherRow.Children.Add(weatherRefresh);
@@ -656,14 +656,14 @@ public partial class MainWindow : Window
             {
                 var settings = WeatherSettingsService.Load();
                 var snapshot = await WeatherSettingsService.GetCurrentAsync(settings.Location);
-                var parts = new List<string> { "Weather" };
+                var parts = new List<string> { Tr.Loc.TranslateText("Weather") };
                 if (settings.ShowLocation && !string.IsNullOrWhiteSpace(settings.Location)) parts.Add(settings.Location);
                 if (settings.ShowTemperature) parts.Add($"{snapshot.Temperature:0.#} °C");
-                if (settings.ShowCondition) parts.Add(WeatherSettingsService.Describe(snapshot.WeatherCode));
-                if (settings.ShowFeelsLike) parts.Add($"Feels like {snapshot.FeelsLike:0.#} °C");
-                if (settings.ShowHumidity) parts.Add($"Humidity {snapshot.Humidity}%");
-                if (settings.ShowWind) parts.Add($"Wind {snapshot.WindSpeed:0.#} km/h");
-                if (snapshot.IsCached) parts.Add("cached data");
+                if (settings.ShowCondition) parts.Add(Tr.Loc.TranslateText(WeatherSettingsService.Describe(snapshot.WeatherCode)));
+                if (settings.ShowFeelsLike) parts.Add($"{Tr.Loc.TranslateText("Feels like")} {snapshot.FeelsLike:0.#} °C");
+                if (settings.ShowHumidity) parts.Add($"{Tr.Loc.TranslateText("Humidity")} {snapshot.Humidity}%");
+                if (settings.ShowWind) parts.Add($"{Tr.Loc.TranslateText("Wind")} {snapshot.WindSpeed:0.#} km/h");
+                if (snapshot.IsCached) parts.Add(Tr.Loc.TranslateText("cached data"));
                 weatherText.Text = string.Join("   ·   ", parts);
             }
             catch (Exception ex)
@@ -671,7 +671,7 @@ public partial class MainWindow : Window
                 // Keep the dashboard usable, but show the actual reason so an
                 // invalid location, blocked endpoint, or network timeout can be diagnosed.
                 var reason = ex.GetBaseException().Message;
-                weatherText.Text = "Weather unavailable: " + reason;
+                weatherText.Text = Tr.Loc.TranslateText("Weather unavailable:") + " " + reason;
             }
             finally { weatherRefresh.IsEnabled = true; }
         }
