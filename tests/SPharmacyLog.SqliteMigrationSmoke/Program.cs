@@ -265,6 +265,10 @@ try
 }
 finally
 {
+    // Microsoft.Data.Sqlite pools closed connections by default. Release pooled
+    // handles before deleting the temporary database on Windows.
+    SqliteConnection.ClearAllPools();
+
     foreach (var suffix in new[] { "", "-shm", "-wal" })
     {
         var file = stockDatabasePath + suffix;
