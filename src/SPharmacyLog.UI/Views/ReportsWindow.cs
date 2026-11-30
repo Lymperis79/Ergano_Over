@@ -892,7 +892,11 @@ public sealed class ReportsWindow : UserControl
         };
         Grid.SetRow((Control)content.Children[1], 1);
         dialog.Content = content;
-        await dialog.ShowDialog(TopLevel.GetTopLevel(this) as Window);
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (owner is null)
+            await dialog.ShowDialog();
+        else
+            await dialog.ShowDialog(owner);
     }
 
     private async Task GenerateUpcomingSubscriptionsAsync()
