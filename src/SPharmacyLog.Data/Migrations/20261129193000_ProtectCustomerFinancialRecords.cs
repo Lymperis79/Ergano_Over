@@ -40,38 +40,44 @@ public sealed class ProtectCustomerFinancialRecords : Migration
                 SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Customers cannot be deleted. Set IsActive to false.';
                 """);
 
-        migrationBuilder.DropForeignKey(
-            name: "FK_Payments_Customers_CustomerId",
-            table: "Payments");
-        migrationBuilder.AddForeignKey(
-            name: "FK_Payments_Customers_CustomerId",
-            table: "Payments",
-            column: "CustomerId",
-            principalTable: "Customers",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.Restrict);
-
-        migrationBuilder.DropForeignKey(
-            name: "FK_LedgerEntries_Customers_CustomerId",
-            table: "LedgerEntries");
-        migrationBuilder.AddForeignKey(
-            name: "FK_LedgerEntries_Customers_CustomerId",
-            table: "LedgerEntries",
-            column: "CustomerId",
-            principalTable: "Customers",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.Restrict);
-
-        migrationBuilder.DropForeignKey(
-            name: "FK_Borrowings_Customers_CustomerId",
-            table: "Borrowings");
-        migrationBuilder.AddForeignKey(
-            name: "FK_Borrowings_Customers_CustomerId",
-            table: "Borrowings",
-            column: "CustomerId",
-            principalTable: "Customers",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.SetNull);
+        // SQLite cannot alter foreign-key actions without rebuilding each table.
+        // The BEFORE DELETE trigger above aborts customer deletion before SQLite can
+        // cascade to any dependent records, so retaining the existing FK actions is safe.
+        if (!ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            migrationBuilder.DropForeignKey(
+                name: "FK_Payments_Customers_CustomerId",
+                table: "Payments");
+            migrationBuilder.AddForeignKey(
+                name: "FK_Payments_Customers_CustomerId",
+                table: "Payments",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Restrict);
+    
+            migrationBuilder.DropForeignKey(
+                name: "FK_LedgerEntries_Customers_CustomerId",
+                table: "LedgerEntries");
+            migrationBuilder.AddForeignKey(
+                name: "FK_LedgerEntries_Customers_CustomerId",
+                table: "LedgerEntries",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Restrict);
+    
+            migrationBuilder.DropForeignKey(
+                name: "FK_Borrowings_Customers_CustomerId",
+                table: "Borrowings");
+            migrationBuilder.AddForeignKey(
+                name: "FK_Borrowings_Customers_CustomerId",
+                table: "Borrowings",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.SetNull);
+        }
 
         // Earlier releases stored transaction timestamps in Greece local time.
         // Normalize those historical values once so all new and existing event times
@@ -143,37 +149,40 @@ public sealed class ProtectCustomerFinancialRecords : Migration
                 UPDATE Borrowings SET ReturnedAt = CONVERT_TZ(ReturnedAt, '+00:00', 'Europe/Athens') WHERE ReturnedAt IS NOT NULL;
                 UPDATE MedicineStockMovements SET MovementDate = CONVERT_TZ(MovementDate, '+00:00', 'Europe/Athens');
                 """);
-        migrationBuilder.DropForeignKey(
-            name: "FK_Payments_Customers_CustomerId",
-            table: "Payments");
-        migrationBuilder.AddForeignKey(
-            name: "FK_Payments_Customers_CustomerId",
-            table: "Payments",
-            column: "CustomerId",
-            principalTable: "Customers",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.Cascade);
-
-        migrationBuilder.DropForeignKey(
-            name: "FK_LedgerEntries_Customers_CustomerId",
-            table: "LedgerEntries");
-        migrationBuilder.AddForeignKey(
-            name: "FK_LedgerEntries_Customers_CustomerId",
-            table: "LedgerEntries",
-            column: "CustomerId",
-            principalTable: "Customers",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.Cascade);
-
-        migrationBuilder.DropForeignKey(
-            name: "FK_Borrowings_Customers_CustomerId",
-            table: "Borrowings");
-        migrationBuilder.AddForeignKey(
-            name: "FK_Borrowings_Customers_CustomerId",
-            table: "Borrowings",
-            column: "CustomerId",
-            principalTable: "Customers",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.Cascade);
+        if (!ActiveProvider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            migrationBuilder.DropForeignKey(
+                name: "FK_Payments_Customers_CustomerId",
+                table: "Payments");
+            migrationBuilder.AddForeignKey(
+                name: "FK_Payments_Customers_CustomerId",
+                table: "Payments",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Cascade);
+    
+            migrationBuilder.DropForeignKey(
+                name: "FK_LedgerEntries_Customers_CustomerId",
+                table: "LedgerEntries");
+            migrationBuilder.AddForeignKey(
+                name: "FK_LedgerEntries_Customers_CustomerId",
+                table: "LedgerEntries",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Cascade);
+    
+            migrationBuilder.DropForeignKey(
+                name: "FK_Borrowings_Customers_CustomerId",
+                table: "Borrowings");
+            migrationBuilder.AddForeignKey(
+                name: "FK_Borrowings_Customers_CustomerId",
+                table: "Borrowings",
+                column: "CustomerId",
+                principalTable: "Customers",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Cascade);
+        }
     }
 }
