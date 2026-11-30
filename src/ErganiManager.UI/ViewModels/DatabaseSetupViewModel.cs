@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ErganiManager.Core.Interfaces;
@@ -85,7 +86,8 @@ public partial class DatabaseSetupViewModel : ViewModelBase
     {
         return new DbConfig
         {
-            DatabaseProvider = DatabaseProvider.SqlServer,\n            ErganiBaseUrl = SelectedErganiBaseUrl,
+            DatabaseProvider = DatabaseProvider.SqlServer,
+            ErganiBaseUrl = SelectedErganiBaseUrl,
             ConnectionString = SqlServerUseWindowsAuth
                 ? $"Server={SqlServerHost};Database={SqlServerDatabase};Trusted_Connection=True;TrustServerCertificate=True;"
                 : $"Server={SqlServerHost};Database={SqlServerDatabase};User Id={SqlServerUsername};Password={SqlServerPassword};TrustServerCertificate=True;"
