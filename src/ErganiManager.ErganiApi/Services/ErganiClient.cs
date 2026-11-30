@@ -407,7 +407,7 @@ public class ErganiClient : IErganiClient
     private static readonly HashSet<string> AllowedApiHosts = new(StringComparer.OrdinalIgnoreCase)
     {
         "eservices.yeka.gr",
-        "trialeservices.yeka.gr"
+        "trialv2eservices.yeka.gr"
     };
 
     private static Uri ValidateBaseUrl(string baseUrl)
@@ -419,7 +419,7 @@ public class ErganiClient : IErganiClient
         {
             throw new InvalidOperationException(
                 "The Ergani API URL is not allowed. Use HTTPS with either " +
-                "https://eservices.yeka.gr or https://trialeservices.yeka.gr.");
+                "https://eservices.yeka.gr or https://trialv2eservices.yeka.gr.");
         }
 
         return apiUri;
