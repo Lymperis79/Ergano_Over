@@ -776,7 +776,6 @@ public sealed class ReportsWindow : UserControl
         };
         Grid.SetRow((Control)content.Children[1], 1);
         dialog.Content = content;
-        AttachDialogLocalization(dialog);
         await dialog.ShowDialog(TopLevel.GetTopLevel(this) as Window);
     }
 
