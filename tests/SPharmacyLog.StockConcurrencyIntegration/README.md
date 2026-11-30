@@ -17,7 +17,7 @@ $env:PHARMAPOINT_SQLSERVER_TEST_CONNECTION = "Server=localhost;Database=PharmaPo
 $env:PHARMAPOINT_MARIADB_TEST_CONNECTION = "Server=localhost;Database=PharmaPoint_Test;User=...;Password=..."
 ```
 
-Set either variable or both. MariaDB also needs the timezone tables required by the application's migration preflight check.
+Set either variable or both. MariaDB also needs the timezone tables required by the application's migration preflight check. The application additionally verifies that both `Medicines` and `MedicineStockMovements` use InnoDB; non-transactional engines are rejected because they cannot guarantee the stock transaction's locking and rollback behavior.
 
 ## Run
 
