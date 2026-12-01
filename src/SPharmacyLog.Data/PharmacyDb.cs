@@ -7,6 +7,7 @@ namespace SPharmacyLog.Data;
 /// <summary>Central database configuration used by every application DbContext.</summary>
 public static class PharmacyDb
 {
+    private const string UtcMigrationId = "20261129193000_ProtectCustomerFinancialRecords";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly object OptionsLock = new();
     private static volatile DbContextOptions<PharmacyDbContext>? _options;
@@ -82,8 +83,7 @@ public static class PharmacyDb
             .ToList();
 
         if (config.DatabaseProvider == DatabaseProvider.MariaDb &&
-            pendingMigrations.Any(migration =>
-                migration.Contains("Utc", StringComparison.OrdinalIgnoreCase)))
+            pendingMigrations.Contains(UtcMigrationId, StringComparer.Ordinal))
         {
             await EnsureMariaDbTimezoneSupportAsync(config.ConnectionString);
         }
