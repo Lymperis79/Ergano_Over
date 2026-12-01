@@ -24,6 +24,9 @@ public class WorkCardSubmissionOutcome
     /// Resending the same card unchanged will not help, unlike a network/service outage.
     /// </summary>
     public bool IsBusinessError { get; set; }
+
+    /// <summary>True when the request may have been processed by Ergani, but no reliable acknowledgement was received. Automatic resend is unsafe.</summary>
+    public bool IsOutcomeUnknown { get; set; }
 }
 
 /// <summary>
