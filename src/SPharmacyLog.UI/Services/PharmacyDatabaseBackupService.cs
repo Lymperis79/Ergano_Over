@@ -187,6 +187,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             startInfo.ArgumentList.Add(Environment.UserDomainName + "\\" + Environment.UserName);
             startInfo.ArgumentList.Add("/IT");
             startInfo.ArgumentList.Add("/TR");
+            startInfo.ArgumentList.Add($"\"{executable}\" --scheduled-db-backup");
             startInfo.ArgumentList.Add($"\\"{executable}\\" --scheduled-db-backup");
         }
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Windows Task Scheduler command.");
