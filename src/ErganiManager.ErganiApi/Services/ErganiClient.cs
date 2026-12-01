@@ -325,6 +325,7 @@ public class ErganiClient : IErganiClient
             {
                 result.Success = false;
                 result.IsServiceUnavailable = true;
+                result.IsOutcomeUnknown = true;
                 result.ErrorMessage =
                     $"Outcome unknown: Ergani returned HTTP {(int)response.StatusCode}. The server may have processed the submission before the error. Verify its status in Ergani before submitting again.";
                 return result;
@@ -366,6 +367,7 @@ public class ErganiClient : IErganiClient
             catch (JsonException jex)
             {
                 result.Success = false;
+                result.IsOutcomeUnknown = true;
                 result.ErrorMessage =
                     "Outcome unknown: Ergani returned a successful HTTP status, but its response could not be parsed. Verify the submission in Ergani before submitting again.";
                 _logger.LogError(jex, "Ergani response parse error at {Path}.", path);
@@ -374,6 +376,7 @@ public class ErganiClient : IErganiClient
         catch (TaskCanceledException) when (ct.IsCancellationRequested)
         {
             result.Success = false;
+            result.IsOutcomeUnknown = requestStarted;
             result.ErrorMessage = requestStarted
                 ? "Outcome unknown: the submission was interrupted after the request started. Verify its status in Ergani before submitting again."
                 : "Request cancelled before the submission was sent.";
@@ -382,6 +385,7 @@ public class ErganiClient : IErganiClient
         {
             result.Success = false;
             result.IsServiceUnavailable = true;
+            result.IsOutcomeUnknown = true;
             result.ErrorMessage =
                 "Outcome unknown: the submission timed out. Ergani may have processed it. Verify its status in Ergani before submitting again.";
         }
@@ -389,6 +393,7 @@ public class ErganiClient : IErganiClient
         {
             result.Success = false;
             result.IsServiceUnavailable = true;
+            result.IsOutcomeUnknown = requestStarted;
             result.ErrorMessage = requestStarted
                 ? $"Outcome unknown: the connection failed after the submission started ({hEx.Message}). Verify its status in Ergani before submitting again."
                 : $"Network error before the submission was sent: {hEx.Message}";
