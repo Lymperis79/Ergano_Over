@@ -121,7 +121,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
                 start.ArgumentList.Add("--host"); start.ArgumentList.Add(my.Server);
                 start.ArgumentList.Add("--port"); start.ArgumentList.Add(my.Port.ToString());
                 start.ArgumentList.Add("--user"); start.ArgumentList.Add(my.UserID);
-                start.ArgumentList.Add("--password=" + my.Password);
+                start.Environment["MYSQL_PWD"] = my.Password;
                 start.ArgumentList.Add("--single-transaction"); start.ArgumentList.Add("--routines"); start.ArgumentList.Add("--events");
                 start.ArgumentList.Add(my.Database);
                 using (var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start mysqldump."))
