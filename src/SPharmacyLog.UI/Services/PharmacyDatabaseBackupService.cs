@@ -101,10 +101,10 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             case DatabaseProvider.Sqlite:
                 if (string.IsNullOrWhiteSpace(config.SqlitePath) || !File.Exists(config.SqlitePath))
                     throw new FileNotFoundException("SQLite database file was not found.");
-                await using (var source = new SqliteConnection($"Data Source={config.SqlitePath}"))
+                await using (var source = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = config.SqlitePath }.ToString()))
                 {
                     await source.OpenAsync();
-                    await using var target = new SqliteConnection($"Data Source={destination}");
+                    await using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = destination }.ToString());
                     await target.OpenAsync();
                     source.BackupDatabase(target);
                 }
