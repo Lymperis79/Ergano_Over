@@ -209,7 +209,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         try
         {
             Directory.CreateDirectory(loaded.Folder);
-            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
             var suffix = config.DatabaseProvider switch { DatabaseProvider.Sqlite => ".db", DatabaseProvider.SqlServer => ".bak", DatabaseProvider.MariaDb => ".sql", _ => ".backup" };
             var destination = Path.Combine(loaded.Folder, $"PharmaPoint-Backup-{stamp}{suffix}");
             await BackupProviderAsync(config, destination);
