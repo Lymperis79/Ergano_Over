@@ -56,7 +56,13 @@ public class ScheduleSubmitterService : IScheduleSubmitter
             : ScheduleHours.NormalDailyHours;
         var stopped     = false;   // Ergani unreachable — no point trying the remaining dates
 
-        foreach (var branchGroup in days.GroupBy(d => d.BranchId))
+        // When an edit only adds/removes hours beyond the regular daily threshold,
+        // keep the existing submitted regular schedule and send no WTODaily request.
+        var daysToSubmit = days.Where(d => !IsRegularScheduleUnchanged(d, normalDailyHours)).ToList();
+        outcome.SkippedUnchangedRegularHours = days.Count - daysToSubmit.Count;
+        if (daysToSubmit.Count == 0) return outcome;
+
+        foreach (var branchGroup in daysToSubmit.GroupBy(d => d.BranchId))
         {
             var branch = await db.Branches.FindAsync(branchGroup.Key);
             if (branch == null)
@@ -463,6 +469,35 @@ public class ScheduleSubmitterService : IScheduleSubmitter
         Usertype = c.ErganiUsertype,
     BaseUrl  = c.ErganiBaseUrl
     };
+
+    private static bool IsRegularScheduleUnchanged(ScheduleDayDto day, double normalDailyHours)
+    {
+        if (!day.HasPendingChange || !day.PreviousSubmittedToErgani || day.PreviousWorkType is null)
+            return false;
+        if (day.WorkType != day.PreviousWorkType.Value)
+            return false;
+
+        static List<(TimeOnly Start, TimeOnly End)> GetPeriods(
+            IEnumerable<ScheduleWorkingPeriodDto>? periods, TimeOnly? legacyStart, TimeOnly? legacyEnd)
+        {
+            var list = periods?.OrderBy(p => p.PeriodNumber)
+                .Select(p => (p.StartTime, p.EndTime)).ToList()
+                ?? new List<(TimeOnly StartTime, TimeOnly EndTime)>();
+            if (list.Count == 0 && legacyStart is TimeOnly start && legacyEnd is TimeOnly end)
+                list.Add((start, end));
+            return list;
+        }
+
+        var current = GetPeriods(day.WorkingPeriods, day.StartTime, day.EndTime);
+        var previous = GetPeriods(day.PreviousWorkingPeriods, null, null);
+        if (day.WorkType is AppWorkType.Office or AppWorkType.Home)
+        {
+            current = TrimToNormalHours(current, normalDailyHours);
+            previous = TrimToNormalHours(previous, normalDailyHours);
+        }
+
+        return current.SequenceEqual(previous);
+    }
 
     private static List<WorkdayDetails> BuildWorkdayDetails(ScheduleDayDto day, double normalDailyHours)
     {
