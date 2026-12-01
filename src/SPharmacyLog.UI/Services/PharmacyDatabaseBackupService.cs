@@ -122,7 +122,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
                 }
                 break;
             case DatabaseProvider.MariaDb:
-                var my = new MySqlConnectionStringBuilder(config.ConnectionString);
+                var my = new MySqlConnectionStringBuilder(config.ConnectionString ?? string.Empty);
                 var executable = FindDumpExecutable();
                 if (executable is null) throw new InvalidOperationException("MariaDB backup requires mysqldump.exe (or mariadb-dump.exe) installed and available in PATH.");
                 var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
@@ -196,7 +196,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             startInfo.ArgumentList.Add("/IT");
             startInfo.ArgumentList.Add("/TR");
             startInfo.ArgumentList.Add($"\"{executable}\" --scheduled-db-backup");
-            startInfo.ArgumentList.Add($"\\"{executable}\\" --scheduled-db-backup");
+
         }
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Windows Task Scheduler command.");
         var output = process.StandardOutput.ReadToEnd();
