@@ -933,7 +933,6 @@ public sealed class LocalizationService : ILocalizationService
         ["Synchronize customers now"] = "Συγχρονισμός πελατών τώρα",
         ["Encrypted PharmaPoint settings"] = "Κρυπτογραφημένες ρυθμίσεις PharmaPoint",
         ["Database Backup"] = "Αντίγραφο ασφαλείας βάσης δεδομένων",
-        ["Database Backup"] = "Αντίγραφο ασφαλείας βάσης δεδομένων",
         ["Manual Backup"] = "Χειροκίνητο αντίγραφο ασφαλείας",
         ["Backup Now"] = "Δημιουργία αντιγράφου τώρα",
         ["Backup destination folder"] = "Φάκελος αποθήκευσης αντιγράφων",
