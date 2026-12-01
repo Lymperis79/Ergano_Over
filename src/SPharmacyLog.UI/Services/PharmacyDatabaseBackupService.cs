@@ -178,7 +178,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             startInfo.ArgumentList.Add("/ST");
             startInfo.ArgumentList.Add(time);
             startInfo.ArgumentList.Add("/RU");
-            startInfo.ArgumentList.Add(Environment.UserDomainName + "\\\\" + Environment.UserName);
+            startInfo.ArgumentList.Add(Environment.UserDomainName + "\\" + Environment.UserName);
             startInfo.ArgumentList.Add("/IT");
             startInfo.ArgumentList.Add("/TR");
             startInfo.ArgumentList.Add($"\\"{executable}\\" --scheduled-db-backup");
