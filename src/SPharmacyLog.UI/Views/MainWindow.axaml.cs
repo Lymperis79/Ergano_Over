@@ -2659,13 +2659,17 @@ public partial class MainWindow : Window
                 }
                 if (parsedPack is not null)
                 {
-                    var duplicatePackExists = await db.SerializedPackScans.AnyAsync(x =>
+                    var existingSerializedPack = await db.SerializedPackScans.FirstOrDefaultAsync(x =>
                         x.Gtin14 == correctedGtin && x.SerialNumber == correctedSerial);
-                    if (duplicatePackExists)
+                    if (existingSerializedPack is not null)
                     {
                         status.Text = "This physical pack (GTIN + serial number) has already been scanned.";
                         if (!await ConfirmDuplicatePackImportAsync(correctedGtin, correctedSerial))
                             return;
+                        // The user explicitly accepted re-importing the same physical pack.
+                        // Reuse the existing serialized-pack row instead of inserting a duplicate
+                        // that violates the unique GTIN + serial index.
+                        serializedPack = existingSerializedPack;
                     }
                     var eof = string.IsNullOrWhiteSpace(eofInput.Text) ? parsedPack.ResolvedEofBarcode : eofInput.Text.Trim();
                     if (!string.IsNullOrWhiteSpace(eof) && (eof.Length != 13 || eof.Any(ch => !char.IsDigit(ch))))
@@ -2689,14 +2693,21 @@ public partial class MainWindow : Window
                         if (current is null)
                             db.MedicineBarcodes.Add(new MedicineBarcode { MedicineId = matched.Id, BarcodeValue = mapping.Value, BarcodeType = mapping.Type });
                     }
-                    serializedPack = new SerializedPackScan
+                    if (serializedPack is null)
                     {
-                        RawGs1String = scanInput.Text ?? string.Empty, Gtin14 = correctedGtin,
-                        EofEan13 = string.IsNullOrWhiteSpace(eof) ? null : eof,
-                        SerialNumber = correctedSerial, ExpiryDate = correctedExpiry!.Value,
-                        BatchLot = correctedLot, HmvoStatus = SerializedPackStatuses.Active,
-                        ScannedAt = scanCapturedAtUtc ?? DateTime.UtcNow, MedicineId = matched.Id
-                    };
+                        serializedPack = new SerializedPackScan
+                        {
+                            RawGs1String = scanInput.Text ?? string.Empty, Gtin14 = correctedGtin,
+                            EofEan13 = string.IsNullOrWhiteSpace(eof) ? null : eof,
+                            SerialNumber = correctedSerial, ExpiryDate = correctedExpiry!.Value,
+                            BatchLot = correctedLot, HmvoStatus = SerializedPackStatuses.Active,
+                            ScannedAt = scanCapturedAtUtc ?? DateTime.UtcNow, MedicineId = matched.Id
+                        };
+                    }
+                    else if (serializedPack.MedicineId is null)
+                    {
+                        serializedPack.MedicineId = matched.Id;
+                    }
                 }
                 db.Borrowings.Add(new BorrowingRecord
                 {
