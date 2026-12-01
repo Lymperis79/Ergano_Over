@@ -170,8 +170,8 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         var isDotnetHost = Path.GetFileName(executable).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase) ||
             Path.GetFileName(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         var taskCommand = isDotnetHost && !string.IsNullOrWhiteSpace(entryAssembly)
-            ? $"\\\"{executable}\\\" \\\"{entryAssembly}\\\" --scheduled-db-backup"
-            : $"\\\"{executable}\\\" --scheduled-db-backup";
+            ? $"\"{executable}\" \"{entryAssembly}\" --scheduled-db-backup"
+            : $"\"{executable}\" --scheduled-db-backup";
         var startInfo = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         if (!enabled)
         {
