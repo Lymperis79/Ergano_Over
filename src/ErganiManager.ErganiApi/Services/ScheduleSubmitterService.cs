@@ -505,7 +505,7 @@ public class ScheduleSubmitterService : IScheduleSubmitter
             var baseline = JsonSerializer.Deserialize<ScheduleBaseline>(json);
             // Older pending snapshots lacked WasSubmitted; they were captured only for
             // previously submitted schedule rows, so preserve that historical behavior.
-            if (!json.Contains("\\\"WasSubmitted\\\"", StringComparison.Ordinal))
+            if (baseline != null && !json.Contains("\\\"WasSubmitted\\\"", StringComparison.Ordinal))
                 baseline!.WasSubmitted = true;
             return baseline;
         }
