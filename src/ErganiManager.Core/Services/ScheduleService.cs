@@ -131,9 +131,11 @@ public class ScheduleService : IScheduleService
             return entity.Id;
         }
 
-        var auditPreviousSnapshot = JsonSerializer.Serialize(new { WorkType = existing.WorkType.ToString(), Periods = existing.WorkingPeriods.OrderBy(p => p.PeriodNumber).Select(p => new { p.PeriodNumber, StartTime = p.StartTime.ToString("HH:mm"), EndTime = p.EndTime.ToString("HH:mm") }).ToList() });
+        var auditPreviousSnapshot = CaptureScheduleSnapshot(existing);
         if (!alreadyAtErgani && (existing.SubmittedToErgani || !existing.HasPendingChange))
         {
+            // Capture the last confirmed state only once, so subsequent edits can be
+            // compared against the original Ergani-submitted schedule.
             existing.PendingPreviousSnapshotJson = auditPreviousSnapshot;
             existing.HasPendingChange = true;
         }
@@ -159,6 +161,19 @@ public class ScheduleService : IScheduleService
             existing.SubmittedToErgani = false;
             existing.SubmissionId = null;
             existing.Protocol = null;
+        }
+
+        // If the user has reverted the edit to the original schedule, restore its
+        // confirmed Ergani status and protocol instead of leaving it marked unsent.
+        if (!alreadyAtErgani && existing.HasPendingChange &&
+            ScheduleMatchesSnapshot(existing, existing.PendingPreviousSnapshotJson))
+        {
+            var baseline = ReadScheduleSnapshot(existing.PendingPreviousSnapshotJson);
+            existing.SubmittedToErgani = baseline?.WasSubmitted ?? false;
+            existing.SubmissionId = baseline?.SubmissionId;
+            existing.Protocol = baseline?.Protocol;
+            existing.HasPendingChange = false;
+            existing.PendingPreviousSnapshotJson = null;
         }
 
         db.ScheduleChangeHistory.Add(new ScheduleChangeHistory
@@ -358,6 +373,74 @@ public class ScheduleService : IScheduleService
         Data.Entities.ScheduleSource.ErganiImported => Core.Interfaces.ScheduleSource.ErganiImported,
         _ => Core.Interfaces.ScheduleSource.Manual
     };
+
+    private sealed class ScheduleBaselineSnapshot
+    {
+        public string WorkType { get; set; } = string.Empty;
+        public List<ScheduleBaselinePeriod> Periods { get; set; } = new();
+        public bool WasSubmitted { get; set; }
+        public string? SubmissionId { get; set; }
+        public string? Protocol { get; set; }
+    }
+
+    private sealed class ScheduleBaselinePeriod
+    {
+        public int PeriodNumber { get; set; }
+        public string StartTime { get; set; } = string.Empty;
+        public string EndTime { get; set; } = string.Empty;
+    }
+
+    private static string CaptureScheduleSnapshot(EmployeeSchedule schedule) =>
+        JsonSerializer.Serialize(new ScheduleBaselineSnapshot
+        {
+            WorkType = schedule.WorkType.ToString(),
+            Periods = schedule.WorkingPeriods.OrderBy(p => p.PeriodNumber)
+                .Select(p => new ScheduleBaselinePeriod
+                {
+                    PeriodNumber = p.PeriodNumber,
+                    StartTime = p.StartTime.ToString("HH:mm"),
+                    EndTime = p.EndTime.ToString("HH:mm")
+                }).ToList(),
+            WasSubmitted = schedule.SubmittedToErgani,
+            SubmissionId = schedule.SubmissionId,
+            Protocol = schedule.Protocol
+        });
+
+    private static ScheduleBaselineSnapshot? ReadScheduleSnapshot(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var snapshot = JsonSerializer.Deserialize<ScheduleBaselineSnapshot>(json);
+            // Old pending-change snapshots were created only when the row had been
+            // submitted, so infer the confirmed status for backward compatibility.
+            if (snapshot != null && !json.Contains("\"WasSubmitted\"", StringComparison.Ordinal))
+                snapshot.WasSubmitted = true;
+            return snapshot;
+        }
+        catch { return null; }
+    }
+
+    private static bool ScheduleMatchesSnapshot(EmployeeSchedule current, string? json)
+    {
+        var baseline = ReadScheduleSnapshot(json);
+        if (baseline == null || !Enum.TryParse<WorkType>(baseline.WorkType, out var baselineWorkType))
+            return false;
+        if (current.WorkType != baselineWorkType) return false;
+
+        var currentPeriods = current.WorkingPeriods.OrderBy(p => p.PeriodNumber)
+            .Select(p => (p.PeriodNumber, p.StartTime, p.EndTime)).ToList();
+        var baselinePeriods = baseline.Periods.OrderBy(p => p.PeriodNumber)
+            .Select(p => (p.PeriodNumber, Start: TimeOnly.TryParse(p.StartTime, out var start) ? start : (TimeOnly?)null,
+                End: TimeOnly.TryParse(p.EndTime, out var end) ? end : (TimeOnly?)null)).ToList();
+        if (currentPeriods.Count != baselinePeriods.Count) return false;
+        for (var i = 0; i < currentPeriods.Count; i++)
+            if (currentPeriods[i].PeriodNumber != baselinePeriods[i].PeriodNumber ||
+                baselinePeriods[i].Start is not TimeOnly start || baselinePeriods[i].End is not TimeOnly end ||
+                currentPeriods[i].StartTime != start || currentPeriods[i].EndTime != end)
+                return false;
+        return true;
+    }
 
     private static AppWorkType? ParsePreviousWorkType(string? json)
     {
