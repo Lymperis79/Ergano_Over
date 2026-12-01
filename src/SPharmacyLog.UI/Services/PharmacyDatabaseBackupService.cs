@@ -81,7 +81,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         {
             Directory.CreateDirectory(folder);
             var cfg = PharmacyDb.LoadConfig() ?? throw new InvalidOperationException("Database is not configured.");
-            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
             var suffix = cfg.DatabaseProvider switch { DatabaseProvider.Sqlite => ".db", DatabaseProvider.SqlServer => ".bak", DatabaseProvider.MariaDb => ".sql", _ => ".backup" };
             var file = Path.Combine(folder, $"PharmaPoint-Backup-{stamp}{suffix}");
             await BackupProviderAsync(cfg, file);
@@ -235,11 +235,16 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
 
     private async Task CheckScheduleAsync()
     {
+        // Refresh from disk to observe scheduled-task runs performed by another process.
+        var persisted = Load();
         Settings snapshot;
-        lock (sync) snapshot = CopySettings(settings);
+        lock (sync)
+        {
+            settings = persisted;
+            snapshot = CopySettings(settings);
+        }
         if (!snapshot.Enabled || !TimeOnly.TryParse(snapshot.Time, out var time)) return;
         var now = DateTime.Now;
-        var todayRun = now.Date.Add(time.ToTimeSpan());
         var scheduledDate = snapshot.Frequency == "Daily" ? now.Date : MostRecentWeeklyRunDate(now.Date, snapshot.WeeklyDay);
         var dueAt = scheduledDate.Add(time.ToTimeSpan());
         if (now < dueAt) return;
