@@ -166,13 +166,26 @@ public class CacheSyncService : ICacheSyncService
             .FirstOrDefaultAsync();
     }
 
+    private static readonly Semaphore CrossProcessQueueGate = new(1, 1, "ErganiManager.ErganiRetryService.PendingQueue");
+
     public async Task<SyncResult> FlushPendingSubmissionsAsync()
+    {
+        if (!CrossProcessQueueGate.WaitOne(0))
+            return new SyncResult { Success = false, ErrorMessage = "The background retry worker is processing the queue. Please try again shortly." };
+
+        try { return await FlushPendingSubmissionsCoreAsync(); }
+        finally { CrossProcessQueueGate.Release(); }
+    }
+
+
+    private async Task<SyncResult> FlushPendingSubmissionsCoreAsync()
     {
         await using var db = new AppDbContext(_connectionState.GetDbOptions());
         using var cache = LocalCacheDbContextFactory.Create();
 
         var pending = await cache.PendingSubmissions
-            .Where(p => !p.Synced)
+            .Where(p => !p.Synced && !p.ReviewRequired
+                && (p.ProcessingUntilUtc == null || p.ProcessingUntilUtc <= DateTime.UtcNow))
             .OrderBy(p => p.ScannedAt)
             .ToListAsync();
 
@@ -269,7 +282,13 @@ public class CacheSyncService : ICacheSyncService
 
             try
             {
+                // Claim the row before sending; the shared cross-process gate and lease
+                // prevent the retry worker from submitting this same scan concurrently.
+                item.ProcessingUntilUtc = DateTime.UtcNow.AddMinutes(5);
+                item.SyncAttempts++;
+                await cache.SaveChangesAsync();
                 var outcome = await _workCardSubmitter.SubmitAsync(request);
+                item.ProcessingUntilUtc = null;
 
                 item.ErganiProtocol = outcome.Protocol ?? item.ErganiProtocol;
                 item.ErganiSubmissionId = outcome.SubmissionId ?? item.ErganiSubmissionId;
@@ -281,9 +300,16 @@ public class CacheSyncService : ICacheSyncService
                     item.SyncedAt = DateTime.UtcNow;
                     result.PendingSubmissionsFlushed++;
                 }
+                else if (outcome.IsOutcomeUnknown)
+                {
+                    item.ReviewRequired = true;
+                    item.ReviewReason = "Outcome unknown – verify in Ergani before resending.";
+                    item.LastSyncError = outcome.ErrorMessage;
+                    result.PendingSubmissionsRemaining++;
+                    _logger.LogWarning("Cache sync paused pending submission {Id} for review: outcome unknown.", item.Id);
+                }
                 else
                 {
-                    item.SyncAttempts++;
                     item.LastSyncError = outcome.ErrorMessage;
                     result.PendingSubmissionsRemaining++;
                     _logger.LogWarning(
@@ -293,7 +319,7 @@ public class CacheSyncService : ICacheSyncService
             }
             catch (Exception ex)
             {
-                item.SyncAttempts++;
+                item.ProcessingUntilUtc = null;
                 item.LastSyncError = ex.Message;
                 result.PendingSubmissionsRemaining++;
                 _logger.LogError(ex, "Exception flushing pending submission {Id}.", item.Id);
