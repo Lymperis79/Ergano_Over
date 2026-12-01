@@ -25,6 +25,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
 
     private static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SPharmacyLog");
     private static readonly string SettingsPath = Path.Combine(Root, "database-backup-settings.json");
+    private const string ScheduledTaskName = "PharmaPointDatabaseBackup";
     private static string DefaultFolder => Path.Combine(Root, "Backups");
     private readonly object sync = new();
     private readonly SemaphoreSlim backupGate = new(1, 1);
@@ -62,6 +63,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             SaveLocked();
         }
         StatusChanged?.Invoke(this, EventArgs.Empty);
+        ConfigureWindowsTask(enabled, frequency, day, time);
         _ = CheckScheduleAsync();
     }
 
@@ -149,6 +151,75 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             }
         }
         return null;
+    }
+
+    private static void ConfigureWindowsTask(bool enabled, string frequency, DayOfWeek day, string time)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var executable = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(executable)) throw new InvalidOperationException("Could not determine PharmaPoint executable path for Task Scheduler.");
+        var startInfo = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, CreateNoWindow = true };
+        if (!enabled)
+        {
+            startInfo.ArgumentList.Add("/Delete");
+            startInfo.ArgumentList.Add("/TN");
+            startInfo.ArgumentList.Add(ScheduledTaskName);
+            startInfo.ArgumentList.Add("/F");
+        }
+        else
+        {
+            startInfo.ArgumentList.Add("/Create");
+            startInfo.ArgumentList.Add("/F");
+            startInfo.ArgumentList.Add("/TN");
+            startInfo.ArgumentList.Add(ScheduledTaskName);
+            startInfo.ArgumentList.Add("/SC");
+            startInfo.ArgumentList.Add(frequency == "Weekly" ? "WEEKLY" : "DAILY");
+            if (frequency == "Weekly") { startInfo.ArgumentList.Add("/D"); startInfo.ArgumentList.Add(day.ToString().Substring(0, 3).ToUpperInvariant()); }
+            startInfo.ArgumentList.Add("/ST");
+            startInfo.ArgumentList.Add(time);
+            startInfo.ArgumentList.Add("/RU");
+            startInfo.ArgumentList.Add(Environment.UserName);
+            startInfo.ArgumentList.Add("/IT");
+            startInfo.ArgumentList.Add("/TR");
+            startInfo.ArgumentList.Add($"\\"{executable}\\" --scheduled-db-backup");
+        }
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Windows Task Scheduler command.");
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0 && enabled)
+            throw new InvalidOperationException("Could not register the automatic backup task: " + (string.IsNullOrWhiteSpace(error) ? output : error));
+    }
+
+    public static async Task<int> RunScheduledBackupCommandAsync()
+    {
+        var config = PharmacyDb.LoadConfig();
+        if (config is null) return 2;
+        Settings loaded;
+        try { loaded = Load(); }
+        catch { return 3; }
+        if (!loaded.Enabled || string.IsNullOrWhiteSpace(loaded.Folder)) return 0;
+        try
+        {
+            Directory.CreateDirectory(loaded.Folder);
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var suffix = config.DatabaseProvider switch { DatabaseProvider.Sqlite => ".db", DatabaseProvider.SqlServer => ".bak", DatabaseProvider.MariaDb => ".sql", _ => ".backup" };
+            var destination = Path.Combine(loaded.Folder, $"PharmaPoint-Backup-{stamp}{suffix}");
+            await BackupProviderAsync(config, destination);
+            loaded.LastSuccess = DateTime.Now;
+            loaded.LastStatus = "Scheduled backup succeeded: " + destination;
+            loaded.LastRunScheduledDate = DateTime.Now.Date;
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(loaded, new JsonSerializerOptions { WriteIndented = true }));
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            loaded.LastStatus = "Scheduled backup failed: " + ex.Message;
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(loaded, new JsonSerializerOptions { WriteIndented = true }));
+            return 1;
+        }
     }
 
     private void StartScheduler()
