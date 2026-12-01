@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Runtime.InteropServices;
+using SPharmacyLog.UI.Services;
 
 namespace SPharmacyLog.UI;
 
@@ -14,6 +15,20 @@ internal static class Program
     public static void Main(string[] args)
     {
         ConfigureLogging();
+        if (args.Contains("--scheduled-db-backup", StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Environment.ExitCode = PharmacyDatabaseBackupService.RunScheduledBackupCommandAsync().GetAwaiter().GetResult();
+            }
+            catch (Exception exception)
+            {
+                Log.Error(exception, "Scheduled database backup command failed.");
+                Environment.ExitCode = 1;
+            }
+            Log.CloseAndFlush();
+            return;
+        }
         RegisterGlobalExceptionHandlers();
         Log.Information("{ApplicationName} starting. OS: {OS}", ApplicationBranding.Name, Environment.OSVersion);
 
