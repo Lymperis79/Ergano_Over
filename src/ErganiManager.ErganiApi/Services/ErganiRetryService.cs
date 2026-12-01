@@ -618,6 +618,12 @@ public class ErganiRetryService
                     _logger.LogInformation("Retry succeeded for employee {EId}, Protocol: {P}",
                         item.EmployeeId, first.Protocol);
                 }
+                else if (result.IsOutcomeUnknown)
+                {
+                    item.ReviewRequired = true;
+                    item.ReviewReason = "Outcome unknown – verify in Ergani before resending.";
+                    item.LastRetryError = result.ErrorMessage;
+                }
                 else
                 {
                     item.LastRetryError = result.IsBusinessError
@@ -850,9 +856,19 @@ public class ErganiRetryService
                     Notify(item.Id, QueuedScanStatus.Rejected, null, outcome.ErrorMessage, item.SyncAttempts);
                     await AlertRejectedAsync(cache, item, outcome.ErrorMessage);
                 }
+                else if (outcome.IsOutcomeUnknown)
+                {
+                    item.ReviewRequired = true;
+                    item.ReviewReason = "Outcome unknown – verify in Ergani before resending.";
+                    item.LastSyncError = outcome.ErrorMessage;
+                    await cache.SaveChangesAsync(ct);
+                    Notify(item.Id, QueuedScanStatus.Waiting, null, item.ReviewReason, item.SyncAttempts);
+                    _logger.LogWarning("Queued scan {Id} paused for administrator review because the submission outcome is unknown.", item.Id);
+                    break;
+                }
                 else
                 {
-                    // Connection / service problem: keep it queued, keep the order, try next cycle.
+                    // Failures before the submission request started are eligible for automatic retry.
                     item.LastSyncError = outcome.ErrorMessage;
                     await cache.SaveChangesAsync(ct);
                     await RecordOutageReasonAsync(company.Id, cache, ct);
