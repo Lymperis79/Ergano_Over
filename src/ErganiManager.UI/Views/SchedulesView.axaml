@@ -263,6 +263,9 @@
                                         <TextBlock Text="{Binding OvertimeStatusText}" FontSize="9"
                                                    Foreground="#81C784" TextWrapping="Wrap"
                                                    IsVisible="{Binding HasOvertimeStatusText}" />
+                                        <TextBlock Text="{Binding OvertimeProtocolText}" FontSize="9"
+                                                   Foreground="#81C784" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasOvertimeProtocolText}" />
                                         <TextBlock Text="{Binding RestWarningText}" FontSize="9"
                                                    Foreground="#FF1744" FontWeight="Bold" TextWrapping="Wrap"
                                                    IsVisible="{Binding HasRestWarning}"
