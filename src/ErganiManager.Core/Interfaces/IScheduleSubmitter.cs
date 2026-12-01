@@ -27,6 +27,9 @@ public sealed class ScheduleSubmitResult
     /// <summary>Schedule days that were rejected or not sent.</summary>
     public int Failed { get; set; }
 
+    /// <summary>Days skipped because the submitted regular working hours were unchanged.</summary>
+    public int SkippedUnchangedRegularHours { get; set; }
+
     /// <summary>Overtime records (hours over 8) accepted by Ergani.</summary>
     public int OvertimeSubmitted { get; set; }
 
