@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using SPharmacyLog.UI.Services;
+using SPharmacyLog.UI.Localization;
 
 namespace SPharmacyLog.UI.Views;
 
@@ -24,11 +25,10 @@ public sealed class DatabaseBackupView : UserControl
         service = SharedService;
         folderBox.Text = service.Folder;
         automaticBox.IsChecked = service.Enabled;
-        frequencyBox.Items.Add("Daily");
-        frequencyBox.Items.Add("Weekly");
+        RefreshLocalizedOptions();
         frequencyBox.SelectedIndex = service.Frequency == "Weekly" ? 1 : 0;
-        foreach (var day in Enum.GetNames<DayOfWeek>()) weekdayBox.Items.Add(day);
         weekdayBox.SelectedIndex = (int)service.WeeklyDay;
+        Tr.Loc.LanguageChanged += (_, _) => RefreshLocalizedOptions();
         timeBox.Text = service.ScheduledTime;
         statusText.Text = service.Status;
         lastBackupText.Text = service.LastSuccess is DateTime last ? "Last successful backup: " + last.ToString("yyyy-MM-dd HH:mm:ss") : "No successful backup recorded yet.";
@@ -99,6 +99,21 @@ public sealed class DatabaseBackupView : UserControl
         root.Children.Add(lastBackupText);
         root.Children.Add(statusText);
         Content = new ScrollViewer { Content = root };
+    }
+
+    private void RefreshLocalizedOptions()
+    {
+        var frequencyIndex = frequencyBox.SelectedIndex;
+        frequencyBox.Items.Clear();
+        frequencyBox.Items.Add(Tr.Loc.TranslateText("Daily"));
+        frequencyBox.Items.Add(Tr.Loc.TranslateText("Weekly"));
+        if (frequencyIndex >= 0) frequencyBox.SelectedIndex = frequencyIndex;
+
+        var weekdayIndex = weekdayBox.SelectedIndex;
+        weekdayBox.Items.Clear();
+        foreach (var day in Enum.GetNames<DayOfWeek>())
+            weekdayBox.Items.Add(Tr.Loc.TranslateText(day));
+        if (weekdayIndex >= 0) weekdayBox.SelectedIndex = weekdayIndex;
     }
 
     private static StackPanel Card(string title)
