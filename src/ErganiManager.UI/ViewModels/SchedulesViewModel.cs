@@ -2921,6 +2921,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         var overtimeSubmitted = 0;
         var overtimeFailed = 0;
         var overtimePending = 0;
+        var skippedUnchangedRegularHours = 0;
         var employeesWithFailures = 0;
         var failureDetails = new List<string>();
 
@@ -2982,6 +2983,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                     overtimeSubmitted += result.OvertimeSubmitted;
                     overtimeFailed += result.OvertimeFailed;
                     overtimePending += result.Days.Count(d => d.Success && d.OvertimeFrom.HasValue && !d.OvertimeSubmitted && string.IsNullOrWhiteSpace(d.OvertimeError));
+                    skippedUnchangedRegularHours += result.SkippedUnchangedRegularHours;
 
                     foreach (var (employee, _) in toSendByEmployee)
                     {
@@ -3008,10 +3010,10 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
             var resultMessage = string.Format(
                 Loc["Vm.Bulk submission finished: {0} submitted, {1} failed across {2} employee(s)."],
                 submitted, failed, batch.Count);
-            if (result.SkippedUnchangedRegularHours > 0)
+            if (skippedUnchangedRegularHours > 0)
                 resultMessage += " " + string.Format(
                     Loc["Vm.Daily Schedule skipped for {0} day(s) because regular working hours were unchanged."],
-                    result.SkippedUnchangedRegularHours);
+                    skippedUnchangedRegularHours);
             if (overtimeSubmitted > 0 || overtimeFailed > 0)
                 resultMessage += " " + string.Format(
                     Loc["Vm.Overtime records: {0} submitted, {1} failed."], overtimeSubmitted, overtimeFailed);
