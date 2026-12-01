@@ -3008,6 +3008,10 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
             var resultMessage = string.Format(
                 Loc["Vm.Bulk submission finished: {0} submitted, {1} failed across {2} employee(s)."],
                 submitted, failed, batch.Count);
+            if (result.SkippedUnchangedRegularHours > 0)
+                resultMessage += " " + string.Format(
+                    Loc["Vm.Daily Schedule skipped for {0} day(s) because regular working hours were unchanged."],
+                    result.SkippedUnchangedRegularHours);
             if (overtimeSubmitted > 0 || overtimeFailed > 0)
                 resultMessage += " " + string.Format(
                     Loc["Vm.Overtime records: {0} submitted, {1} failed."], overtimeSubmitted, overtimeFailed);
