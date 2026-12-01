@@ -1,0 +1,116 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using SPharmacyLog.UI.Services;
+
+namespace SPharmacyLog.UI.Views;
+
+public sealed class DatabaseBackupView : UserControl
+{
+    private readonly PharmacyDatabaseBackupService service;
+    private readonly TextBox folderBox = new() { MinWidth = 340 };
+    private readonly CheckBox automaticBox = new() { Content = "Enable automatic backups" };
+    private readonly ComboBox frequencyBox = new() { Width = 160 };
+    private readonly ComboBox weekdayBox = new() { Width = 160 };
+    private readonly TextBox timeBox = new() { Width = 100, Text = "03:00" };
+    private readonly TextBlock statusText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock lastBackupText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button backupButton = new() { Content = "Backup Now" };
+
+    public DatabaseBackupView()
+    {
+        service = new PharmacyDatabaseBackupService();
+        folderBox.Text = service.Folder;
+        automaticBox.IsChecked = service.Enabled;
+        frequencyBox.Items.Add("Daily");
+        frequencyBox.Items.Add("Weekly");
+        frequencyBox.SelectedItem = service.Frequency;
+        foreach (var day in Enum.GetNames<DayOfWeek>()) weekdayBox.Items.Add(day);
+        weekdayBox.SelectedItem = service.WeeklyDay.ToString();
+        timeBox.Text = service.ScheduledTime;
+        statusText.Text = service.Status;
+        lastBackupText.Text = service.LastSuccess is DateTime last ? "Last successful backup: " + last.ToString("yyyy-MM-dd HH:mm:ss") : "No successful backup recorded yet.";
+        service.StatusChanged += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(UpdateStatus);
+
+        var root = new StackPanel { Margin = new Thickness(22), Spacing = 16 };
+        root.Children.Add(new TextBlock { Text = "Database Backup", FontSize = 25, FontWeight = FontWeight.Bold });
+        root.Children.Add(new TextBlock { Text = "Create a backup immediately or configure recurring automatic backups. Automatic backups run while PharmaPoint is running and check for a missed schedule on startup.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray });
+
+        var manualCard = Card("Manual Backup");
+        manualCard.Children.Add(new TextBlock { Text = "Backup destination folder" });
+        var folderRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        folderRow.Children.Add(folderBox);
+        var browse = new Button { Content = "Browse…" };
+        browse.Click += async (_, _) =>
+        {
+            var top = TopLevel.GetTopLevel(this);
+            if (top?.StorageProvider is not { } storage) return;
+            var result = await storage.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Select database backup folder", AllowMultiple = false });
+            if (result.Count > 0) folderBox.Text = result[0].TryGetLocalPath() ?? result[0].Path.LocalPath;
+        };
+        folderRow.Children.Add(browse);
+        manualCard.Children.Add(folderRow);
+        manualCard.Children.Add(backupButton);
+        backupButton.Click += async (_, _) =>
+        {
+            try
+            {
+                backupButton.IsEnabled = false;
+                statusText.Text = "Backup in progress…";
+                var path = await service.BackupNowAsync(folderBox.Text ?? string.Empty);
+                statusText.Text = "Backup completed successfully:\n" + path;
+                UpdateStatus();
+            }
+            catch (Exception ex) { statusText.Text = "Backup failed: " + ex.Message; }
+            finally { backupButton.IsEnabled = true; }
+        };
+        root.Children.Add(manualCard);
+
+        var automaticCard = Card("Automatic Backup");
+        automaticCard.Children.Add(automaticBox);
+        var frequencyRow = Labeled("Frequency", frequencyBox);
+        automaticCard.Children.Add(frequencyRow);
+        automaticCard.Children.Add(Labeled("Weekly day", weekdayBox));
+        automaticCard.Children.Add(Labeled("Time (24-hour HH:mm)", timeBox));
+        var save = new Button { Content = "Save Automatic Backup Settings", HorizontalAlignment = HorizontalAlignment.Left };
+        save.Click += (_, _) =>
+        {
+            try
+            {
+                service.SaveSettings(automaticBox.IsChecked == true, folderBox.Text ?? string.Empty,
+                    frequencyBox.SelectedItem?.ToString() ?? "Daily",
+                    Enum.TryParse<DayOfWeek>(weekdayBox.SelectedItem?.ToString(), out var day) ? day : DayOfWeek.Sunday,
+                    timeBox.Text ?? "03:00");
+                statusText.Text = service.Status;
+            }
+            catch (Exception ex) { statusText.Text = "Could not save settings: " + ex.Message; }
+        };
+        automaticCard.Children.Add(save);
+        root.Children.Add(automaticCard);
+        root.Children.Add(lastBackupText);
+        root.Children.Add(statusText);
+        Content = new ScrollViewer { Content = root };
+    }
+
+    private static StackPanel Card(string title)
+    {
+        var card = new StackPanel { Spacing = 10, Margin = new Thickness(0, 4), MaxWidth = 800 };
+        card.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeight.SemiBold });
+        return card;
+    }
+
+    private static StackPanel Labeled(string label, Control control)
+    {
+        var row = new StackPanel { Spacing = 4, Margin = new Thickness(0, 3) };
+        row.Children.Add(new TextBlock { Text = label });
+        row.Children.Add(control);
+        return row;
+    }
+
+    private void UpdateStatus()
+    {
+        statusText.Text = service.Status;
+        lastBackupText.Text = service.LastSuccess is DateTime last ? "Last successful backup: " + last.ToString("yyyy-MM-dd HH:mm:ss") : "No successful backup recorded yet.";
+    }
+}
