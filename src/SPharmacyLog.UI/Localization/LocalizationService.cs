@@ -932,6 +932,31 @@ public sealed class LocalizationService : ILocalizationService
         ["Preview: {0:N0} source customer row(s) match the selected filter. Inactive matching customers will be skipped without any changes."] = "Προεπισκόπηση: {0:N0} εγγραφές πελατών προέλευσης αντιστοιχούν στο επιλεγμένο φίλτρο. Οι ήδη ανενεργοί πελάτες θα παραλειφθούν χωρίς αλλαγές.",
         ["Synchronize customers now"] = "Συγχρονισμός πελατών τώρα",
         ["Encrypted PharmaPoint settings"] = "Κρυπτογραφημένες ρυθμίσεις PharmaPoint",
+        ["Database Backup"] = "Αντίγραφο ασφαλείας βάσης δεδομένων",
+        ["Database Backup"] = "Αντίγραφο ασφαλείας βάσης δεδομένων",
+        ["Manual Backup"] = "Χειροκίνητο αντίγραφο ασφαλείας",
+        ["Backup Now"] = "Δημιουργία αντιγράφου τώρα",
+        ["Backup destination folder"] = "Φάκελος αποθήκευσης αντιγράφων",
+        ["Browse…"] = "Αναζήτηση…",
+        ["Automatic Backup"] = "Αυτόματο αντίγραφο ασφαλείας",
+        ["Enable automatic backups"] = "Ενεργοποίηση αυτόματων αντιγράφων",
+        ["Frequency"] = "Συχνότητα",
+        ["Daily"] = "Καθημερινά",
+        ["Weekly"] = "Εβδομαδιαία",
+        ["Weekly day"] = "Ημέρα εβδομάδας",
+        ["Time (24-hour HH:mm)"] = "Ώρα (24ωρη HH:mm)",
+        ["Save Automatic Backup Settings"] = "Αποθήκευση ρυθμίσεων αυτόματου αντιγράφου",
+        ["Create a backup immediately or configure recurring automatic backups. Automatic backups run while PharmaPoint is running and check for a missed schedule on startup."] = "Δημιουργήστε αντίγραφο άμεσα ή ρυθμίστε επαναλαμβανόμενα αντίγραφα. Τα αυτόματα αντίγραφα εκτελούνται όταν το PharmaPoint είναι ανοιχτό και ελέγχουν για χαμένη εκτέλεση κατά την εκκίνηση.",
+        ["Automatic backups run through Windows Task Scheduler while the user is logged in, even if PharmaPoint is closed."] = "Τα αυτόματα αντίγραφα εκτελούνται μέσω του Windows Task Scheduler όσο ο χρήστης είναι συνδεδεμένος, ακόμη και αν το PharmaPoint είναι κλειστό.",
+        ["Last successful backup:"] = "Τελευταίο επιτυχές αντίγραφο:",
+        ["No successful backup recorded yet."] = "Δεν έχει καταγραφεί επιτυχές αντίγραφο ακόμη.",
+        ["Backup in progress…"] = "Δημιουργία αντιγράφου σε εξέλιξη…",
+        ["Backup completed successfully:"] = "Το αντίγραφο ολοκληρώθηκε επιτυχώς:",
+        ["Backup failed:"] = "Αποτυχία αντιγράφου:",
+        ["Could not save settings:"] = "Αδυναμία αποθήκευσης ρυθμίσεων:",
+        ["SQL Server backups are written by the database server. The selected path must be accessible to the SQL Server service account, not only your Windows user."] = "Τα αντίγραφα SQL Server δημιουργούνται από τον διακομιστή βάσης. Ο επιλεγμένος φάκελος πρέπει να είναι προσβάσιμος στον λογαριασμό υπηρεσίας SQL Server, όχι μόνο στον χρήστη Windows.",
+        ["MariaDB automatic backup requires mysqldump/mariadb-dump installed and available in PATH."] = "Το αυτόματο αντίγραφο MariaDB απαιτεί εγκατεστημένο το mysqldump/mariadb-dump και διαθέσιμο στο PATH."
+
     };
 
     public string TranslateText(string text)
