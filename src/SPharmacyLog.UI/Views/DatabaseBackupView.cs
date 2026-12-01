@@ -26,7 +26,7 @@ public sealed class DatabaseBackupView : UserControl
         automaticBox.IsChecked = service.Enabled;
         frequencyBox.Items.Add("Daily");
         frequencyBox.Items.Add("Weekly");
-        frequencyBox.SelectedItem = service.Frequency;
+        frequencyBox.SelectedIndex = service.Frequency == "Weekly" ? 1 : 0;
         foreach (var day in Enum.GetNames<DayOfWeek>()) weekdayBox.Items.Add(day);
         weekdayBox.SelectedItem = service.WeeklyDay.ToString();
         timeBox.Text = service.ScheduledTime;
@@ -81,7 +81,7 @@ public sealed class DatabaseBackupView : UserControl
             try
             {
                 service.SaveSettings(automaticBox.IsChecked == true, folderBox.Text ?? string.Empty,
-                    frequencyBox.SelectedItem?.ToString() ?? "Daily",
+                    frequencyBox.SelectedIndex == 1 ? "Weekly" : "Daily",
                     Enum.TryParse<DayOfWeek>(weekdayBox.SelectedItem?.ToString(), out var day) ? day : DayOfWeek.Sunday,
                     timeBox.Text ?? "03:00");
                 statusText.Text = service.Status;
