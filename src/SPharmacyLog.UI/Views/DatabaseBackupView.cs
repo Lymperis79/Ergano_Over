@@ -28,7 +28,7 @@ public sealed class DatabaseBackupView : UserControl
         frequencyBox.Items.Add("Weekly");
         frequencyBox.SelectedIndex = service.Frequency == "Weekly" ? 1 : 0;
         foreach (var day in Enum.GetNames<DayOfWeek>()) weekdayBox.Items.Add(day);
-        weekdayBox.SelectedItem = service.WeeklyDay.ToString();
+        weekdayBox.SelectedIndex = (int)service.WeeklyDay;
         timeBox.Text = service.ScheduledTime;
         statusText.Text = service.Status;
         lastBackupText.Text = service.LastSuccess is DateTime last ? "Last successful backup: " + last.ToString("yyyy-MM-dd HH:mm:ss") : "No successful backup recorded yet.";
@@ -49,7 +49,12 @@ public sealed class DatabaseBackupView : UserControl
             var top = TopLevel.GetTopLevel(this);
             if (top?.StorageProvider is not { } storage) return;
             var result = await storage.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Select database backup folder", AllowMultiple = false });
-            if (result.Count > 0) folderBox.Text = result[0].TryGetLocalPath() ?? result[0].Path.LocalPath;
+            if (result.Count > 0)
+            {
+                folderBox.Text = result[0].TryGetLocalPath() ?? result[0].Path.LocalPath;
+                try { service.SaveDestinationFolder(folderBox.Text); }
+                catch (Exception ex) { statusText.Text = "Could not save folder: " + ex.Message; }
+            }
         };
         folderRow.Children.Add(browse);
         manualCard.Children.Add(folderRow);
@@ -60,6 +65,7 @@ public sealed class DatabaseBackupView : UserControl
             {
                 backupButton.IsEnabled = false;
                 statusText.Text = "Backup in progress…";
+                service.SaveDestinationFolder(folderBox.Text ?? string.Empty);
                 var path = await service.BackupNowAsync(folderBox.Text ?? string.Empty);
                 statusText.Text = "Backup completed successfully:\n" + path;
                 UpdateStatus();
@@ -82,7 +88,7 @@ public sealed class DatabaseBackupView : UserControl
             {
                 service.SaveSettings(automaticBox.IsChecked == true, folderBox.Text ?? string.Empty,
                     frequencyBox.SelectedIndex == 1 ? "Weekly" : "Daily",
-                    Enum.TryParse<DayOfWeek>(weekdayBox.SelectedItem?.ToString(), out var day) ? day : DayOfWeek.Sunday,
+                    weekdayBox.SelectedIndex >= 0 ? (DayOfWeek)weekdayBox.SelectedIndex : DayOfWeek.Sunday,
                     timeBox.Text ?? "03:00");
                 statusText.Text = service.Status;
             }
