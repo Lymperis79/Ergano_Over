@@ -218,7 +218,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:CalendarCellViewModel">
-                            <Panel Height="110" Margin="2">
+                            <Panel Height="140" Margin="2">
 
                                 <!-- Empty filler -->
                                 <Border IsVisible="{Binding !IsInMonth}" />
