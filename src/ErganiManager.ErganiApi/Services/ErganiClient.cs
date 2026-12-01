@@ -316,6 +316,7 @@ public class ErganiClient : IErganiClient
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
                 result.Success = false;
+                result.IsOutcomeUnknown = true;
                 result.ErrorMessage =
                     "Ergani rejected the submission (HTTP 401). No automatic retry was made; verify the credentials/token and submission status before submitting again.";
                 return result;
@@ -354,13 +355,21 @@ public class ErganiClient : IErganiClient
             if (!response.IsSuccessStatusCode)
             {
                 result.Success = false;
-                result.ErrorMessage = $"Ergani returned HTTP {(int)response.StatusCode}.";
+                result.IsOutcomeUnknown = true;
+                result.ErrorMessage = $"Ergani returned HTTP {(int)response.StatusCode}; verify in Ergani before submitting again.";
                 return result;
             }
 
             try
             {
                 result.Data = JsonSerializer.Deserialize<TResponse>(responseBody, JsonOptions);
+                if (result.Data == null || (result.Data is System.Collections.ICollection collection && collection.Count == 0))
+                {
+                    result.Success = false;
+                    result.IsOutcomeUnknown = true;
+                    result.ErrorMessage = "Outcome unknown: Ergani returned an empty or missing acknowledgement. Verify the submission in Ergani before submitting again.";
+                    return result;
+                }
                 result.Success = true;
                 _logger.LogInformation("Ergani {Path} submission completed successfully.", path);
             }
