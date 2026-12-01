@@ -94,6 +94,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
 
     private static async Task BackupProviderAsync(DbConfig config, string destination)
     {
+        var serverSideBackup = config.DatabaseProvider == DatabaseProvider.SqlServer;
         switch (config.DatabaseProvider)
         {
             case DatabaseProvider.Sqlite:
@@ -115,7 +116,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
                 {
                     await conn.OpenAsync();
                     var command = conn.CreateCommand();
-                    command.CommandText = $"BACKUP DATABASE [{cs.InitialCatalog.Replace("]", "]]")}] TO DISK = N'{serverPath}' WITH COPY_ONLY, INIT, CHECKSUM;";
+                    command.CommandText = $"BACKUP DATABASE [{cs.InitialCatalog.Replace("]", "]]")}] TO DISK = N'{serverPath}' WITH COPY_ONLY, INIT, CHECKSUM; RESTORE VERIFYONLY FROM DISK = N'{serverPath}' WITH CHECKSUM;";
                     await command.ExecuteNonQueryAsync();
                 }
                 break;
@@ -141,7 +142,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
                 break;
             default: throw new NotSupportedException("Unsupported database provider.");
         }
-        if (!File.Exists(destination) || new FileInfo(destination).Length == 0)
+        if (!serverSideBackup && (!File.Exists(destination) || new FileInfo(destination).Length == 0))
             throw new InvalidOperationException("The backup file was not created or is empty.");
     }
 
