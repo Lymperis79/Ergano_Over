@@ -87,6 +87,7 @@ public partial class MainWindow : Window
     private const string MenuApplicationSettings = "ApplicationSettings";
     private const string MenuDatabaseSynchronization = "DatabaseSynchronization";
     private const string MenuUsers = "Users";
+    private const string MenuDatabaseBackup = "DatabaseBackup";
     private static readonly (string Key, string LabelKey)[] ConfigurableMenus =
     {
         (MenuDashboard, "Dashboard"),
@@ -104,6 +105,7 @@ public partial class MainWindow : Window
         (MenuWeatherSettings, "Weather settings"),
         (MenuApplicationSettings, "Navigation.ApplicationSettings"),
         (MenuDatabaseSynchronization, "Database synchronization"),
+        (MenuDatabaseBackup, "Database Backup"),
         (MenuUsers, "Navigation.Users")
     };
     private static readonly string[] WorkspaceMenuKeys =
@@ -192,6 +194,7 @@ public partial class MainWindow : Window
                      item.Key != MenuWeatherSettings &&
                      item.Key != MenuApplicationSettings &&
                      item.Key != MenuDatabaseSynchronization &&
+                     item.Key != MenuDatabaseBackup &&
                      item.Key != MenuUsers))
         {
             if (!CanAccessMenu(item.Key)) continue;
@@ -240,7 +243,7 @@ public partial class MainWindow : Window
         var hasAdministrativeAccess = viewModel.User.Role == PharmacyRole.Admin ||
             CanAccessMenu(MenuCompanySettings) || CanAccessMenu(MenuWeatherSettings) ||
             CanAccessMenu(MenuApplicationSettings) || CanAccessMenu(MenuDatabaseSynchronization) ||
-            CanAccessMenu(MenuUsers);
+            CanAccessMenu(MenuDatabaseBackup) || CanAccessMenu(MenuUsers);
         if (hasAdministrativeAccess)
         {
             NavigationPanel.Children.Add(new TextBlock
@@ -257,6 +260,7 @@ public partial class MainWindow : Window
             if (CanAccessMenu(MenuWeatherSettings)) AddNavigationButton("Weather settings", OpenWeatherSettings, "☼");
             if (CanAccessMenu(MenuApplicationSettings)) AddNavigationButton("Navigation.ApplicationSettings", OpenApplicationSettings, "⚙");
             if (CanAccessMenu(MenuDatabaseSynchronization)) AddNavigationButton("Database synchronization", OpenCustomerDatabaseSync, "⇄");
+            if (CanAccessMenu(MenuDatabaseBackup)) AddNavigationButton("Database Backup", OpenDatabaseBackup, "▤");
         }
 
         // Keep the selected item highlighted when the menu is rebuilt (for example,
@@ -863,6 +867,15 @@ public partial class MainWindow : Window
         if (!CanAccessMenu(MenuApplicationSettings)) { ShowNoMenuAccess(); return; }
         var page = new ApplicationSettingsWindow(viewModel.User.Role == PharmacyRole.Admin);
         showingExpiryCalendar = false;
+        pageHost.Content = page;
+        AttachPageLocalization(page);
+    }
+
+    private void OpenDatabaseBackup()
+    {
+        if (!CanAccessMenu(MenuDatabaseBackup)) { ShowNoMenuAccess(); return; }
+        showingExpiryCalendar = false;
+        var page = new DatabaseBackupView();
         pageHost.Content = page;
         AttachPageLocalization(page);
     }
