@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Models;
@@ -59,7 +60,26 @@ public class ScheduleSubmitterService : IScheduleSubmitter
         // When an edit only adds/removes hours beyond the regular daily threshold,
         // keep the existing submitted regular schedule and send no WTODaily request.
         var daysToSubmit = days.Where(d => !IsRegularScheduleUnchanged(d, normalDailyHours)).ToList();
-        outcome.SkippedUnchangedRegularHours = days.Count - daysToSubmit.Count;
+        var unchangedDays = days.Where(d => IsRegularScheduleUnchanged(d, normalDailyHours)).ToList();
+        outcome.SkippedUnchangedRegularHours = unchangedDays.Count;
+
+        // These dates already have a confirmed regular schedule in Ergani. An edit that
+        // changes only hours beyond the daily threshold must not create a DailySchedule
+        // submission; restore the prior confirmation/protocol and clear the pending edit.
+        foreach (var unchanged in unchangedDays)
+        {
+            var entity = await db.Schedules.FindAsync(unchanged.Id);
+            if (entity == null) continue;
+            var baseline = ReadScheduleBaseline(entity.PendingPreviousSnapshotJson);
+            entity.SubmittedToErgani = baseline?.WasSubmitted ?? unchanged.PreviousSubmittedToErgani;
+            entity.SubmissionId = baseline?.SubmissionId;
+            entity.Protocol = baseline?.Protocol;
+            entity.HasPendingChange = false;
+            entity.PendingPreviousSnapshotJson = null;
+        }
+        if (unchangedDays.Count > 0)
+            await db.SaveChangesAsync();
+
         if (daysToSubmit.Count == 0) return outcome;
 
         foreach (var branchGroup in daysToSubmit.GroupBy(d => d.BranchId))
@@ -469,6 +489,28 @@ public class ScheduleSubmitterService : IScheduleSubmitter
         Usertype = c.ErganiUsertype,
     BaseUrl  = c.ErganiBaseUrl
     };
+
+    private sealed class ScheduleBaseline
+    {
+        public bool WasSubmitted { get; set; }
+        public string? SubmissionId { get; set; }
+        public string? Protocol { get; set; }
+    }
+
+    private static ScheduleBaseline? ReadScheduleBaseline(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var baseline = JsonSerializer.Deserialize<ScheduleBaseline>(json);
+            // Older pending snapshots lacked WasSubmitted; they were captured only for
+            // previously submitted schedule rows, so preserve that historical behavior.
+            if (!json.Contains("\\\"WasSubmitted\\\"", StringComparison.Ordinal))
+                baseline!.WasSubmitted = true;
+            return baseline;
+        }
+        catch { return null; }
+    }
 
     private static bool IsRegularScheduleUnchanged(ScheduleDayDto day, double normalDailyHours)
     {
