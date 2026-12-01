@@ -442,6 +442,8 @@ public class ScheduleService : IScheduleService
         return true;
     }
 
+    private static bool ParsePreviousSubmitted(string? json) => ReadScheduleSnapshot(json)?.WasSubmitted ?? false;
+
     private static AppWorkType? ParsePreviousWorkType(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
@@ -476,6 +478,7 @@ public class ScheduleService : IScheduleService
         WorkingPeriods = s.WorkingPeriods.OrderBy(p => p.PeriodNumber).Select(p => new ScheduleWorkingPeriodDto { PeriodNumber = p.PeriodNumber, StartTime = p.StartTime, EndTime = p.EndTime }).ToList(),
         SubmittedToErgani = s.SubmittedToErgani,
         HasPendingChange = s.HasPendingChange,
+        PreviousSubmittedToErgani = ParsePreviousSubmitted(s.PendingPreviousSnapshotJson),
         PreviousWorkType = ParsePreviousWorkType(s.PendingPreviousSnapshotJson),
         PreviousWorkingPeriods = ParsePreviousPeriods(s.PendingPreviousSnapshotJson),
         Protocol = s.Protocol,
