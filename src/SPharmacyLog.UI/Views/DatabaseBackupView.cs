@@ -8,6 +8,7 @@ namespace SPharmacyLog.UI.Views;
 
 public sealed class DatabaseBackupView : UserControl
 {
+    private static readonly PharmacyDatabaseBackupService SharedService = new();
     private readonly PharmacyDatabaseBackupService service;
     private readonly TextBox folderBox = new() { MinWidth = 340 };
     private readonly CheckBox automaticBox = new() { Content = "Enable automatic backups" };
@@ -20,7 +21,7 @@ public sealed class DatabaseBackupView : UserControl
 
     public DatabaseBackupView()
     {
-        service = new PharmacyDatabaseBackupService();
+        service = SharedService;
         folderBox.Text = service.Folder;
         automaticBox.IsChecked = service.Enabled;
         frequencyBox.Items.Add("Daily");
