@@ -30,6 +30,8 @@ public partial class CalendarCellViewModel : ObservableObject
     public bool HasOvertimeText => !string.IsNullOrWhiteSpace(OvertimeText);
     [ObservableProperty] private string _overtimeStatusText = string.Empty;
     public bool HasOvertimeStatusText => !string.IsNullOrWhiteSpace(OvertimeStatusText);
+    [ObservableProperty] private string _overtimeProtocolText = string.Empty;
+    public bool HasOvertimeProtocolText => !string.IsNullOrWhiteSpace(OvertimeProtocolText);
     [ObservableProperty] private string _restWarningText = string.Empty;
     public bool HasRestWarning => !string.IsNullOrWhiteSpace(RestWarningText);
     [ObservableProperty] private bool _hasSchedule;
@@ -804,6 +806,16 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
         return records.All(o => o.SubmittedToErgani) ? Loc["Sent"] : Loc["Pending"];
     }
 
+    private string BuildOvertimeProtocolText(List<OvertimeDto>? records)
+    {
+        if (records is not { Count: > 0 }) return string.Empty;
+        var protocols = records.Where(o => o.SubmittedToErgani && !string.IsNullOrWhiteSpace(o.Protocol))
+            .Select(o => o.Protocol!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return protocols.Count == 0
+            ? string.Empty
+            : string.Format(Loc["Vm.Protocol: {0}"], string.Join(", ", protocols));
+    }
+
     private string BuildOvertimeStatusText(ScheduleDayDto? schedule, List<OvertimeDto>? records)
     {
         // A schedule edit invalidates the old schedule-derived overtime status. The
@@ -982,6 +994,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
             var overtimeStatusText = sched is { SubmittedToErgani: true }
                 ? string.Empty
                 : BuildOvertimeStatusText(sched, dayOvertime);
+            var overtimeProtocolText = BuildOvertimeProtocolText(dayOvertime);
             official.TryGetValue(date, out var officialName);
             var userHolidayText = dayLeaves is null ? string.Empty : string.Join(" · ", dayLeaves.Select(l =>
                 (_leaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode) +
@@ -1016,6 +1029,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                 TimeRangeText      = WorkRangeText(sched) is { Length: > 0 } workRange ? workRange : DeclaredLeaveRangeText(dayLeaves),
                 OvertimeText  = overtimeText,
                 OvertimeStatusText = overtimeStatusText,
+                OvertimeProtocolText = overtimeProtocolText,
                 RestWarningText = restWarnings.GetValueOrDefault(date, string.Empty),
                 OfficialHolidayText = officialName ?? string.Empty,
                 UserHolidayText     = userHolidayText,
