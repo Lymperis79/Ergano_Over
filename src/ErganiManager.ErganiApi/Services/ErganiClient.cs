@@ -370,6 +370,15 @@ public class ErganiClient : IErganiClient
                     result.ErrorMessage = "Outcome unknown: Ergani returned an empty or missing acknowledgement. Verify the submission in Ergani before submitting again.";
                     return result;
                 }
+                if (result.Data is List<ErganiSubmissionResponse> submissionResponses
+                    && submissionResponses.All(response => string.IsNullOrWhiteSpace(response.Protocol)
+                        && string.IsNullOrWhiteSpace(response.Description)))
+                {
+                    result.Success = false;
+                    result.IsOutcomeUnknown = true;
+                    result.ErrorMessage = "Outcome unknown: Ergani returned no protocol or rejection details. Verify the submission in Ergani before submitting again.";
+                    return result;
+                }
                 result.Success = true;
                 _logger.LogInformation("Ergani {Path} submission completed successfully.", path);
             }
