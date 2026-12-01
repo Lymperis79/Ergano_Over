@@ -184,7 +184,7 @@ public class CacheSyncService : ICacheSyncService
         using var cache = LocalCacheDbContextFactory.Create();
 
         var pending = await cache.PendingSubmissions
-            .Where(p => !p.Synced && !p.ReviewRequired
+            .Where(p => !p.Synced
                 && (p.ProcessingUntilUtc == null || p.ProcessingUntilUtc <= DateTime.UtcNow))
             .OrderBy(p => p.ScannedAt)
             .ToListAsync();
