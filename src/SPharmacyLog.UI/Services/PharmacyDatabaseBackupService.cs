@@ -47,6 +47,12 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
     public DateTime? LastSuccess { get { lock (sync) return settings.LastSuccess; } }
     public string Status { get { lock (sync) return settings.LastStatus; } }
 
+    public void SaveDestinationFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentException("Select a backup destination folder.");
+        lock (sync) { settings.Folder = Path.GetFullPath(folder.Trim()); SaveLocked(); }
+    }
+
     public void SaveSettings(bool enabled, string folder, string frequency, DayOfWeek day, string time)
     {
         if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentException("Select a backup destination folder.");
