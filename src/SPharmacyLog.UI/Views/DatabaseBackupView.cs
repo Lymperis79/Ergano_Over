@@ -36,7 +36,8 @@ public sealed class DatabaseBackupView : UserControl
 
         var root = new StackPanel { Margin = new Thickness(22), Spacing = 16 };
         root.Children.Add(new TextBlock { Text = "Database Backup", FontSize = 25, FontWeight = FontWeight.Bold });
-        root.Children.Add(new TextBlock { Text = "Create a backup immediately or configure recurring automatic backups. Automatic backups run while PharmaPoint is running and check for a missed schedule on startup.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray });
+        root.Children.Add(new TextBlock { Text = "Create a backup immediately or configure recurring automatic backups. Automatic backups are registered in Windows Task Scheduler and run while your Windows user is logged in, even if PharmaPoint is closed.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray });
+        root.Children.Add(new TextBlock { Text = "SQL Server note: the backup path must be accessible to the SQL Server service (server-side path). MariaDB backups require mysqldump or mariadb-dump installed and available in PATH.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray });
 
         var manualCard = Card("Manual Backup");
         manualCard.Children.Add(new TextBlock { Text = "Backup destination folder" });
