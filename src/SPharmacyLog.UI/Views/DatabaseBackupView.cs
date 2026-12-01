@@ -51,7 +51,7 @@ public sealed class DatabaseBackupView : UserControl
             var result = await storage.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Select database backup folder", AllowMultiple = false });
             if (result.Count > 0)
             {
-                folderBox.Text = result[0].TryGetLocalPath() ?? result[0].Path.LocalPath;
+                folderBox.Text = result[0].Path.LocalPath;
                 try { service.SaveDestinationFolder(folderBox.Text); }
                 catch (Exception ex) { statusText.Text = "Could not save folder: " + ex.Message; }
             }
