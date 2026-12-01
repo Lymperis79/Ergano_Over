@@ -36,6 +36,7 @@ public class ScheduleDayDto
     public List<ScheduleWorkingPeriodDto> WorkingPeriods { get; set; } = new();
     public bool SubmittedToErgani { get; set; }
     public bool HasPendingChange { get; set; }
+    public bool PreviousSubmittedToErgani { get; set; }
     public AppWorkType? PreviousWorkType { get; set; }
     public List<ScheduleWorkingPeriodDto> PreviousWorkingPeriods { get; set; } = new();
     public string? Protocol { get; set; }
