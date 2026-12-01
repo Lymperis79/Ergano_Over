@@ -1096,6 +1096,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
             var overtimeStatusText = sched is { SubmittedToErgani: true }
                 ? string.Empty
                 : BuildOvertimeStatusText(sched, dayOvertime);
+            var overtimeProtocolText = BuildOvertimeProtocolText(dayOvertime);
             officialByDate.TryGetValue(d, out var officialName);
             var userHolidayText = dayLeaves is null ? string.Empty : string.Join(" · ", dayLeaves.Select(l => _leaveTypes.Find(l.LeaveTypeCode)?.LocalizedDescription ?? l.LeaveTypeCode));
             // Annual leave takes precedence over the imported work-schedule status in the calendar.
@@ -1128,6 +1129,7 @@ public partial class SchedulesViewModel : ViewModelBase, IAdminSectionViewModel
                 TimeRangeText       = WorkRangeText(sched) is { Length: > 0 } workRange ? workRange : DeclaredLeaveRangeText(dayLeaves),
                 OvertimeText   = overtimeText,
                 OvertimeStatusText = overtimeStatusText,
+                OvertimeProtocolText = overtimeProtocolText,
                 RestWarningText = restWarnings.GetValueOrDefault(d, string.Empty),
                 OfficialHolidayText = officialName ?? string.Empty,
                 UserHolidayText     = userHolidayText,
