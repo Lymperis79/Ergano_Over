@@ -107,8 +107,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
                 {
                     await conn.OpenAsync();
                     var command = conn.CreateCommand();
-                    command.CommandText = $"BACKUP DATABASE [{cs.InitialCatalog.Replace("]", "]]")} ] TO DISK = N'{serverPath}' WITH COPY_ONLY, INIT, CHECKSUM;";
-                    command.CommandText = command.CommandText.Replace("]] ]", "]]");
+                    command.CommandText = $"BACKUP DATABASE [{cs.InitialCatalog.Replace("]", "]]")}] TO DISK = N'{serverPath}' WITH COPY_ONLY, INIT, CHECKSUM;";
                     await command.ExecuteNonQueryAsync();
                 }
                 break;
@@ -168,11 +167,15 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         var dueAt = scheduledDate.Add(time.ToTimeSpan());
         if (now < dueAt) return;
         if (snapshot.LastRunScheduledDate == scheduledDate) return;
-        if (!await backupGate.WaitAsync(0)) return;
+        // Record the occurrence before executing so repeated checks cannot duplicate a run.
+        lock (sync)
+        {
+            if (settings.LastRunScheduledDate == scheduledDate) return;
+            settings.LastRunScheduledDate = scheduledDate;
+            SaveLocked();
+        }
         try
         {
-            // Record the occurrence before executing so repeated checks cannot duplicate a run.
-            lock (sync) { settings.LastRunScheduledDate = scheduledDate; SaveLocked(); }
             var output = await BackupNowAsync(snapshot.Folder);
             lock (sync) { settings.LastStatus = "Automatic backup succeeded: " + output; SaveLocked(); }
         }
@@ -180,7 +183,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         {
             lock (sync) { settings.LastStatus = "Automatic backup failed: " + ex.Message; SaveLocked(); }
         }
-        finally { backupGate.Release(); StatusChanged?.Invoke(this, EventArgs.Empty); }
+        finally { StatusChanged?.Invoke(this, EventArgs.Empty); }
     }
 
     private static DateTime MostRecentWeeklyRunDate(DateTime date, DayOfWeek target)
