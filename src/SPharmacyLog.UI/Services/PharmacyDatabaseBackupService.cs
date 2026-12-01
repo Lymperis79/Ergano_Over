@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Reflection;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using MySqlConnector;
@@ -165,6 +166,12 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         var executable = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(executable)) throw new InvalidOperationException("Could not determine PharmaPoint executable path for Task Scheduler.");
+        var entryAssembly = Assembly.GetEntryAssembly()?.Location;
+        var isDotnetHost = Path.GetFileName(executable).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase) ||
+            Path.GetFileName(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
+        var taskCommand = isDotnetHost && !string.IsNullOrWhiteSpace(entryAssembly)
+            ? $"\\\"{executable}\\\" \\\"{entryAssembly}\\\" --scheduled-db-backup"
+            : $"\\\"{executable}\\\" --scheduled-db-backup";
         var startInfo = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         if (!enabled)
         {
