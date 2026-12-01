@@ -26,6 +26,8 @@ public class ErganiCallResult<TResponse>
     public string? ErrorMessage { get; set; }
     public long DurationMs { get; set; }
     public bool IsServiceUnavailable { get; set; }
+    /// <summary>Submission may have been accepted but no reliable response was received; do not auto-resend.</summary>
+    public bool IsOutcomeUnknown { get; set; }
     public bool IsBusinessError { get; set; }
     public string? BusinessErrorDescription { get; set; }
 }
