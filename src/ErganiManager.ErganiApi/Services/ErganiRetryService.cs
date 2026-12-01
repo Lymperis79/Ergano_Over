@@ -973,6 +973,14 @@ public class ErganiRetryService
                         Notify(item.Id, QueuedScanStatus.Rejected, null, outcome.ErrorMessage, item.SyncAttempts);
                         await AlertRejectedAsync(cache, item, outcome.ErrorMessage);
                     }
+                    else if (outcome.IsOutcomeUnknown)
+                    {
+                        item.ReviewRequired = true;
+                        item.ReviewReason = "Outcome unknown – verify in Ergani before resending.";
+                        item.LastSyncError = outcome.ErrorMessage;
+                        results.Add((item.Id, false, null, item.ReviewReason));
+                        Notify(item.Id, QueuedScanStatus.Waiting, null, item.ReviewReason, item.SyncAttempts);
+                    }
                     else
                     {
                         item.LastSyncError = outcome.ErrorMessage;
