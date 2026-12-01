@@ -158,7 +158,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         var executable = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(executable)) throw new InvalidOperationException("Could not determine PharmaPoint executable path for Task Scheduler.");
-        var startInfo = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, CreateNoWindow = true };
+        var startInfo = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         if (!enabled)
         {
             startInfo.ArgumentList.Add("/Delete");
@@ -178,7 +178,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             startInfo.ArgumentList.Add("/ST");
             startInfo.ArgumentList.Add(time);
             startInfo.ArgumentList.Add("/RU");
-            startInfo.ArgumentList.Add(Environment.UserName);
+            startInfo.ArgumentList.Add(Environment.UserDomainName + "\\\\" + Environment.UserName);
             startInfo.ArgumentList.Add("/IT");
             startInfo.ArgumentList.Add("/TR");
             startInfo.ArgumentList.Add($"\\"{executable}\\" --scheduled-db-backup");
