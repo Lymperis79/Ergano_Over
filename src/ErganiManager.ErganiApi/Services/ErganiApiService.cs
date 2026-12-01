@@ -229,6 +229,7 @@ public class ErganiApiService : IWorkCardSubmitter
             SubmissionId = firstResponse?.SubmissionId,
             ErrorMessage = errorMessage,
             IsBusinessError = isBusinessError,
+            IsOutcomeUnknown = callResult.IsOutcomeUnknown,
             ResponseRawJson = callResult.ResponseRawJson
         };
     }
