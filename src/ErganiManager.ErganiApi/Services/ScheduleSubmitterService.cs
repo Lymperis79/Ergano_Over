@@ -370,6 +370,16 @@ public class ScheduleSubmitterService : IScheduleSubmitter
             var range = scheduled ?? GetClockedOvertimeRange(day, normalDailyHours);
             if (range is not { } r) continue;
 
+            // Do not report an already-submitted overtime record as a new submission.
+            // In particular, keep it out of outcome.Days so the UI can correctly report
+            // that there is nothing left to submit when every matching overtime is accepted.
+            var alreadySubmitted = await db.Overtimes.AnyAsync(o =>
+                o.EmployeeId == day.EmployeeId && o.OvertimeDate == day.ScheduleDate &&
+                o.StartTime == r.From && o.EndTime == r.To &&
+                !o.IsCancelled && o.SubmittedToErgani);
+            if (alreadySubmitted)
+                continue;
+
             var dayResult = new ScheduleSubmitDayResult
             {
                 EmployeeId = day.EmployeeId,
