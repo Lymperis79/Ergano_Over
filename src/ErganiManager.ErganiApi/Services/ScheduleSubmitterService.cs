@@ -51,6 +51,9 @@ public class ScheduleSubmitterService : IScheduleSubmitter
         }
 
         var credentials = BuildCredentials(company);
+        var normalDailyHours = company.DailyOvertimeThresholdHours is >= 1 and <= 24
+            ? company.DailyOvertimeThresholdHours
+            : ScheduleHours.NormalDailyHours;
         var stopped     = false;   // Ergani unreachable — no point trying the remaining dates
 
         foreach (var branchGroup in days.GroupBy(d => d.BranchId))
@@ -85,7 +88,7 @@ public class ScheduleSubmitterService : IScheduleSubmitter
                         EmployeeLastName                = e.LastName,
                         EmployeeFirstName               = e.FirstName,
                         ScheduleDate                    = d.ScheduleDate,
-                        WorkdayDetails                  = BuildWorkdayDetails(d)
+                        WorkdayDetails                  = BuildWorkdayDetails(d, normalDailyHours)
                     })
                 .ToList();
 
@@ -461,15 +464,21 @@ public class ScheduleSubmitterService : IScheduleSubmitter
     BaseUrl  = c.ErganiBaseUrl
     };
 
-    private static List<WorkdayDetails> BuildWorkdayDetails(ScheduleDayDto day)
+    private static List<WorkdayDetails> BuildWorkdayDetails(ScheduleDayDto day, double normalDailyHours)
     {
         var periods = day.WorkingPeriods?.OrderBy(p => p.PeriodNumber)
-            .Select(p => (Start: (TimeOnly?)p.StartTime, End: (TimeOnly?)p.EndTime)).ToList()
-            ?? new List<(TimeOnly? Start, TimeOnly? End)>();
+            .Select(p => (Start: p.StartTime, End: p.EndTime)).ToList()
+            ?? new List<(TimeOnly Start, TimeOnly End)>();
 
         // Compatibility for callers and older records that still supply only the original pair.
         if (periods.Count == 0 && day.StartTime is TimeOnly start && day.EndTime is TimeOnly end)
             periods.Add((start, end));
+
+        // Ergani's daily schedule submission must contain only regular working time.
+        // The extra part above the company's normal-hours threshold is declared separately
+        // through the Overtime workflow. Split periods cumulatively (including split shifts).
+        if (day.WorkType is AppWorkType.Office or AppWorkType.Home)
+            periods = TrimToNormalHours(periods, normalDailyHours);
 
         var workDayType = day.WorkType switch
         {
@@ -481,13 +490,33 @@ public class ScheduleSubmitterService : IScheduleSubmitter
         };
 
         return periods
-            .Where(p => p.Start.HasValue && p.End.HasValue && p.End.Value > p.Start.Value)
+            .Where(p => p.End > p.Start)
             .Select(p => new WorkdayDetails
             {
                 WorkDayType = workDayType,
-                StartTime = p.Start!.Value,
-                EndTime = p.End!.Value
+                StartTime = p.Start,
+                EndTime = p.End
             })
             .ToList();
+    }
+
+    private static List<(TimeOnly Start, TimeOnly End)> TrimToNormalHours(
+        IEnumerable<(TimeOnly Start, TimeOnly End)> source, double normalDailyHours)
+    {
+        var result = new List<(TimeOnly Start, TimeOnly End)>();
+        var remaining = Math.Max(0, normalDailyHours);
+        foreach (var (start, end) in source.OrderBy(p => p.Start))
+        {
+            if (end <= start || remaining <= 0) break;
+            var duration = (end - start).TotalHours;
+            var keptHours = Math.Min(duration, remaining);
+            if (keptHours > 0)
+            {
+                var keptEnd = start.AddHours(keptHours);
+                result.Add((start, keptEnd));
+                remaining -= keptHours;
+            }
+        }
+        return result;
     }
 }
