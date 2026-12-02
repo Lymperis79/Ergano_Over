@@ -25,39 +25,55 @@ public partial class App : Application
             var startupWindow = new Window
             {
                 Title = $"Starting {ApplicationBranding.Name}",
-                Width = 440,
-                Height = 220,
-                MinWidth = 440,
-                MinHeight = 220,
-                MaxWidth = 440,
-                MaxHeight = 220,
+                Width = 460,
+                Height = 240,
+                MinWidth = 460,
+                MinHeight = 240,
+                MaxWidth = 460,
+                MaxHeight = 240,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen,
                 ShowInTaskbar = false,
                 CanResize = false,
+                Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Black,
+                Foreground = Application.Current?.Resources["ForegroundBrush"] as IBrush ?? Brushes.White,
                 Content = new Border
                 {
+                    Margin = new Thickness(14),
                     Padding = new Thickness(28),
-                    Background = new SolidColorBrush(Color.Parse("#202733")),
+                    CornerRadius = new CornerRadius(14),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray,
+                    Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.DimGray,
                     Child = new StackPanel
                     {
                         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                        Spacing = 14,
+                        HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                        Spacing = 16,
                         Children =
                         {
-                            new TextBlock
+                            new Border
                             {
-                                Text = ApplicationBranding.Name,
-                                FontSize = 24,
-                                FontWeight = FontWeight.Bold,
-                                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
+                                Height = 4,
+                                CornerRadius = new CornerRadius(2),
+                                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                                Background = Application.Current?.Resources["AccentBrush"] as IBrush ?? Brushes.DeepSkyBlue
                             },
                             new TextBlock
                             {
-                                Text = "Starting application...\nPlease wait.",
-                                FontSize = 16,
+                                Text = ApplicationBranding.Name,
+                                FontSize = 25,
+                                FontWeight = FontWeight.Bold,
+                                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                                Foreground = Application.Current?.Resources["ForegroundBrush"] as IBrush ?? Brushes.White
+                            },
+                            new TextBlock
+                            {
+                                Text = "Starting application...\\nPlease wait.",
+                                FontSize = 14,
                                 TextAlignment = TextAlignment.Center,
                                 TextWrapping = TextWrapping.Wrap,
-                                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
+                                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                                Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.LightGray
                             }
                         }
                     }
