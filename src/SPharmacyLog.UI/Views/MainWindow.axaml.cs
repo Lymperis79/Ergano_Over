@@ -1491,7 +1491,7 @@ public partial class MainWindow : Window
                         new ColumnDefinition(GridLength.Auto),
                         new ColumnDefinition(GridLength.Auto)
                     },
-                    Background = new SolidColorBrush(Color.Parse("#202F40")),
+                    Background = ThemeBrush("CardBrush"),
                     Margin = new Thickness(0, 2)
                 };
                 var detailsBorder = new Border
@@ -3303,7 +3303,7 @@ public partial class MainWindow : Window
 
         var identityHeader = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#202D3C")),
+            Background = ThemeBrush("CardBrush"),
             BorderBrush = new SolidColorBrush(Color.Parse("#3A536B")),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
@@ -3323,7 +3323,7 @@ public partial class MainWindow : Window
         {
             var card = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#1C2937")),
+                Background = ThemeBrush("CardBrush"),
                 BorderBrush = new SolidColorBrush(Color.Parse("#34485C")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(9),
@@ -3458,7 +3458,7 @@ public partial class MainWindow : Window
             content.Children.Add(statusText);
             return new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#1C2937")),
+                Background = ThemeBrush("CardBrush"),
                 BorderBrush = new SolidColorBrush(Color.Parse("#34485C")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
@@ -3471,7 +3471,7 @@ public partial class MainWindow : Window
         {
             customerOverview.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#1C2937")),
+                Background = ThemeBrush("CardBrush"),
                 CornerRadius = new CornerRadius(9),
                 Padding = new Thickness(14),
                 Child = new TextBlock { Text = Tr.Loc.TranslateText(message), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap }
@@ -3522,7 +3522,7 @@ public partial class MainWindow : Window
             AddSectionTitle("€", "Account activity", $"{payments.Count} {Tr.Loc.TranslateText("payments")} · {ledger.Count} {Tr.Loc.TranslateText("ledger entries")}");
             var totals = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#1C2937")),
+                Background = ThemeBrush("CardBrush"),
                 BorderBrush = new SolidColorBrush(Color.Parse("#34485C")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(9),
@@ -3823,10 +3823,10 @@ public partial class MainWindow : Window
                 SizeToContent = SizeToContent.Height,
                 CanResize = false,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Background = new SolidColorBrush(Color.Parse("#101923")),
+                Background = ThemeBrush("PanelBrush"),
                 Content = new Border
                 {
-                    Background = new SolidColorBrush(Color.Parse("#172635")),
+                    Background = ThemeBrush("PanelBrush"),
                     BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(14),
@@ -3876,7 +3876,7 @@ public partial class MainWindow : Window
                                             {
                                                 Text = Tr.Loc.TranslateText("The prescription details could not be opened."),
                                                 FontSize = 13,
-                                                Foreground = new SolidColorBrush(Color.Parse("#B8C7D5")),
+                                                Foreground = ThemeBrush("SecondaryForegroundBrush"),
                                                 TextWrapping = TextWrapping.Wrap
                                             }
                                         }
@@ -3885,7 +3885,7 @@ public partial class MainWindow : Window
                             },
                             new Border
                             {
-                                Background = new SolidColorBrush(Color.Parse("#101923")),
+                                Background = ThemeBrush("PanelBrush"),
                                 BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
                                 BorderThickness = new Thickness(1),
                                 CornerRadius = new CornerRadius(8),
@@ -3900,7 +3900,7 @@ public partial class MainWindow : Window
                                             Text = Tr.Loc.TranslateText("Technical details"),
                                             FontSize = 11,
                                             FontWeight = FontWeight.Bold,
-                                            Foreground = new SolidColorBrush(Color.Parse("#8FAFC7"))
+                                            Foreground = ThemeBrush("SecondaryForegroundBrush")
                                         },
                                         new TextBlock
                                         {
@@ -3916,7 +3916,7 @@ public partial class MainWindow : Window
                             {
                                 Text = Tr.Loc.TranslateText("The application is still running. You can close this message and continue working."),
                                 FontSize = 12,
-                                Foreground = new SolidColorBrush(Color.Parse("#AFC0D1")),
+                                Foreground = ThemeBrush("SecondaryForegroundBrush"),
                                 TextWrapping = TextWrapping.Wrap
                             },
                             close
@@ -3945,8 +3945,8 @@ public partial class MainWindow : Window
             ? CreateSubscriptionBarcodeBitmap(prescriptionNumber)
             : null;
         var statusSelector = CreateSubscriptionStatusSelector(subscription.Status);
-        var muted = new SolidColorBrush(Color.Parse("#AFC0D1"));
-        var panelBrush = new SolidColorBrush(Color.Parse("#1B2836"));
+        var muted = ThemeBrush("SecondaryForegroundBrush");
+        var panelBrush = ThemeBrush("CardBrush");
         var panelBorder = new SolidColorBrush(Color.Parse("#34495E"));
         var accent = new SolidColorBrush(Color.Parse("#55B7E8"));
         var customerName = string.IsNullOrWhiteSpace(customer.FullName)
@@ -4036,7 +4036,7 @@ public partial class MainWindow : Window
             Text = Tr.Loc.TranslateText("PRESCRIPTION STATUS"),
             FontSize = 10,
             FontWeight = FontWeight.Bold,
-            Foreground = new SolidColorBrush(Color.Parse("#C5D8E8"))
+            Foreground = ThemeBrush("SecondaryForegroundBrush")
         });
         statusControl.Children.Add(statusSelector);
 
@@ -4227,7 +4227,7 @@ public partial class MainWindow : Window
             CanResize = true,
             Topmost = true,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#111B26")),
+            Background = ThemeBrush("PanelBrush"),
             Content = content
         };
         AttachDialogLocalization(popup);
@@ -5142,7 +5142,7 @@ public partial class MainWindow : Window
             var canManageUser = viewModel.User.Role == PharmacyRole.Admin || user.Role == PharmacyRole.Limited;
             var card = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#1D2B3B")),
+                Background = ThemeBrush("PanelBrush"),
                 BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
@@ -5305,7 +5305,7 @@ public partial class MainWindow : Window
             sectionContent.Children.Add(content);
             return new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#1D2B3B")),
+                Background = ThemeBrush("PanelBrush"),
                 BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
@@ -5381,7 +5381,7 @@ public partial class MainWindow : Window
 
         var footer = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#172331")),
+            Background = ThemeBrush("PanelBrush"),
             BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
             BorderThickness = new Thickness(1, 1, 0, 0),
             Padding = new Thickness(16, 10),
