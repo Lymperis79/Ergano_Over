@@ -3224,7 +3224,6 @@ public partial class MainWindow : Window
         subscriptionHistoryList.ItemsSource = executedSubscriptions.Select(x => $"{x.Title} | {Tr.Loc.TranslateText("Last changed")} {ToLocalSubscriptionTime(x.LastModifiedAt):dd/MM/yyyy HH:mm}").ToList();
         ledgerList.ItemsSource = ledger.Select(x =>
         {
-            var isPayment = x.Type == LedgerEntryType.Payment || x.Type == LedgerEntryType.Reversal;
             var color = x.Type == LedgerEntryType.Charge ? "#D94B4B"
                 : x.Type == LedgerEntryType.Payment ? "#269B65"
                 : x.Type == LedgerEntryType.Reversal ? "#3987C9" : "#C58B3B";
