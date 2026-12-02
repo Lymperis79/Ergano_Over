@@ -40,6 +40,17 @@ public sealed class AppearanceWindow : Window
             accents.Children.Add(button);
         }
         root.Children.Add(accents);
+        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Font color"), FontSize = 13, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 6, 0, 0) });
+        var fontColors = new WrapPanel();
+        foreach (var hex in AppearanceService.FontColors)
+        {
+            var swatch = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(Color.Parse(hex)), BorderBrush = new SolidColorBrush(Color.Parse("#8A98A8")), BorderThickness = new Thickness(1) };
+            var button = new Button { Content = swatch, Padding = new Thickness(3), Margin = new Thickness(4) };
+            button.Click += (_, _) => AppearanceService.Choose(fontColor: hex);
+            fontColors.Children.Add(button);
+        }
+        root.Children.Add(fontColors);
+        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("The Light background always switches text to black automatically for readability."), TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#A9B7C8")) });
         root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Changes apply immediately and are saved on this computer."), TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#A9B7C8")) });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         var reset = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Reset defaults") };
