@@ -69,10 +69,10 @@ public sealed class MedicineStockWindow : UserControl
 
     private static Grid HeaderGrid(string[] labels, string columns)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(columns), Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray, MinHeight = 42, Margin = new Thickness(0, 0, 0, 4) };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(columns), Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray, MinHeight = 42, Margin = new Thickness(0, 0, 0, 2) };
         for (var i = 0; i < labels.Length; i++)
         {
-            var label = new TextBlock { Text = Tr.Loc.TranslateText(labels[i]), FontWeight = FontWeight.Bold, Margin = new Thickness(8, 9), VerticalAlignment = VerticalAlignment.Center, Foreground = Application.Current?.Resources["ForegroundBrush"] as IBrush ?? Brushes.Black };
+            var label = new TextBlock { Text = Tr.Loc.TranslateText(labels[i]), FontWeight = FontWeight.Bold, FontSize = 12, Margin = new Thickness(11, 9), VerticalAlignment = VerticalAlignment.Center, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray };
             Grid.SetColumn(label, i); grid.Children.Add(label);
         }
         return grid;
@@ -147,8 +147,12 @@ public sealed class MedicineStockWindow : UserControl
                     || ContainsGreekInsensitive(s.Barcode, term)).ToList();
             currentStock = stock.OrderBy(s => s.Name).ToList();
             stockRows.Children.Clear();
+            var stockRowIndex = 0;
             foreach (var row in currentStock)
             {
+                var rowBackground = stockRowIndex++ % 2 == 0
+                    ? Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White
+                    : Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray;
                 var values = new[] { row.Name, row.Quantity.ToString("0.##"), row.LastMovement.ToString("yyyy-MM-dd HH:mm"), row.LastUser };
                 var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,*,*,*"), MinWidth = 760 };
                 for (var i = 0; i < values.Length; i++)
@@ -157,7 +161,7 @@ public sealed class MedicineStockWindow : UserControl
                     if (i == 1) cell.FontWeight = FontWeight.Bold;
                     Grid.SetColumn(cell, i); grid.Children.Add(cell);
                 }
-                stockRows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderThickness = new Thickness(0), Child = grid });
+                stockRows.Children.Add(new Border { Background = rowBackground, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(5), Margin = new Thickness(1, 2), Padding = new Thickness(1), Child = grid });
             }
 
             var filteredHistory = historyPage.AsEnumerable();
@@ -166,8 +170,12 @@ public sealed class MedicineStockWindow : UserControl
                     || ContainsGreekInsensitive(m.BarcodeScanned, term)
                     || ContainsGreekInsensitive(m.BatchLot, term));
             historyRows.Children.Clear();
+            var historyRowIndex = 0;
             foreach (var m in filteredHistory)
             {
+                var rowBackground = historyRowIndex++ % 2 == 0
+                    ? Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White
+                    : Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray;
                 var action = m.Type switch { MedicineStockMovementType.Count => Tr.Loc.TranslateText("Stock count"), MedicineStockMovementType.Add => Tr.Loc.TranslateText("Stock added"), _ => Tr.Loc.TranslateText("Stock removed") };
                 var amount = m.Type == MedicineStockMovementType.Count ? $"= {m.CountedQuantity:0.##}" : $"{(m.Type == MedicineStockMovementType.Remove ? "-" : "+")}{m.Quantity:0.##}";
                 var values = new[] { DateTime.SpecifyKind(m.MovementDate, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm"), m.Medicine?.Name ?? "", action, amount, m.PerformedBy, m.Notes ?? "" };
@@ -177,7 +185,7 @@ public sealed class MedicineStockWindow : UserControl
                     var cell = new TextBlock { Text = values[i], Margin = new Thickness(6, 5), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
                     Grid.SetColumn(cell, i); grid.Children.Add(cell);
                 }
-                historyRows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderThickness = new Thickness(0), Child = grid });
+                historyRows.Children.Add(new Border { Background = rowBackground, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(5), Margin = new Thickness(1, 2), Padding = new Thickness(1), Child = grid });
             }
             status.Text = $"{Tr.Loc.TranslateText("Stock lines")}: {currentStock.Count}  |  {Tr.Loc.TranslateText("Total quantity")}: {currentStock.Sum(s => s.Quantity):0.##}  |  {Tr.Loc.TranslateText("Movement records")}: {await db.MedicineStockMovements.CountAsync()}";
         }
