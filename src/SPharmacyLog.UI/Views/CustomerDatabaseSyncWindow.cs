@@ -57,7 +57,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
     public CustomerDatabaseSyncWindow()
     {
-        Background = new SolidColorBrush(Color.Parse("#17212D"));
+        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Transparent;
 
         var root = new StackPanel { Margin = new Thickness(22), Spacing = 12 };
         root.Children.Add(new TextBlock { Text = T("Import customers from an external SQL Server"), FontSize = 22, FontWeight = FontWeight.Bold });
@@ -65,7 +65,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         {
             Text = T("One-way import into S Pharmacy Log. The source database is only read; customer history and related records are never imported or deleted."),
             TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.LightGray
+            Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray
         });
 
         var savedConfigurationPanel = new StackPanel { Spacing = 8 };
@@ -299,8 +299,8 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
     private static Border Card(Control content) => new()
     {
-        Background = new SolidColorBrush(Color.Parse("#202B38")),
-        BorderBrush = new SolidColorBrush(Color.Parse("#354456")),
+        Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray,
+        BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray,
         BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(9),
         Padding = new Thickness(14),
@@ -396,7 +396,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         if (!hasSavedSettings)
         {
             savedConfigurationInfo.Text = T("No saved configuration found on this Windows user account. Once saved, its details will be shown here.");
-            savedConfigurationInfo.Foreground = Brushes.LightGray;
+            savedConfigurationInfo.Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray;
             loadSavedSettingsButton.IsEnabled = false;
             return;
         }
