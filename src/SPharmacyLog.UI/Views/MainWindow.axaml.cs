@@ -1264,10 +1264,10 @@ public partial class MainWindow : Window
                             MinHeight = 34,
                             HorizontalAlignment = HorizontalAlignment.Stretch,
                             HorizontalContentAlignment = HorizontalAlignment.Left,
-                            Background = new SolidColorBrush(Color.Parse(note.IsCompleted ? "#203B32" : "#263B4D")),
-                            BorderBrush = new SolidColorBrush(Color.Parse(note.IsCompleted ? "#397B59" : note.IsShared ? "#477B63" : "#477DA5")),
+                            Background = ThemeBrush("PanelBrush"),
+                            BorderBrush = ThemeBrush("LineBrush"),
                             BorderThickness = new Thickness(1),
-                            Foreground = note.IsCompleted ? new SolidColorBrush(Color.Parse("#9BE2B0")) : note.IsShared ? Brushes.LightGreen : Brushes.LightSkyBlue
+                            Foreground = ThemeBrush("ForegroundBrush")
                         };
                         noteButton.Click += async (_, _) =>
                         {
@@ -1310,8 +1310,8 @@ public partial class MainWindow : Window
                             Padding = new Thickness(4, 3),
                             HorizontalContentAlignment = HorizontalAlignment.Stretch,
                             HorizontalAlignment = HorizontalAlignment.Stretch,
-                            Background = new SolidColorBrush(Color.Parse("#203D55")),
-                            BorderBrush = new SolidColorBrush(Color.Parse("#397DA5")),
+                            Background = ThemeBrush("PanelBrush"),
+                            BorderBrush = ThemeBrush("LineBrush"),
                             BorderThickness = new Thickness(1),
                             Content = new StackPanel
                             {
@@ -1365,9 +1365,7 @@ public partial class MainWindow : Window
                             pair.Value.BorderBrush = pair.Key == date
                                 ? new SolidColorBrush(Color.Parse("#21A1D8"))
                                 : ThemeBrush("LineBrush");
-                            pair.Value.Background = pair.Key == date
-                                ? new SolidColorBrush(Color.Parse("#243C52"))
-                                : new SolidColorBrush(Color.Parse("#172536"));
+                            pair.Value.Background = pair.Key == date ? ThemeBrush("NavActiveBrush") : ThemeBrush("ListBackgroundBrush");
                         }
                         await LoadSelectedDayAsync();
                         await OpenCalendarNoteEditorAsync(date);
