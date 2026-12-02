@@ -46,7 +46,7 @@ public sealed class MedicineManagementWindow : UserControl
         previousPage.Click += async (_, _) => { if (currentPage > 1) { currentPage--; await LoadAsync(); } };
         nextPage.Click += async (_, _) => { if (currentPage < TotalPages) { currentPage++; await LoadAsync(); } };
 
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("320,180,*,90"), MinWidth = 850, Background = new SolidColorBrush(Color.Parse("#263447")) };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("320,180,*,90"), MinWidth = 850, Background = Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray };
         string[] labels = { "Name", "Barcode", "Notes", "Edit" };
         for (int col=0;col<labels.Length;col++)
         {
@@ -145,7 +145,7 @@ public sealed class MedicineManagementWindow : UserControl
                 editButton.Click += async (_,_)=>await EditMedicineAsync(medicine);
                 var buttons=new StackPanel { Orientation=Orientation.Horizontal, Spacing=5, Children={editButton} };
                 Grid.SetColumn(buttons,3);grid.Children.Add(buttons);
-                rows.Children.Add(new Border { BorderBrush=new SolidColorBrush(Color.Parse("#354152")), BorderThickness=new Thickness(0,0,0,1), Child=grid });
+                rows.Children.Add(new Border { BorderBrush=Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness=new Thickness(0,0,0,1), Child=grid });
             }
             status.Text = $"{Tr.Loc.TranslateText("Medicines")}: {totalCount} | {Tr.Loc.TranslateText("Shown")}: {loaded.Count}";
             pageInfo.Text = $"{Tr.Loc.TranslateText("Page")} {currentPage} / {TotalPages}";
