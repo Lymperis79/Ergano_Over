@@ -19,6 +19,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         public string Frequency { get; set; } = "Daily";
         public DayOfWeek WeeklyDay { get; set; } = DayOfWeek.Sunday;
         public string Time { get; set; } = "03:00";
+        public int BackupsToKeep { get; set; } = 10;
         public DateTime? LastRunScheduledDate { get; set; }
         public DateTime? LastSuccess { get; set; }
         public string LastStatus { get; set; } = "Automatic backups are disabled.";
@@ -45,6 +46,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
     public string Frequency { get { lock (sync) return settings.Frequency; } }
     public DayOfWeek WeeklyDay { get { lock (sync) return settings.WeeklyDay; } }
     public string ScheduledTime { get { lock (sync) return settings.Time; } }
+    public int BackupsToKeep { get { lock (sync) return settings.BackupsToKeep; } }
     public DateTime? LastSuccess { get { lock (sync) return settings.LastSuccess; } }
     public string Status { get { lock (sync) return settings.LastStatus; } }
 
@@ -54,18 +56,20 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
         lock (sync) { settings.Folder = Path.GetFullPath(folder.Trim()); SaveLocked(); }
     }
 
-    public void SaveSettings(bool enabled, string folder, string frequency, DayOfWeek day, string time)
+    public void SaveSettings(bool enabled, string folder, string frequency, DayOfWeek day, string time, int backupsToKeep)
     {
         if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentException("Select a backup destination folder.");
-        if (!TimeOnly.TryParse(time, out _)) throw new ArgumentException("Enter a valid backup time (HH:mm).");
+        if (!TimeOnly.TryParse(time, out var parsedTime)) throw new ArgumentException("Enter a valid backup time (HH:mm).");
         if (frequency is not ("Daily" or "Weekly")) throw new ArgumentException("Choose Daily or Weekly.");
+        if (backupsToKeep is < 1 or > 100) throw new ArgumentException("Choose a backup retention count between 1 and 100.");
         lock (sync)
         {
             settings.Enabled = enabled;
             settings.Folder = Path.GetFullPath(folder.Trim());
             settings.Frequency = frequency;
             settings.WeeklyDay = day;
-            settings.Time = time;
+            settings.Time = parsedTime.ToString("HH:mm");
+            settings.BackupsToKeep = backupsToKeep;
             settings.LastStatus = enabled ? "Automatic backup enabled. It runs while PharmaPoint is running and checks for a missed run on startup." : "Automatic backups are disabled.";
             SaveLocked();
         }
@@ -86,6 +90,9 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             var suffix = cfg.DatabaseProvider switch { DatabaseProvider.Sqlite => ".db", DatabaseProvider.SqlServer => ".bak", DatabaseProvider.MariaDb => ".sql", _ => ".backup" };
             var file = Path.Combine(folder, $"PharmaPoint-Backup-{stamp}{suffix}");
             await BackupProviderAsync(cfg, file);
+            int keepCount;
+            lock (sync) keepCount = settings.BackupsToKeep;
+            CleanupOldBackups(folder, keepCount);
             lock (sync) { settings.LastSuccess = DateTime.Now; settings.LastStatus = "Backup completed: " + file; SaveLocked(); }
             StatusChanged?.Invoke(this, EventArgs.Empty);
             return file;
@@ -147,6 +154,25 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             throw new InvalidOperationException("The backup file was not created or is empty.");
     }
 
+    private static void CleanupOldBackups(string folder, int backupsToKeep)
+    {
+        if (backupsToKeep < 1) return;
+        // Only manage files created by PharmaPoint; leave unrelated files untouched.
+        var backups = new DirectoryInfo(folder)
+            .EnumerateFiles("PharmaPoint-Backup-*", SearchOption.TopDirectoryOnly)
+            .OrderByDescending(file => file.LastWriteTimeUtc)
+            .ThenByDescending(file => file.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var oldBackup in backups.Skip(backupsToKeep))
+        {
+            try { oldBackup.Delete(); }
+            catch (Exception ex)
+            {
+                throw new IOException($"The new backup was created, but the older backup '{oldBackup.Name}' could not be deleted: {ex.Message}", ex);
+            }
+        }
+    }
     private static string? FindDumpExecutable()
     {
         foreach (var name in new[] { "mysqldump.exe", "mariadb-dump.exe", "mysqldump", "mariadb-dump" })
@@ -221,6 +247,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             var suffix = config.DatabaseProvider switch { DatabaseProvider.Sqlite => ".db", DatabaseProvider.SqlServer => ".bak", DatabaseProvider.MariaDb => ".sql", _ => ".backup" };
             var destination = Path.Combine(loaded.Folder, $"PharmaPoint-Backup-{stamp}{suffix}");
             await BackupProviderAsync(config, destination);
+            CleanupOldBackups(loaded.Folder, loaded.BackupsToKeep);
             loaded.LastSuccess = DateTime.Now;
             loaded.LastStatus = "Scheduled backup succeeded: " + destination;
             loaded.LastRunScheduledDate = DateTime.Now.Date;
@@ -286,7 +313,8 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
     private static Settings CopySettings(Settings value) => new()
     {
         Enabled = value.Enabled, Folder = value.Folder, Frequency = value.Frequency, WeeklyDay = value.WeeklyDay,
-        Time = value.Time, LastRunScheduledDate = value.LastRunScheduledDate, LastSuccess = value.LastSuccess, LastStatus = value.LastStatus
+        Time = value.Time, BackupsToKeep = value.BackupsToKeep,
+        LastRunScheduledDate = value.LastRunScheduledDate, LastSuccess = value.LastSuccess, LastStatus = value.LastStatus
     };
 
     private static Settings Load()
