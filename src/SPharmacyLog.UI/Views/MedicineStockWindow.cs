@@ -32,9 +32,9 @@ public sealed class MedicineStockWindow : UserControl
     {
         currentUser = string.IsNullOrWhiteSpace(username) ? "Unknown user" : username;
         var heading = new TextBlock { Text = Tr.Loc.TranslateText("Medicine stock control"), FontSize = 25, FontWeight = FontWeight.Bold };
-        var count = ActionButton("Stock count", "β–¦", async () => await OpenMovementFormAsync(MedicineStockMovementType.Count));
-        var add = ActionButton("Add stock", "οΌ‹", async () => await OpenMovementFormAsync(MedicineStockMovementType.Add));
-        var remove = ActionButton("Remove stock", "β’", async () => await OpenMovementFormAsync(MedicineStockMovementType.Remove));
+        var count = ActionButton("Stock count", "▤", async () => await OpenMovementFormAsync(MedicineStockMovementType.Count));
+        var add = ActionButton("Add stock", "+", async () => await OpenMovementFormAsync(MedicineStockMovementType.Add));
+        var remove = ActionButton("Remove stock", "−", async () => await OpenMovementFormAsync(MedicineStockMovementType.Remove));
         var refresh = new Button { Content = Tr.Loc.TranslateText("Refresh"), MinHeight = 36 };
         refresh.Click += async (_, _) => await LoadAsync();
         var find = new Button { Content = Tr.Loc.TranslateText("Search") };
@@ -310,7 +310,7 @@ public sealed class MedicineStockWindow : UserControl
             var total = MedicineStockService.CalculateAvailable(movements);
             availableText.Text = $"{Tr.Loc.TranslateText("Available stock")}: {total:0.##}";
             if (total <= 0)
-                availableText.Text += " β€” " + Tr.Loc.TranslateText("No stock available.");
+                availableText.Text += " — " + Tr.Loc.TranslateText("No stock available.");
         }
 
         medicine.SelectionChanged += async (_, _) => await UpdateAvailableStockAsync();
