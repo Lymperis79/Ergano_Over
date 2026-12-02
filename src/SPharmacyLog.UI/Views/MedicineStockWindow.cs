@@ -177,7 +177,7 @@ public sealed class MedicineStockWindow : UserControl
                     var cell = new TextBlock { Text = values[i], Margin = new Thickness(6, 5), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
                     Grid.SetColumn(cell, i); grid.Children.Add(cell);
                 }
-                historyRows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(0, 0, 0, 1), Child = grid });
+                historyRows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderThickness = new Thickness(0), Child = grid });
             }
             status.Text = $"{Tr.Loc.TranslateText("Stock lines")}: {currentStock.Count}  |  {Tr.Loc.TranslateText("Total quantity")}: {currentStock.Sum(s => s.Quantity):0.##}  |  {Tr.Loc.TranslateText("Movement records")}: {await db.MedicineStockMovements.CountAsync()}";
         }
