@@ -21,7 +21,6 @@ public sealed class CompanySettingsWindow : UserControl
     public CompanySettingsWindow()
     {
         var settings = CompanySettingsService.Load();
-        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Transparent;
 
         companyName = new TextBox
         {
