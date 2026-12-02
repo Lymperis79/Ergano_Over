@@ -44,18 +44,23 @@ public sealed class MedicineStockWindow : UserControl
 
         var stockHeader = HeaderGrid(new[] { "Medicine", "Stock quantity", "Last movement", "Counted / moved by" }, "3*,*,*,*");
         var historyHeader = HeaderGrid(new[] { "Date", "Medicine", "Action", "Qty / Count", "User", "Notes" }, "*,2*,*,*,*,2*");
-        var stockSection = new StackPanel { Spacing = 5, Children = {
-            new TextBlock { Text = Tr.Loc.TranslateText("CURRENT STOCK"), FontWeight = FontWeight.Bold, FontSize = 15 },
-            stockHeader,
-            new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = new ScrollViewer { Content = stockRows, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }
-        }};
-        var historySection = new StackPanel { Spacing = 5, Children = {
-            new TextBlock { Text = Tr.Loc.TranslateText("STOCK MOVEMENT HISTORY"), FontWeight = FontWeight.Bold, FontSize = 15 },
-            historyHeader,
-            new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = new ScrollViewer { Content = historyRows, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }
-        }};
-        // Keep the stock totals in a dedicated section between current stock
-        // and movement history, completely outside both scrolling list areas.
+        var stockList = new ScrollViewer { Content = stockRows, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+        var stockSection = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 5 };
+        stockSection.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("CURRENT STOCK"), FontWeight = FontWeight.Bold, FontSize = 15 });
+        stockSection.Children.Add(stockHeader);
+        Grid.SetRow(stockHeader, 1);
+        stockSection.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = stockList });
+        Grid.SetRow((Control)stockSection.Children[2], 2);
+
+        var historyList = new ScrollViewer { Content = historyRows, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+        var historySection = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 5 };
+        historySection.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("STOCK MOVEMENT HISTORY"), FontWeight = FontWeight.Bold, FontSize = 15 });
+        historySection.Children.Add(historyHeader);
+        Grid.SetRow(historyHeader, 1);
+        historySection.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = historyList });
+        Grid.SetRow((Control)historySection.Children[2], 2);
+        // Keep totals in a dedicated footer row, below both independently
+        // scrollable stock lists.
         var summary = new Border
         {
             Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray,
@@ -65,8 +70,8 @@ public sealed class MedicineStockWindow : UserControl
             Padding = new Thickness(14, 10),
             Child = status
         };
-        var root = new Grid { Margin = new Thickness(18), RowDefinitions = new RowDefinitions("Auto,Auto,2*,Auto,2*"), RowSpacing = 10, Children = { heading, toolbar, stockSection, summary, historySection } };
-        Grid.SetRow(toolbar, 1); Grid.SetRow(stockSection, 2); Grid.SetRow(summary, 3); Grid.SetRow(historySection, 4);
+        var root = new Grid { Margin = new Thickness(18), RowDefinitions = new RowDefinitions("Auto,Auto,2*,2*,Auto"), RowSpacing = 10, Children = { heading, toolbar, stockSection, historySection, summary } };
+        Grid.SetRow(toolbar, 1); Grid.SetRow(stockSection, 2); Grid.SetRow(historySection, 3); Grid.SetRow(summary, 4);
         Content = root;
         _ = LoadAsync();
     }
