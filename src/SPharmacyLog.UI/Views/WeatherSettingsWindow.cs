@@ -16,7 +16,6 @@ public sealed class WeatherSettingsWindow : UserControl
     public WeatherSettingsWindow()
     {
         var settings = WeatherSettingsService.Load();
-        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Transparent;
 
         location = new TextBox { Text = settings.Location, PlaceholderText = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("City, country or latitude, longitude"), MinHeight = 38 };
         showLocation = Check(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show location"), settings.ShowLocation);
