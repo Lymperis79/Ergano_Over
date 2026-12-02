@@ -3186,14 +3186,14 @@ public partial class MainWindow : Window
         {
             var gtin = x.SerializedPackScan?.Gtin14
                 ?? (x.OriginalBarcode?.Length == 14 && x.OriginalBarcode.All(char.IsDigit) ? x.OriginalBarcode : null);
-            var text = $"{DateTime.SpecifyKind(x.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | BORROWING | {x.MedicineName} | Qty {x.Quantity}" +
+            var text = $"{DateTime.SpecifyKind(x.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | {Tr.Loc.TranslateText("BORROWING")} | {x.MedicineName} | {Tr.Loc.TranslateText("Qty")} {x.Quantity}" +
                 (gtin is null ? string.Empty : $" | GTIN {gtin}") +
                 (string.IsNullOrWhiteSpace(x.PrescriptionNumber) ? string.Empty : $" | Rx {x.PrescriptionNumber}") +
-                $" | {x.Status}";
+                $" | {Tr.Loc.TranslateText(x.Status.ToString())}";
             customerHistoryBorrowingIds[text] = x.Id;
             return (Date: x.BorrowedAt, Text: text);
         }).Concat(prescriptions.Select(x => (Date: x.CreatedAt,
-            Text: $"{x.CreatedAt:dd/MM/yyyy HH:mm} | PRESCRIPTION | {x.MedicineName} | No. {x.PrescriptionNumber ?? "-"} | {x.Status} | Valid until {x.ExpiryDate:dd/MM/yyyy}")))
+            Text: $"{x.CreatedAt:dd/MM/yyyy HH:mm} | {Tr.Loc.TranslateText("PRESCRIPTION")} | {x.MedicineName} | {Tr.Loc.TranslateText("No.")} {x.PrescriptionNumber ?? "-"} | {Tr.Loc.TranslateText(x.Status.ToString())} | {Tr.Loc.TranslateText("Valid until")} {x.ExpiryDate:dd/MM/yyyy}")))
           .OrderByDescending(x => x.Date).Select(x => x.Text).ToList();
         customerHistoryRows = historyRows;
         ApplyCustomerHistoryFilter();
@@ -3215,13 +3215,13 @@ public partial class MainWindow : Window
                 Margin = new Thickness(2),
                 Child = new TextBlock
                 {
-                    Text = $"{subscription.Title} | {Tr.Loc.TranslateText(subscription.Status.ToString())} | Expires: {subscription.ExpiryDate:dd/MM/yyyy} | {subscription.Frequency}",
+                    Text = $"{subscription.Title} | {Tr.Loc.TranslateText(subscription.Status.ToString())} | {Tr.Loc.TranslateText("Expires:")} {subscription.ExpiryDate:dd/MM/yyyy} | {Tr.Loc.TranslateText(subscription.Frequency)}",
                     TextWrapping = TextWrapping.Wrap,
                     VerticalAlignment = VerticalAlignment.Center
                 }
             };
         }).ToList();
-        subscriptionHistoryList.ItemsSource = executedSubscriptions.Select(x => $"{x.Title} | Last changed {ToLocalSubscriptionTime(x.LastModifiedAt):dd/MM/yyyy HH:mm}").ToList();
+        subscriptionHistoryList.ItemsSource = executedSubscriptions.Select(x => $"{x.Title} | {Tr.Loc.TranslateText("Last changed")} {ToLocalSubscriptionTime(x.LastModifiedAt):dd/MM/yyyy HH:mm}").ToList();
         ledgerList.ItemsSource = ledger.Select(x =>
         {
             var isPayment = x.Type == LedgerEntryType.Payment || x.Type == LedgerEntryType.Reversal;
