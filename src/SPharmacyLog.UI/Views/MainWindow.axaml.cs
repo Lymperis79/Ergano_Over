@@ -3198,12 +3198,17 @@ public partial class MainWindow : Window
         subscriptionList.ItemsSource = subscriptions.Select(subscription =>
         {
             var expiredButStillActive = subscription.ExpiryDate.Date < DateTime.Today;
+            // Match the ledger's subtle red-tinted status treatment rather than
+            // drawing a red outline around every expired prescription row.
             return (Control)new Border
             {
+                Background = expiredButStillActive
+                    ? new SolidColorBrush(Color.Parse("#24D94B4B"))
+                    : ThemeBrush("CardBrush"),
                 BorderBrush = expiredButStillActive
-                    ? new SolidColorBrush(Color.Parse("#E05252"))
-                    : Brushes.Transparent,
-                BorderThickness = expiredButStillActive ? new Thickness(2) : new Thickness(0),
+                    ? new SolidColorBrush(Color.Parse("#D94B4B"))
+                    : ThemeBrush("LineBrush"),
+                BorderThickness = new Thickness(3, 0, 0, 0),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 7),
                 Margin = new Thickness(2),
