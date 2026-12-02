@@ -69,7 +69,7 @@ public sealed class MedicineStockWindow : UserControl
 
     private static Grid HeaderGrid(string[] labels, string columns)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(columns), Background = new SolidColorBrush(Color.Parse("#263447")) };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(columns), Background = Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray };
         for (var i = 0; i < labels.Length; i++)
         {
             var label = new TextBlock { Text = Tr.Loc.TranslateText(labels[i]), FontWeight = FontWeight.Bold, Margin = new Thickness(7, 6), VerticalAlignment = VerticalAlignment.Center };
@@ -157,7 +157,7 @@ public sealed class MedicineStockWindow : UserControl
                     if (i == 1) cell.FontWeight = FontWeight.Bold;
                     Grid.SetColumn(cell, i); grid.Children.Add(cell);
                 }
-                stockRows.Children.Add(new Border { BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(0, 0, 0, 1), Child = grid });
+                stockRows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(0, 0, 0, 1), Child = grid });
             }
 
             var filteredHistory = historyPage.AsEnumerable();
@@ -177,7 +177,7 @@ public sealed class MedicineStockWindow : UserControl
                     var cell = new TextBlock { Text = values[i], Margin = new Thickness(6, 5), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
                     Grid.SetColumn(cell, i); grid.Children.Add(cell);
                 }
-                historyRows.Children.Add(new Border { BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(0, 0, 0, 1), Child = grid });
+                historyRows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(0, 0, 0, 1), Child = grid });
             }
             status.Text = $"{Tr.Loc.TranslateText("Stock lines")}: {currentStock.Count}  |  {Tr.Loc.TranslateText("Total quantity")}: {currentStock.Sum(s => s.Quantity):0.##}  |  {Tr.Loc.TranslateText("Movement records")}: {await db.MedicineStockMovements.CountAsync()}";
         }
