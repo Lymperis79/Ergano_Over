@@ -62,7 +62,12 @@ public static class AppearanceService
 
     public static void Choose(string? theme = null, string? accent = null, string? fontColor = null)
     {
-        if (theme != null && Presets.Any(p => p.Key == theme)) Theme = theme;
+        if (theme != null && Presets.Any(p => p.Key == theme))
+        {
+            Theme = theme;
+            // Switching themes always restores the matching readable default font.
+            FontColor = theme == "Light" ? "#111827" : "#FFFFFF";
+        }
         if (accent != null && Color.TryParse(accent, out _)) Accent = accent;
         if (fontColor != null && Color.TryParse(fontColor, out _)) FontColor = fontColor;
         Apply();
@@ -85,7 +90,15 @@ public static class AppearanceService
         // Keep Fluent controls (ComboBox, TextBox, calendar and popup surfaces) in sync with the selected palette.
         app.RequestedThemeVariant = Theme == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
         var accent = Color.Parse(Accent);
-        void Set(string key, Color color) => app.Resources[key] = new SolidColorBrush(color);
+        void Set(string key, Color color)
+        {
+            // Update existing shared brushes in place. Controls that already hold
+            // these brush instances then repaint immediately without being reopened.
+            if (app.Resources[key] is SolidColorBrush existing)
+                existing.Color = color;
+            else
+                app.Resources[key] = new SolidColorBrush(color);
+        }
         Set("WindowBrush", Color.Parse(preset.Window));
         Set("SidebarBrush", Color.Parse(preset.Sidebar));
         Set("PanelBrush", Color.Parse(preset.Panel));
@@ -93,7 +106,7 @@ public static class AppearanceService
         Set("HoverBrush", Color.Parse(preset.Hover));
         Set("LineBrush", Color.Parse(preset.Line));
         // A light background always uses black text for legibility, regardless of the saved font preference.
-        var effectiveFont = Theme == "Light" ? Colors.Black : Color.Parse(FontColor);
+        var effectiveFont = Color.Parse(FontColor);
         Set("ForegroundBrush", effectiveFont);
         Set("ListBackgroundBrush", Theme == "Light" ? Color.Parse(preset.Sidebar) : Color.Parse(preset.Panel));
         Set("SecondaryForegroundBrush", Theme == "Light" ? Color.Parse("#374151") : Mix(effectiveFont, Color.Parse(preset.Panel), .28));
