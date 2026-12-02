@@ -939,6 +939,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Browse…"] = "Αναζήτηση…",
         ["Automatic Backup"] = "Αυτόματο αντίγραφο ασφαλείας",
         ["Enable automatic backups"] = "Ενεργοποίηση αυτόματων αντιγράφων",
+        ["Number of backups to keep"] = "Αριθμός αντιγράφων που θα διατηρούνται",
                 ["Daily"] = "Καθημερινά",
         ["Weekly"] = "Εβδομαδιαία",
         ["Weekly day"] = "Ημέρα εβδομάδας",
