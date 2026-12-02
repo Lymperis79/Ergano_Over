@@ -46,11 +46,11 @@ public sealed class MedicineManagementWindow : UserControl
         previousPage.Click += async (_, _) => { if (currentPage > 1) { currentPage--; await LoadAsync(); } };
         nextPage.Click += async (_, _) => { if (currentPage < TotalPages) { currentPage++; await LoadAsync(); } };
 
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("320,180,*,90"), MinWidth = 850, Background = Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("320,180,*,90"), MinWidth = 850, MinHeight = 42, Margin = new Thickness(0, 0, 0, 3), Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray };
         string[] labels = { "Name", "Barcode", "Notes", "Edit" };
         for (int col=0;col<labels.Length;col++)
         {
-            var tb = new TextBlock { Text = Tr.Loc.TranslateText(labels[col]), FontWeight = FontWeight.Bold, Margin = new Thickness(9,8), VerticalAlignment = VerticalAlignment.Center };
+            var tb = new TextBlock { Text = Tr.Loc.TranslateText(labels[col]), FontWeight = FontWeight.Bold, FontSize = 12, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray, Margin = new Thickness(11,9), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(tb,col); header.Children.Add(tb);
         }
         var toolbar = new StackPanel { Orientation=Orientation.Horizontal, Spacing=8, Children={search,searchButton,newButton,import,export,refresh} };
@@ -132,8 +132,12 @@ public sealed class MedicineManagementWindow : UserControl
             loaded = await query.OrderBy(m => m.Name).ThenBy(m => m.Id)
                 .Skip((currentPage - 1) * PageSize).Take(PageSize).ToListAsync();
             rows.Children.Clear();
+            var rowIndex = 0;
             foreach(var medicine in loaded)
             {
+                var rowBackground = rowIndex++ % 2 == 0
+                    ? Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White
+                    : Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray;
                 var grid=new Grid { ColumnDefinitions=new ColumnDefinitions("320,180,*,90"), MinWidth=850 };
                 var values=new[]{medicine.Name,medicine.Barcode??"",medicine.Notes??""};
                 for(int col=0;col<values.Length;col++)
@@ -145,7 +149,7 @@ public sealed class MedicineManagementWindow : UserControl
                 editButton.Click += async (_,_)=>await EditMedicineAsync(medicine);
                 var buttons=new StackPanel { Orientation=Orientation.Horizontal, Spacing=5, Children={editButton} };
                 Grid.SetColumn(buttons,3);grid.Children.Add(buttons);
-                rows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush=Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness=new Thickness(0,0,0,1), Child=grid });
+                rows.Children.Add(new Border { Background = rowBackground, BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(5), Margin = new Thickness(1, 2), Padding = new Thickness(1), Child = grid });
             }
             status.Text = $"{Tr.Loc.TranslateText("Medicines")}: {totalCount} | {Tr.Loc.TranslateText("Shown")}: {loaded.Count}";
             pageInfo.Text = $"{Tr.Loc.TranslateText("Page")} {currentPage} / {TotalPages}";
