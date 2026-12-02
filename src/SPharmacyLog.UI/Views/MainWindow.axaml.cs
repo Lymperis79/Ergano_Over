@@ -3951,7 +3951,7 @@ public partial class MainWindow : Window
         var muted = ThemeBrush("SecondaryForegroundBrush");
         var panelBrush = ThemeBrush("CardBrush");
         var panelBorder = ThemeBrush("LineBrush");
-        var accent = new SolidColorBrush(Color.Parse("#55B7E8"));
+        var accent = ThemeBrush("AccentBrush");
         var customerName = string.IsNullOrWhiteSpace(customer.FullName)
             ? $"{customer.FirstName} {customer.Surname}".Trim()
             : customer.FullName;
@@ -4047,14 +4047,14 @@ public partial class MainWindow : Window
         {
             ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Auto),
             ColumnSpacing = 16,
-            Background = new SolidColorBrush(Color.Parse("#193A54")),
+            Background = ThemeBrush("CardBrush"),
             Children = { heroInfo, statusControl }
         };
         Grid.SetColumn(statusControl, 1);
         var heroPanel = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#193A54")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2E6688")),
+            Background = ThemeBrush("CardBrush"),
+            BorderBrush = ThemeBrush("LineBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(15),
             Padding = new Thickness(16, 14),
@@ -4088,7 +4088,7 @@ public partial class MainWindow : Window
             Width = 54,
             Height = 54,
             CornerRadius = new CornerRadius(27),
-            Background = new SolidColorBrush(Color.Parse("#285777")),
+            Background = ThemeBrush("AccentSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
