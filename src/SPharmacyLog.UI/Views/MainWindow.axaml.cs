@@ -2195,32 +2195,67 @@ public partial class MainWindow : Window
             return;
         }
 
-        activeNavigationKey = MenuCustomers;
-        UpdateActiveNavigationVisual();
+        // Resolve the customer directly by its stable internal ID before
+        // navigating. The visible customer list is intentionally capped at
+        // 250 rows, so the target may not be present in its normal results.
+        await using var db = new PharmacyDbContext(PharmacyDb.Options());
+        var customer = await db.Customers.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == customerId);
+        if (customer is null)
+        {
+            SetActivityStatus(Tr.Loc.TranslateText("The customer linked to this borrowing could not be found."));
+            return;
+        }
+
+        // Prevent ShowCustomers from starting its normal background search;
+        // this navigation performs one controlled search below.
+        skipNextCustomerSearch = true;
         ShowCustomers();
 
-        // The dashboard list can include inactive customers too.
-        if (showInactiveCustomersCheckBox is not null)
-            showInactiveCustomersCheckBox.IsChecked = true;
+        activeNavigationKey = MenuCustomers;
+        UpdateActiveNavigationVisual();
 
+        // Include inactive customers without triggering a second overlapping
+        // search from the checkbox change event.
+        suppressCustomerFilterChanged = true;
+        showInactiveCustomersCheckBox.IsChecked = true;
+        suppressCustomerFilterChanged = false;
         await SearchCustomersAsync();
+
         var customerItem = customerList.Items
             .OfType<CustomerListItem>()
-            .FirstOrDefault(item => item.Id == customerId);
+            .FirstOrDefault(item => item.Id == customer.Id);
+
+        // SearchCustomersAsync returns at most 250 rows. Add the requested
+        // customer explicitly when it is outside that result window.
         if (customerItem is null)
-            return;
+        {
+            var displayName = string.IsNullOrWhiteSpace(customer.FullName)
+                ? $"{customer.FirstName} {customer.Surname}".Trim()
+                : customer.FullName.Trim();
+            customerItem = new CustomerListItem(customer.Id,
+                $"{(string.IsNullOrWhiteSpace(customer.Amka) ? "—" : customer.Amka)} | {displayName}");
+
+            customerList.ItemsSource = customerList.Items
+                .OfType<CustomerListItem>()
+                .Append(customerItem)
+                .ToList();
+        }
 
         suppressCustomerSelectionChanged = true;
         customerList.SelectedItem = customerItem;
         suppressCustomerSelectionChanged = false;
 
-        await LoadCustomerAsync(customerId);
+        await LoadCustomerAsync(customer.Id);
         await RefreshCustomerWorkspaceAsync();
 
+        // Select the Borrowings tab by its stable position, not its translated
+        // header text, so this also works when the application is in Greek.
         var borrowingsTab = customerTabs.Items
             .OfType<TabItem>()
-            .FirstOrDefault(tab => string.Equals(tab.Header?.ToString(), "Borrowings", StringComparison.OrdinalIgnoreCase));
-        if (borrowingsTab is not null && borrowingsTab.IsVisible)
+            .FirstOrDefault(tab => tab.IsVisible &&
+                (tab.Header?.ToString() is "Borrowings" or "Δανεισμοί"));
+        if (borrowingsTab is not null)
             customerTabs.SelectedItem = borrowingsTab;
     }
 
