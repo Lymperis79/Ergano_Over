@@ -11,7 +11,7 @@ namespace SPharmacyLog.UI.Views;
 public sealed class CompanySettingsWindow : UserControl
 {
     public event Action? SettingsSaved;
-    private readonly TextBlock saveStatus = new() { Foreground = Brushes.LightGray };
+    private readonly TextBlock saveStatus = new() { Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray };
     private readonly TextBox companyName;
     private readonly Image logoPreview;
     private byte[]? selectedLogo;
@@ -21,7 +21,7 @@ public sealed class CompanySettingsWindow : UserControl
     public CompanySettingsWindow()
     {
         var settings = CompanySettingsService.Load();
-        Background = new SolidColorBrush(Color.Parse("#202733"));
+        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Transparent;
 
         companyName = new TextBox
         {
