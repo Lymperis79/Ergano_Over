@@ -214,7 +214,7 @@ public sealed class ReportsWindow : UserControl
         {
             Padding = new Thickness(14),
             Background = Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray,
-            BorderBrush = new SolidColorBrush(Color.Parse("#303B4A")),
+            BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Child = new StackPanel
@@ -439,7 +439,7 @@ public sealed class ReportsWindow : UserControl
                 Padding = new Thickness(isIndented ? 12 : 10, isSection ? 9 : 7),
                 Margin = new Thickness(0, 1),
                 CornerRadius = new CornerRadius(6),
-                Background = new SolidColorBrush(Color.Parse(background)),
+                Background = background,
                 BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray,
                 BorderThickness = new Thickness(isSection ? 1 : 0),
                 Child = text
