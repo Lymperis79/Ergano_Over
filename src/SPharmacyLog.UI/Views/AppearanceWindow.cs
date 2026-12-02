@@ -24,7 +24,7 @@ public sealed class AppearanceWindow : Window
         var themes = new WrapPanel();
         foreach (var preset in AppearanceService.Presets)
         {
-            var button = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(preset.Key), Padding = new Thickness(12, 8), MinWidth = 105, Margin = new Thickness(4) };
+            var button = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText(preset.Key), Padding = new Thickness(12, 8), MinWidth = 105, MinHeight = 38, Margin = new Thickness(4), Background = new SolidColorBrush(Color.Parse(preset.Window)), Foreground = new SolidColorBrush(Color.Parse(preset.Key == "Light" ? "#111827" : "#FFFFFF")), BorderBrush = Application.Current?.Resources["AccentBrush"] as IBrush ?? Brushes.Gray, BorderThickness = new Thickness(1) };
             button.Click += (_, _) => AppearanceService.Choose(theme: preset.Key);
             themes.Children.Add(button);
         }
@@ -35,7 +35,7 @@ public sealed class AppearanceWindow : Window
         {
             var color = Color.Parse(hex);
             var swatch = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(color), BorderBrush = new SolidColorBrush(Color.Parse("#D5DEE8")), BorderThickness = new Thickness(1) };
-            var button = new Button { Content = swatch, Padding = new Thickness(3), Background = Brushes.Transparent, BorderThickness = new Thickness(1), Margin = new Thickness(5) };
+            var button = new Button { Content = swatch, Padding = new Thickness(3), Background = Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.Transparent, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray, BorderThickness = new Thickness(1), Margin = new Thickness(5) };
             button.Click += (_, _) => AppearanceService.Choose(accent: hex);
             accents.Children.Add(button);
         }
@@ -51,7 +51,7 @@ public sealed class AppearanceWindow : Window
         }
         root.Children.Add(fontColors);
         root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("The Light background always switches text to black automatically for readability."), TextWrapping = TextWrapping.Wrap, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray });
-        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Changes apply immediately and are saved on this computer."), TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#A9B7C8")) });
+        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Changes apply immediately and are saved on this computer."), TextWrapping = TextWrapping.Wrap, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         var reset = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Reset defaults") };
         reset.Click += (_, _) => AppearanceService.Reset();
