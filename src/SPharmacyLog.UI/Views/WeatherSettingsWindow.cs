@@ -9,14 +9,14 @@ namespace SPharmacyLog.UI.Views;
 public sealed class WeatherSettingsWindow : UserControl
 {
     public event Action? SettingsSaved;
-    private readonly TextBlock saveStatus = new() { Foreground = Brushes.LightGray };
+    private readonly TextBlock saveStatus = new() { Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray };
     private readonly TextBox location;
     private readonly CheckBox showLocation, temperature, condition, feelsLike, humidity, wind;
 
     public WeatherSettingsWindow()
     {
         var settings = WeatherSettingsService.Load();
-        Background = new SolidColorBrush(Color.Parse("#202733"));
+        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Transparent;
 
         location = new TextBox { Text = settings.Location, PlaceholderText = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("City, country or latitude, longitude"), MinHeight = 38 };
         showLocation = Check(SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show location"), settings.ShowLocation);
