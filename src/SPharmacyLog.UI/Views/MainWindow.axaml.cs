@@ -1310,8 +1310,14 @@ public partial class MainWindow : Window
                             Padding = new Thickness(4, 3),
                             HorizontalContentAlignment = HorizontalAlignment.Stretch,
                             HorizontalAlignment = HorizontalAlignment.Stretch,
-                            Background = ThemeBrush("PanelBrush"),
-                            BorderBrush = ThemeBrush("LineBrush"),
+                            // Use a clearer blue-slate surface for prescriptions in dark
+                            // palettes while preserving the existing light appearance.
+                            Background = AppearanceService.Theme == "Light"
+                                ? ThemeBrush("PanelBrush")
+                                : new SolidColorBrush(Color.Parse("#34465B")),
+                            BorderBrush = AppearanceService.Theme == "Light"
+                                ? ThemeBrush("LineBrush")
+                                : new SolidColorBrush(Color.Parse("#526A82")),
                             BorderThickness = new Thickness(1),
                             Content = new StackPanel
                             {
