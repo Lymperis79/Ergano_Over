@@ -40,22 +40,7 @@
     </Style>
     <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
-    </Style>
-    <Style Selector="DataGridColumnHeader">
-      <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-    </Style>
-    <Style Selector="DataGridCell">
-      <Setter Property="Background" Value="{DynamicResource ListBackgroundBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-    </Style>
-    <Style Selector="DataGridRow">
-      <Setter Property="Background" Value="{DynamicResource ListBackgroundBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
-    </Style>
-    <Style Selector="TextBox">
+    </Style><Style Selector="TextBox">
       <Setter Property="CornerRadius" Value="6"/>
       <Setter Property="Padding" Value="10,8"/>
       <Setter Property="MinHeight" Value="38"/>
