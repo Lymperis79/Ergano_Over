@@ -88,6 +88,8 @@ public partial class MainWindow : Window
     private const string MenuDatabaseSynchronization = "DatabaseSynchronization";
     private const string MenuUsers = "Users";
     private const string MenuDatabaseBackup = "DatabaseBackup";
+    private static IBrush ThemeBrush(string key) => Application.Current?.Resources[key] as IBrush ?? Brushes.Transparent;
+
     private static readonly (string Key, string LabelKey)[] ConfigurableMenus =
     {
         (MenuDashboard, "Dashboard"),
@@ -356,9 +358,9 @@ public partial class MainWindow : Window
         showingExpiryCalendar = false;
         var root = new StackPanel { Margin = new Thickness(22), Spacing = 14 };
         root.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Dashboard"), FontSize = 25, FontWeight = FontWeight.Bold });
-        root.Children.Add(new TextBlock { Text = DateTime.Today.ToString("dddd, dd MMMM yyyy"), Foreground = Brushes.LightGray });
+        root.Children.Add(new TextBlock { Text = DateTime.Today.ToString("dddd, dd MMMM yyyy"), Foreground = ThemeBrush("SecondaryForegroundBrush") });
 
-        var weatherRow = new Grid { ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Auto), Background = new SolidColorBrush(Color.Parse("#202733")), Margin = new Thickness(0, 2, 0, 4) };
+        var weatherRow = new Grid { ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Auto), Background = ThemeBrush("CardBrush"), Margin = new Thickness(0, 2, 0, 4) };
         var weatherText = new TextBlock { Text = Tr.Loc.TranslateText("Weather: loading…"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 12) };
         var weatherRefresh = new Button { Content = "↻", Margin = new Thickness(6), VerticalAlignment = VerticalAlignment.Center };
         weatherRow.Children.Add(weatherText);
@@ -395,7 +397,7 @@ public partial class MainWindow : Window
                         FontSize = 18,
                         FontWeight = FontWeight.SemiBold,
                         VerticalAlignment = VerticalAlignment.Center,
-                        Foreground = Brushes.White
+                        Foreground = ThemeBrush("ForegroundBrush")
                     }
                 }
             };
@@ -406,10 +408,10 @@ public partial class MainWindow : Window
         {
             var body = new StackPanel { Spacing = 5, Children =
             {
-                new TextBlock { Text = Tr.Loc.TranslateText(label), Foreground = Brushes.LightGray, FontSize = 13 },
+                new TextBlock { Text = Tr.Loc.TranslateText(label), Foreground = ThemeBrush("SecondaryForegroundBrush"), FontSize = 13 },
                 value
             }};
-            var card = new Border { Background = new SolidColorBrush(Color.Parse("#202733")), BorderBrush = new SolidColorBrush(Color.Parse(accent)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(18), Margin = new Thickness(4), Child = body };
+            var card = new Border { Background = ThemeBrush("CardBrush"), BorderBrush = new SolidColorBrush(Color.Parse(accent)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(18), Margin = new Thickness(4), Child = body };
             Control surface = card;
             if (onClick is not null)
             {
@@ -735,7 +737,7 @@ public partial class MainWindow : Window
             Grid.SetColumn(statusButton, 1);
             notesStack.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#1D2B3B")),
+                Background = ThemeBrush("PanelBrush"),
                 BorderBrush = new SolidColorBrush(Color.Parse("#3A536B")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
@@ -1224,10 +1226,8 @@ public partial class MainWindow : Window
                         pair.Value.BorderThickness = pair.Key == date ? new Thickness(2) : new Thickness(1);
                         pair.Value.BorderBrush = pair.Key == date
                             ? new SolidColorBrush(Color.Parse("#21A1D8"))
-                            : new SolidColorBrush(Color.Parse("#34495E"));
-                        pair.Value.Background = pair.Key == date
-                            ? new SolidColorBrush(Color.Parse("#243C52"))
-                            : new SolidColorBrush(Color.Parse("#172536"));
+                            : ThemeBrush("LineBrush");
+                        pair.Value.Background = pair.Key == date ? ThemeBrush("NavActiveBrush") : ThemeBrush("ListBackgroundBrush");
                     }
                     await LoadSelectedDayAsync();
                 };
@@ -1278,9 +1278,7 @@ public partial class MainWindow : Window
                                 pair.Value.BorderBrush = pair.Key == date
                                     ? new SolidColorBrush(Color.Parse("#21A1D8"))
                                     : new SolidColorBrush(Color.Parse("#34495E"));
-                                pair.Value.Background = pair.Key == date
-                                    ? new SolidColorBrush(Color.Parse("#243C52"))
-                                    : new SolidColorBrush(Color.Parse("#172536"));
+                                pair.Value.Background = pair.Key == date ? ThemeBrush("NavActiveBrush") : ThemeBrush("ListBackgroundBrush");
                             }
                             await LoadSelectedDayAsync();
                             await OpenCalendarNoteEditorAsync(date, note);
@@ -1351,9 +1349,7 @@ public partial class MainWindow : Window
                     BorderBrush = date == SelectedCalendarDate
                         ? new SolidColorBrush(Color.Parse("#21A1D8"))
                         : new SolidColorBrush(Color.Parse("#34495E")),
-                    Background = date == SelectedCalendarDate
-                        ? new SolidColorBrush(Color.Parse("#243C52"))
-                        : new SolidColorBrush(Color.Parse("#172536")),
+                    Background = date == SelectedCalendarDate ? ThemeBrush("NavActiveBrush") : ThemeBrush("ListBackgroundBrush"),
                     Child = dayContent
                 };
                 dateCellBorder.AddHandler(InputElement.PointerPressedEvent, async (_, e) =>
@@ -1770,7 +1766,7 @@ public partial class MainWindow : Window
         };
         var noteFooter = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#172331")),
+            Background = ThemeBrush("PanelBrush"),
             BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
             BorderThickness = new Thickness(1, 1, 0, 0),
             Padding = new Thickness(16, 10),
@@ -2379,7 +2375,7 @@ public partial class MainWindow : Window
             IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
             MinHeight = 48, MaxHeight = 75, FontFamily = new FontFamily("Consolas")
         };
-        var scanStatus = new TextBlock { Text = isEdit ? "The original serialized pack scan is retained unchanged." : "Ready for a GS1 DataMatrix scan.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray };
+        var scanStatus = new TextBlock { Text = isEdit ? "The original serialized pack scan is retained unchanged." : "Ready for a GS1 DataMatrix scan.", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") };
         DateTime? scanCapturedAtUtc = null;
         var scanDateText = new TextBox
         {
@@ -3298,7 +3294,7 @@ public partial class MainWindow : Window
                 FontWeight = FontWeight.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Brushes.White
+                Foreground = ThemeBrush("ForegroundBrush")
             }
         };
         identityRow.Children.Add(avatar);
