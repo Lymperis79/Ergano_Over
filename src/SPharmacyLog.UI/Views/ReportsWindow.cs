@@ -674,7 +674,6 @@ public sealed class ReportsWindow : UserControl
         }
 
         decimal grandBalance = 0;
-        decimal grandPayments = 0;
         var displayedCustomerCount = 0;
         foreach (var customer in customers)
         {
@@ -697,7 +696,6 @@ public sealed class ReportsWindow : UserControl
 
             displayedCustomerCount++;
             grandBalance += balance;
-            grandPayments += paid;
 
             customerSummaryLines.Add($"{customer.CustomerNumber} | {customer.FullName} | {Tr.Loc.TranslateText("Total charges")}: {charges:C} | {Tr.Loc.TranslateText("Total payments")}: {paid:C} | {Tr.Loc.TranslateText("Balance owed")}: {balance:C}");
 
@@ -734,7 +732,7 @@ public sealed class ReportsWindow : UserControl
             return;
         }
 
-        summary.Text = $"{Tr.Loc.TranslateText("Customers")}: {displayedCustomerCount}    |    {Tr.Loc.TranslateText("Payments received")}: {grandPayments:C}    |    {Tr.Loc.TranslateText("Total balance owed")}: {grandBalance:C}";
+        summary.Text = $"{Tr.Loc.TranslateText("Total balance owed")}: {grandBalance:C}";
         currentReportLines = customerSummaryLines.ToList();
         if (showCustomerDetails.IsChecked == true)
             currentReportLines.AddRange(customerDetailLines);
