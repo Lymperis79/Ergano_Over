@@ -16,7 +16,7 @@ public sealed class MedicineManagementWindow : UserControl
 {
     private readonly TextBox search = new() { MinWidth = 260, PlaceholderText = "Search medicine..." };
     private readonly StackPanel rows = new() { Spacing = 4 };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray };
     private readonly TextBlock pageInfo = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button previousPage = new() { Content = Tr.Loc.TranslateText("Previous"), MinWidth = 90 };
     private readonly Button nextPage = new() { Content = Tr.Loc.TranslateText("Next"), MinWidth = 90 };
@@ -55,7 +55,7 @@ public sealed class MedicineManagementWindow : UserControl
         }
         var toolbar = new StackPanel { Orientation=Orientation.Horizontal, Spacing=8, Children={search,searchButton,newButton,import,export,refresh} };
         var pager = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Children = { previousPage, pageInfo, nextPage } };
-        var listArea = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 8, Children = { header, new ScrollViewer { Content=rows, VerticalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto }, pager } };
+        var listArea = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 8, Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, Children = { header, new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), Child = new ScrollViewer { Content=rows, VerticalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }, pager } };
         Grid.SetRow(listArea.Children[1], 1); Grid.SetRow(listArea.Children[2], 2);
         var pageHeader = new Grid
         {
@@ -145,7 +145,7 @@ public sealed class MedicineManagementWindow : UserControl
                 editButton.Click += async (_,_)=>await EditMedicineAsync(medicine);
                 var buttons=new StackPanel { Orientation=Orientation.Horizontal, Spacing=5, Children={editButton} };
                 Grid.SetColumn(buttons,3);grid.Children.Add(buttons);
-                rows.Children.Add(new Border { BorderBrush=Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness=new Thickness(0,0,0,1), Child=grid });
+                rows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush=Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness=new Thickness(0,0,0,1), Child=grid });
             }
             status.Text = $"{Tr.Loc.TranslateText("Medicines")}: {totalCount} | {Tr.Loc.TranslateText("Shown")}: {loaded.Count}";
             pageInfo.Text = $"{Tr.Loc.TranslateText("Page")} {currentPage} / {TotalPages}";
