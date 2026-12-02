@@ -3,6 +3,7 @@
     <SolidColorBrush x:Key="WindowBrush" Color="#151922"/>
     <SolidColorBrush x:Key="ForegroundBrush" Color="#E7EDF5"/>
     <SolidColorBrush x:Key="SecondaryForegroundBrush" Color="#A9B7C8"/>
+    <SolidColorBrush x:Key="ListBackgroundBrush" Color="#171E28"/>
     <SolidColorBrush x:Key="SidebarBrush" Color="#11151C"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#202733"/>
     <SolidColorBrush x:Key="CardBrush" Color="#202733"/>
@@ -53,7 +54,7 @@
     </Style>
     <!-- Shared list styling keeps list-based screens consistent across the application. -->
     <Style Selector="ListBox">
-      <Setter Property="Background" Value="#171E28"/>
+      <Setter Property="Background" Value="{DynamicResource ListBackgroundBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="5"/>
@@ -63,7 +64,7 @@
       <Setter Property="Padding" Value="10,8"/>
       <Setter Property="Margin" Value="1,2"/>
       <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Foreground" Value="#E1E8F0"/>
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     </Style>
     <Style Selector="ListBoxItem:pointerover">
