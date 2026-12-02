@@ -15,7 +15,8 @@ public sealed class DatabaseBackupView : UserControl
     private readonly CheckBox automaticBox = new() { Content = "Enable automatic backups" };
     private readonly ComboBox frequencyBox = new() { Width = 160 };
     private readonly ComboBox weekdayBox = new() { Width = 160 };
-    private readonly TextBox timeBox = new() { Width = 100, Text = "03:00" };
+    private readonly TextBox timeBox = new() { Width = 140, Text = "03:00", HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBox backupsToKeepBox = new() { Width = 100, Text = "10", HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock statusText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock lastBackupText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button backupButton = new() { Content = "Backup Now" };
@@ -77,10 +78,41 @@ public sealed class DatabaseBackupView : UserControl
 
         var automaticCard = Card("Automatic Backup");
         automaticCard.Children.Add(automaticBox);
-        var frequencyRow = Labeled("Frequency", frequencyBox);
-        automaticCard.Children.Add(frequencyRow);
-        automaticCard.Children.Add(Labeled("Weekly day", weekdayBox));
-        automaticCard.Children.Add(Labeled("Time (24-hour HH:mm)", timeBox));
+        backupsToKeepBox.Text = service.BackupsToKeep.ToString();
+        frequencyBox.MinWidth = 220;
+        weekdayBox.MinWidth = 220;
+        frequencyBox.HorizontalAlignment = HorizontalAlignment.Left;
+        weekdayBox.HorizontalAlignment = HorizontalAlignment.Left;
+        var scheduleGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("190,*"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"),
+            ColumnSpacing = 14,
+            RowSpacing = 10,
+            MaxWidth = 620
+        };
+        void AddSettingRow(int row, string label, Control control)
+        {
+            var caption = new TextBlock { Text = Tr.Loc.TranslateText(label), VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetRow(caption, row);
+            scheduleGrid.Children.Add(caption);
+            Grid.SetRow(control, row);
+            Grid.SetColumn(control, 1);
+            scheduleGrid.Children.Add(control);
+        }
+        AddSettingRow(0, "Frequency", frequencyBox);
+        var weeklyDayLabel = new TextBlock { Text = Tr.Loc.TranslateText("Weekly day"), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetRow(weeklyDayLabel, 1);
+        scheduleGrid.Children.Add(weeklyDayLabel);
+        Grid.SetRow(weekdayBox, 1);
+        Grid.SetColumn(weekdayBox, 1);
+        scheduleGrid.Children.Add(weekdayBox);
+        AddSettingRow(2, "Time (24-hour HH:mm)", timeBox);
+        AddSettingRow(3, "Number of backups to keep", backupsToKeepBox);
+        automaticCard.Children.Add(scheduleGrid);
+        void UpdateWeeklyDayVisibility() => weeklyDayLabel.IsVisible = frequencyBox.SelectedIndex == 1;
+        frequencyBox.SelectionChanged += (_, _) => UpdateWeeklyDayVisibility();
+        UpdateWeeklyDayVisibility();
         var save = new Button { Content = "Save Automatic Backup Settings", HorizontalAlignment = HorizontalAlignment.Left };
         save.Click += (_, _) =>
         {
@@ -89,7 +121,8 @@ public sealed class DatabaseBackupView : UserControl
                 service.SaveSettings(automaticBox.IsChecked == true, folderBox.Text ?? string.Empty,
                     frequencyBox.SelectedIndex == 1 ? "Weekly" : "Daily",
                     weekdayBox.SelectedIndex >= 0 ? (DayOfWeek)weekdayBox.SelectedIndex : DayOfWeek.Sunday,
-                    timeBox.Text ?? "03:00");
+                    timeBox.Text ?? "03:00",
+                    int.TryParse(backupsToKeepBox.Text, out var keepCount) ? keepCount : 0);
                 statusText.Text = service.Status;
             }
             catch (Exception ex) { statusText.Text = "Could not save settings: " + ex.Message; }
