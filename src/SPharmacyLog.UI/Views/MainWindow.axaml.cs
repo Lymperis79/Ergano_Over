@@ -3222,7 +3222,27 @@ public partial class MainWindow : Window
             };
         }).ToList();
         subscriptionHistoryList.ItemsSource = executedSubscriptions.Select(x => $"{x.Title} | Last changed {ToLocalSubscriptionTime(x.LastModifiedAt):dd/MM/yyyy HH:mm}").ToList();
-        ledgerList.ItemsSource = ledger.Select(x => $"{DateTime.SpecifyKind(x.EntryDate, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy} | {x.Type} | {x.Amount:C} | {x.Description}").ToList();
+        ledgerList.ItemsSource = ledger.Select(x =>
+        {
+            var isPayment = x.Type == LedgerEntryType.Payment || x.Type == LedgerEntryType.Reversal;
+            var color = x.Type == LedgerEntryType.Charge ? "#D94B4B"
+                : x.Type == LedgerEntryType.Payment ? "#269B65"
+                : x.Type == LedgerEntryType.Reversal ? "#3987C9" : "#C58B3B";
+            var background = x.Type == LedgerEntryType.Charge ? "#24D94B4B"
+                : x.Type == LedgerEntryType.Payment ? "#24269B65"
+                : x.Type == LedgerEntryType.Reversal ? "#243987C9" : "#24C58B3B";
+            var rowText = $"{DateTime.SpecifyKind(x.EntryDate, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy} | {Tr.Loc.TranslateText(x.Type.ToString())} | {x.Amount:C} | {Tr.Loc.TranslateText(x.Description ?? string.Empty)}";
+            return (Control)new Border
+            {
+                Background = new SolidColorBrush(Color.Parse(background)),
+                BorderBrush = new SolidColorBrush(Color.Parse(color)),
+                BorderThickness = new Thickness(3, 0, 0, 0),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(9, 8),
+                Margin = new Thickness(2),
+                Child = new TextBlock { Text = rowText, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse(color)), FontWeight = FontWeight.SemiBold }
+            };
+        }).ToList();
         ApplyTranslations();
     }
 
