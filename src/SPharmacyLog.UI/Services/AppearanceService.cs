@@ -108,7 +108,13 @@ public static class AppearanceService
         // A light background always uses black text for legibility, regardless of the saved font preference.
         var effectiveFont = Color.Parse(FontColor);
         Set("ForegroundBrush", effectiveFont);
-        Set("ListBackgroundBrush", Theme == "Light" ? Color.Parse(preset.Sidebar) : Color.Parse(preset.Panel));
+        // Keep alternating list rows visibly distinct in dark themes as well.
+        // Previously ListBackgroundBrush and PanelBrush used the same color,
+        // so odd/even rows looked identical despite the alternating logic.
+        var listBackground = Theme == "Light"
+            ? Color.Parse(preset.Sidebar)
+            : Mix(Color.Parse(preset.Panel), Colors.Black, .18);
+        Set("ListBackgroundBrush", listBackground);
         Set("SecondaryForegroundBrush", Theme == "Light" ? Color.Parse("#374151") : Mix(effectiveFont, Color.Parse(preset.Panel), .28));
         Set("AccentBrush", accent);
         Set("AccentHoverBrush", Mix(accent, Colors.Black, .15));
