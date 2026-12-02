@@ -17,7 +17,7 @@ public sealed class AppearanceWindow : Window
         Height = 510;
         MinWidth = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.Parse("#151922"));
+        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.White;
         var root = new StackPanel { Margin = new Thickness(22), Spacing = 14 };
         root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Interface appearance"), FontSize = 20, FontWeight = FontWeight.SemiBold });
         root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Background style"), FontSize = 13, FontWeight = FontWeight.Bold });
@@ -50,7 +50,7 @@ public sealed class AppearanceWindow : Window
             fontColors.Children.Add(button);
         }
         root.Children.Add(fontColors);
-        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("The Light background always switches text to black automatically for readability."), TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#A9B7C8")) });
+        root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("The Light background always switches text to black automatically for readability."), TextWrapping = TextWrapping.Wrap, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray });
         root.Children.Add(new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Changes apply immediately and are saved on this computer."), TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#A9B7C8")) });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         var reset = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Reset defaults") };
