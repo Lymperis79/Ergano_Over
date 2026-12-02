@@ -57,7 +57,6 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
     public CustomerDatabaseSyncWindow()
     {
-        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Transparent;
 
         var root = new StackPanel { Margin = new Thickness(22), Spacing = 12 };
         root.Children.Add(new TextBlock { Text = T("Import customers from an external SQL Server"), FontSize = 22, FontWeight = FontWeight.Bold });
