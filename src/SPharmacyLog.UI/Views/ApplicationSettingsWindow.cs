@@ -10,7 +10,7 @@ namespace SPharmacyLog.UI.Views;
 public sealed class ApplicationSettingsWindow : UserControl
 {
     public event Action? SettingsSaved;
-    private readonly TextBlock saveStatus = new() { Foreground = Brushes.LightGray };
+    private readonly TextBlock saveStatus = new() { Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray };
     private readonly TextBlock transferStatus = new() { Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap };
     private readonly CheckBox showOfficialHolidays;
     private readonly bool allowTransfer;
@@ -20,7 +20,7 @@ public sealed class ApplicationSettingsWindow : UserControl
         allowTransfer = allowInstallationSettingsTransfer;
         transferStatus.IsVisible = allowTransfer;
         var settings = ApplicationSettingsService.Load();
-        Background = new SolidColorBrush(Color.Parse("#202733"));
+        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Transparent;
         showOfficialHolidays = new CheckBox { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show official Greek public holidays in the calendar"), IsChecked = settings.ShowOfficialHolidays };
         var save = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Save"), Classes = { "accent" }, MinWidth = 100 };
         save.Click += (_, _) =>
