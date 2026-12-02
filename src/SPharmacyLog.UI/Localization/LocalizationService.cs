@@ -979,7 +979,25 @@ public sealed class LocalizationService : ILocalizationService
         ["Light"] = "Ανοιχτό",
 
         ["Font color"] = "Χρώμα γραμματοσειράς",
-        ["The Light background always switches text to black automatically for readability."] = "Με το ανοιχτό φόντο, το κείμενο γίνεται αυτόματα μαύρο για καλύτερη αναγνωσιμότητα."
+        ["The Light background always switches text to black automatically for readability."] = "Με το ανοιχτό φόντο, το κείμενο γίνεται αυτόματα μαύρο για καλύτερη αναγνωσιμότητα.",
+        ["Currently borrowed"] = "Σε δανεισμό",
+        ["Active subscriptions"] = "Ενεργές συνδρομές",
+        ["Account balance"] = "Υπόλοιπο λογαριασμού",
+        ["Current borrowings"] = "Τρέχοντες δανεισμοί",
+        ["No active borrowings."] = "Δεν υπάρχουν ενεργοί δανεισμοί.",
+        ["No active subscriptions."] = "Δεν υπάρχουν ενεργές συνδρομές.",
+        ["records"] = "εγγραφές",
+        ["executed"] = "εκτελεσμένες",
+        ["Borrowed"] = "Δανείστηκε",
+        ["Due date"] = "Ημερομηνία επιστροφής",
+        ["Expiry date"] = "Ημερομηνία λήξης",
+        ["Insurance"] = "Ασφάλιση",
+        ["AMKA"] = "ΑΜΚΑ",
+        ["Customer number"] = "Αριθμός πελάτη",
+        ["Telephone"] = "Τηλέφωνο",
+        ["Mobile"] = "Κινητό",
+        ["Address"] = "Διεύθυνση",
+        ["Email"] = "Email"
 
     };
 
