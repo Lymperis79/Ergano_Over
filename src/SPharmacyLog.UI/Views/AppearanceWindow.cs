@@ -45,7 +45,7 @@ public sealed class AppearanceWindow : Window
         foreach (var hex in AppearanceService.FontColors)
         {
             var swatch = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(Color.Parse(hex)), BorderBrush = new SolidColorBrush(Color.Parse("#8A98A8")), BorderThickness = new Thickness(1) };
-            var button = new Button { Content = swatch, Padding = new Thickness(3), Margin = new Thickness(4) };
+            var button = new Button { Content = swatch, Padding = new Thickness(3), Margin = new Thickness(4), Background = Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.Transparent, BorderBrush = Application.Current?.Resources["AccentBrush"] as IBrush ?? Brushes.Gray, BorderThickness = new Thickness(1) };
             button.Click += (_, _) => AppearanceService.Choose(fontColor: hex);
             fontColors.Children.Add(button);
         }
