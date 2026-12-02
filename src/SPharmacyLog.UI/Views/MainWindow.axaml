@@ -29,7 +29,7 @@
             <ComboBoxItem Content="English"/>
             <ComboBoxItem Content="Ελληνικά"/>
           </ComboBox>
-          <Button Grid.Column="4" Content="Log out" Margin="8,0,0,0" Click="OnLogoutClick"/>
+          <Button Grid.Column="4" Content="Sign out" Classes="accent" MinWidth="96" MinHeight="38" Margin="8,0,0,0" Click="OnLogoutClick"/>
           <Button Grid.Column="3" Content="🎨" ToolTip.Tip="Appearance and accent colors" Margin="10,0,0,0" Click="OnAppearanceClick"/>
         </Grid>
       </Border>
