@@ -1,6 +1,8 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="SPharmacyLog.UI.App" RequestedThemeVariant="Dark">
   <Application.Resources>
     <SolidColorBrush x:Key="WindowBrush" Color="#151922"/>
+    <SolidColorBrush x:Key="ForegroundBrush" Color="#E7EDF5"/>
+    <SolidColorBrush x:Key="SecondaryForegroundBrush" Color="#A9B7C8"/>
     <SolidColorBrush x:Key="SidebarBrush" Color="#11151C"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#202733"/>
     <SolidColorBrush x:Key="CardBrush" Color="#202733"/>
@@ -18,7 +20,10 @@
     <FluentTheme/>
     <Style Selector="Window">
       <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
-      <Setter Property="Foreground" Value="#E7EDF5"/>
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
     </Style>
     <Style Selector="Button">
       <Setter Property="CornerRadius" Value="7"/>
