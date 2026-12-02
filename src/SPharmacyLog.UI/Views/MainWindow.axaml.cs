@@ -365,7 +365,7 @@ public partial class MainWindow : Window
         var weatherRefresh = new Button { Content = "↻", Margin = new Thickness(6), VerticalAlignment = VerticalAlignment.Center };
         weatherRow.Children.Add(weatherText);
         Grid.SetColumn(weatherRefresh, 1); weatherRow.Children.Add(weatherRefresh);
-        root.Children.Add(new Border { Child = weatherRow, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.Parse("#354152")) });
+        root.Children.Add(new Border { Child = weatherRow, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), BorderBrush = ThemeBrush("LineBrush") });
 
         void AddGroupHeader(string title, string symbol, string accent)
         {
@@ -468,7 +468,7 @@ public partial class MainWindow : Window
                 {
                     Text = Tr.Loc.TranslateText("No prescriptions found."),
                     Margin = new Thickness(12),
-                    Foreground = Brushes.LightGray
+                    Foreground = ThemeBrush("SecondaryForegroundBrush")
                 });
             }
             foreach (var subscription in subscriptions)
@@ -487,7 +487,7 @@ public partial class MainWindow : Window
                     Children =
                     {
                         new TextBlock { Text = subscription.Title, FontWeight = FontWeight.SemiBold },
-                        new TextBlock { Text = customerName, Foreground = Brushes.LightGray },
+                        new TextBlock { Text = customerName, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         new TextBlock
                         {
                             Text = $"{Tr.Loc.TranslateText("Expiry date")}: {subscription.ExpiryDate:dd/MM/yyyy}",
@@ -517,8 +517,8 @@ public partial class MainWindow : Window
                 row.Children.Add(edit);
                 list.Children.Add(new Border
                 {
-                    Background = new SolidColorBrush(Color.Parse("#202733")),
-                    BorderBrush = new SolidColorBrush(Color.Parse("#354152")),
+                    Background = ThemeBrush("CardBrush"),
+                    BorderBrush = ThemeBrush("LineBrush"),
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(8),
                     Padding = new Thickness(12),
@@ -569,7 +569,7 @@ public partial class MainWindow : Window
             };
             var list = new StackPanel { Spacing = 7 };
             if (borrowings.Count == 0)
-                list.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("No medicines are currently borrowed."), Margin = new Thickness(12), Foreground = Brushes.LightGray });
+                list.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("No medicines are currently borrowed."), Margin = new Thickness(12), Foreground = ThemeBrush("SecondaryForegroundBrush") });
 
             foreach (var borrowing in borrowings)
             {
@@ -582,12 +582,12 @@ public partial class MainWindow : Window
                     Children =
                     {
                         new TextBlock { Text = borrowing.MedicineName, FontWeight = FontWeight.SemiBold },
-                        new TextBlock { Text = $"{borrowing.Customer?.CustomerNumber} | {customerName}", Foreground = Brushes.LightGray },
+                        new TextBlock { Text = $"{borrowing.Customer?.CustomerNumber} | {customerName}", Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         new TextBlock { Text = $"{Tr.Loc.TranslateText("Qty")}: {borrowing.Quantity}    |    {Tr.Loc.TranslateText("Borrowed")}: {DateTime.SpecifyKind(borrowing.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm}", FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#75C8F2")) }
                     }
                 };
                 if (!string.IsNullOrWhiteSpace(borrowing.Notes))
-                    details.Children.Add(new TextBlock { Text = borrowing.Notes, FontSize = 12, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
+                    details.Children.Add(new TextBlock { Text = borrowing.Notes, FontSize = 12, Foreground = ThemeBrush("SecondaryForegroundBrush"), TextWrapping = TextWrapping.Wrap });
 
                 var itemLayout = new Grid
                 {
@@ -616,8 +616,8 @@ public partial class MainWindow : Window
 
                 list.Children.Add(new Border
                 {
-                    Background = new SolidColorBrush(Color.Parse("#202733")),
-                    BorderBrush = new SolidColorBrush(Color.Parse("#354152")),
+                    Background = ThemeBrush("CardBrush"),
+                    BorderBrush = ThemeBrush("LineBrush"),
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(8),
                     Padding = new Thickness(12),
@@ -668,8 +668,8 @@ public partial class MainWindow : Window
 
         var notesPanel = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#202733")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#354152")),
+            Background = ThemeBrush("CardBrush"),
+            BorderBrush = ThemeBrush("LineBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(16),
@@ -680,7 +680,7 @@ public partial class MainWindow : Window
         var notesLoading = new TextBlock
         {
             Text = Tr.Loc.TranslateText("Loading today's notes…"),
-            Foreground = Brushes.LightGray
+            Foreground = ThemeBrush("SecondaryForegroundBrush")
         };
         notesStack.Children.Add(notesLoading);
         root.Children.Add(notesPanel);
@@ -693,7 +693,7 @@ public partial class MainWindow : Window
         var todayNotes = await LoadDashboardNotesAsync();
         notesStack.Children.Remove(notesLoading);
         if (todayNotes.Count == 0)
-            notesStack.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("No notes for today."), Foreground = Brushes.LightGray });
+            notesStack.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("No notes for today."), Foreground = ThemeBrush("SecondaryForegroundBrush") });
         foreach (var note in todayNotes)
         {
             var details = new StackPanel
@@ -702,7 +702,7 @@ public partial class MainWindow : Window
                 Children =
                 {
                     new TextBlock { Text = note.Header, FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = note.Note, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray },
+                    new TextBlock { Text = note.Note, TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                     new TextBlock
                     {
                         Text = note.IsCompleted ? $"{Tr.Loc.TranslateText("Completed")} · {note.CompletedBy}" : Tr.Loc.TranslateText("Not completed"),
@@ -745,10 +745,10 @@ public partial class MainWindow : Window
                 Child = noteRow
             });
         }
-        var todayPanel = new Border { Background = new SolidColorBrush(Color.Parse("#202733")), BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16), Child = new StackPanel { Spacing = 7 } };
+        var todayPanel = new Border { Background = ThemeBrush("CardBrush"), BorderBrush = ThemeBrush("LineBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16), Child = new StackPanel { Spacing = 7 } };
         var todayStack = (StackPanel)todayPanel.Child!;
         todayStack.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Today's status"), FontSize = 17, FontWeight = FontWeight.SemiBold });
-        var todaySummary = new TextBlock { Text = "Loading today's activity…", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray };
+        var todaySummary = new TextBlock { Text = "Loading today's activity…", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") };
         todayStack.Children.Add(todaySummary);
         root.Children.Add(todayPanel);
 
@@ -1277,7 +1277,7 @@ public partial class MainWindow : Window
                                 pair.Value.BorderThickness = pair.Key == date ? new Thickness(2) : new Thickness(1);
                                 pair.Value.BorderBrush = pair.Key == date
                                     ? new SolidColorBrush(Color.Parse("#21A1D8"))
-                                    : new SolidColorBrush(Color.Parse("#34495E"));
+                                    : ThemeBrush("LineBrush");
                                 pair.Value.Background = pair.Key == date ? ThemeBrush("NavActiveBrush") : ThemeBrush("ListBackgroundBrush");
                             }
                             await LoadSelectedDayAsync();
@@ -1348,7 +1348,7 @@ public partial class MainWindow : Window
                     BorderThickness = date == SelectedCalendarDate ? new Thickness(2) : new Thickness(1),
                     BorderBrush = date == SelectedCalendarDate
                         ? new SolidColorBrush(Color.Parse("#21A1D8"))
-                        : new SolidColorBrush(Color.Parse("#34495E")),
+                        : ThemeBrush("LineBrush"),
                     Background = date == SelectedCalendarDate ? ThemeBrush("NavActiveBrush") : ThemeBrush("ListBackgroundBrush"),
                     Child = dayContent
                 };
@@ -1364,7 +1364,7 @@ public partial class MainWindow : Window
                             pair.Value.BorderThickness = pair.Key == date ? new Thickness(2) : new Thickness(1);
                             pair.Value.BorderBrush = pair.Key == date
                                 ? new SolidColorBrush(Color.Parse("#21A1D8"))
-                                : new SolidColorBrush(Color.Parse("#34495E"));
+                                : ThemeBrush("LineBrush");
                             pair.Value.Background = pair.Key == date
                                 ? new SolidColorBrush(Color.Parse("#243C52"))
                                 : new SolidColorBrush(Color.Parse("#172536"));
@@ -1478,7 +1478,7 @@ public partial class MainWindow : Window
                         {
                             Text = $"{(note.IsShared ? Tr.Loc.TranslateText("Visible to everyone") : Tr.Loc.TranslateText("Private note"))} · {note.CreatedBy} · {DateTime.SpecifyKind(note.CreatedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm}",
                             FontSize = 10,
-                            Foreground = Brushes.LightGray
+                            Foreground = ThemeBrush("SecondaryForegroundBrush")
                         }
                     }
                 };
@@ -1631,7 +1631,7 @@ public partial class MainWindow : Window
             Text = existing is null
                 ? $"{Tr.Loc.TranslateText("Date")}: {calendarDate:dd/MM/yyyy} · {Tr.Loc.TranslateText("Created by")}: {viewModel.User.Username}"
                 : $"{Tr.Loc.TranslateText("Created by")}: {existing.CreatedBy} · {DateTime.SpecifyKind(existing.CreatedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm}",
-            Foreground = Brushes.LightGray,
+            Foreground = ThemeBrush("SecondaryForegroundBrush"),
             FontSize = 11
         };
         var status = new TextBlock { Foreground = Brushes.Orange, TextWrapping = TextWrapping.Wrap };
@@ -1767,7 +1767,7 @@ public partial class MainWindow : Window
         var noteFooter = new Border
         {
             Background = ThemeBrush("PanelBrush"),
-            BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
+            BorderBrush = ThemeBrush("LineBrush"),
             BorderThickness = new Thickness(1, 1, 0, 0),
             Padding = new Thickness(16, 10),
             Child = new StackPanel
@@ -1937,7 +1937,7 @@ public partial class MainWindow : Window
             Children =
             {
                 new TextBlock { Text = Tr.Loc.TranslateText("Basket"), FontSize = 24, FontWeight = FontWeight.Bold },
-                new TextBlock { Text = Tr.Loc.TranslateText("Items returned from customers and waiting to be assigned again."), TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray },
+                new TextBlock { Text = Tr.Loc.TranslateText("Items returned from customers and waiting to be assigned again."), TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                 assign,
                 basketSearchBox,
                 basketList,
@@ -2335,7 +2335,7 @@ public partial class MainWindow : Window
             Children =
             {
                 new TextBlock { Text = "CUSTOMER MEDICINE BORROWINGS", FontSize = 18, FontWeight = FontWeight.Bold },
-                new TextBlock { Text = "Add a medicine or edit an existing borrowing. Scan a GS1 DataMatrix inside the editor when registering a serialized pack.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray },
+                new TextBlock { Text = "Add a medicine or edit an existing borrowing. Scan a GS1 DataMatrix inside the editor when registering a serialized pack.", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                 actions,
                 borrowingList,
                 selectedBorrowingLayout
@@ -2401,7 +2401,7 @@ public partial class MainWindow : Window
         parsedPanel.Children.Add(new TextBlock { Text = "Parsed fields — verify or correct before saving:", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 5, 0, 0) });
         void AddScanField(string label, Control control)
         {
-            parsedPanel.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Brushes.LightGray });
+            parsedPanel.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = ThemeBrush("SecondaryForegroundBrush") });
             parsedPanel.Children.Add(control);
         }
         AddScanField("GTIN (AI 01)", gtinInput);
@@ -2409,7 +2409,7 @@ public partial class MainWindow : Window
         AddScanField("Expiry date (AI 17)", expiryInput);
         AddScanField("Batch / Lot (AI 10)", lotInput);
         AddScanField("EOF / EAN-13", eofInput);
-        parsedPanel.Children.Add(new TextBlock { Text = "Raw barcode (GS separator shown as <GS>):", FontSize = 12, Foreground = Brushes.LightGray, Margin = new Thickness(0, 5, 0, 0) });
+        parsedPanel.Children.Add(new TextBlock { Text = "Raw barcode (GS separator shown as <GS>):", FontSize = 12, Foreground = ThemeBrush("SecondaryForegroundBrush"), Margin = new Thickness(0, 5, 0, 0) });
         parsedPanel.Children.Add(scanEcho);
         parsedPanel.Children.Add(scanStatus);
         scanInput.GotFocus += (_, _) => ActivateEnglishBarcodeKeyboard();
@@ -2483,7 +2483,7 @@ public partial class MainWindow : Window
         }
 
         var medicineNameGroup = new StackPanel { Spacing = 4, Margin = new Thickness(0, 3) };
-        medicineNameGroup.Children.Add(new TextBlock { Text = "Medicine name", Foreground = Brushes.LightGray, FontSize = 12 });
+        medicineNameGroup.Children.Add(new TextBlock { Text = "Medicine name", Foreground = ThemeBrush("SecondaryForegroundBrush"), FontSize = 12 });
         medicineNameGroup.Children.Add(medicineNameInput);
         form.Children.Add(medicineNameGroup);
 
@@ -2493,28 +2493,28 @@ public partial class MainWindow : Window
             ColumnSpacing = 10
         };
         var quantityGroup = new StackPanel { Spacing = 4, Margin = new Thickness(0, 3) };
-        quantityGroup.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Quantity"), Foreground = Brushes.LightGray, FontSize = 12 });
+        quantityGroup.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Quantity"), Foreground = ThemeBrush("SecondaryForegroundBrush"), FontSize = 12 });
         var quantityInput = new TextBox { Text = (existing?.Quantity ?? 1).ToString(), MinHeight = 36 };
         fields["Quantity"] = quantityInput;
         quantityGroup.Children.Add(quantityInput);
         primaryFields.Children.Add(quantityGroup);
 
         var scanDateGroup = new StackPanel { Spacing = 4, Margin = new Thickness(0, 3) };
-        scanDateGroup.Children.Add(new TextBlock { Text = "Scan / borrowing date", Foreground = Brushes.LightGray, FontSize = 12 });
+        scanDateGroup.Children.Add(new TextBlock { Text = "Scan / borrowing date", Foreground = ThemeBrush("SecondaryForegroundBrush"), FontSize = 12 });
         scanDateGroup.Children.Add(scanDateText);
         Grid.SetColumn(scanDateGroup, 1);
         primaryFields.Children.Add(scanDateGroup);
         form.Children.Add(primaryFields);
 
         var prescriptionNumberGroup = new StackPanel { Spacing = 4, Margin = new Thickness(0, 3) };
-        prescriptionNumberGroup.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Prescription No."), Foreground = Brushes.LightGray, FontSize = 12 });
+        prescriptionNumberGroup.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Prescription No."), Foreground = ThemeBrush("SecondaryForegroundBrush"), FontSize = 12 });
         var prescriptionNumberInput = new TextBox { Text = existing?.PrescriptionNumber ?? string.Empty, MinHeight = 36, PlaceholderText = Tr.Loc.TranslateText("Prescription No.") };
         fields["PrescriptionNumber"] = prescriptionNumberInput;
         prescriptionNumberGroup.Children.Add(prescriptionNumberInput);
         form.Children.Add(prescriptionNumberGroup);
 
         var noteGroup = new StackPanel { Spacing = 4, Margin = new Thickness(0, 3) };
-        noteGroup.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Notes"), Foreground = Brushes.LightGray, FontSize = 12 });
+        noteGroup.Children.Add(new TextBlock { Text = Tr.Loc.TranslateText("Notes"), Foreground = ThemeBrush("SecondaryForegroundBrush"), FontSize = 12 });
         var noteInput = new TextBox { Text = existing?.Notes ?? string.Empty, MinHeight = 36, Height = 36, AcceptsReturn = false, TextWrapping = TextWrapping.NoWrap, PlaceholderText = Tr.Loc.TranslateText("Notes") };
         fields["Notes"] = noteInput;
         noteGroup.Children.Add(noteInput);
@@ -2530,7 +2530,7 @@ public partial class MainWindow : Window
                 Text = existing!.SerializedPackScan is null
                     ? "This is a legacy borrowing. Its original barcode information is preserved."
                     : $"GS1 pack: GTIN {existing.SerializedPackScan.Gtin14} | Serial {existing.SerializedPackScan.SerialNumber}. The original scan is read-only.",
-                TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray
+                TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush")
             };
             form.Children.Add(scanInfo);
 
@@ -2538,7 +2538,7 @@ public partial class MainWindow : Window
             rawBarcodeGroup.Children.Add(new TextBlock
             {
                 Text = "Raw barcode",
-                Foreground = Brushes.LightGray,
+                Foreground = ThemeBrush("SecondaryForegroundBrush"),
                 FontSize = 12
             });
             rawBarcodeGroup.Children.Add(new TextBox
@@ -2955,12 +2955,12 @@ public partial class MainWindow : Window
                     Children =
                     {
                         new TextBlock { Text = "CUSTOMER MEDICINE & PRESCRIPTION HISTORY", FontSize = 18, FontWeight = FontWeight.Bold },
-                        new TextBlock { Text = "All borrowing records (including returned items) and prescriptions, ordered by date.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray },
+                        new TextBlock { Text = "All borrowing records (including returned items) and prescriptions, ordered by date.", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         customerHistorySearch,
                         customerHistoryList,
                         returnToBasket,
                         new TextBlock { Text = "PRESCRIPTION HISTORY", FontSize = 16, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 8, 0, 0) },
-                        new TextBlock { Text = "Prescription records are kept here and can be opened to review their history.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray },
+                        new TextBlock { Text = "Prescription records are kept here and can be opened to review their history.", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         subscriptionHistoryList
                     }
                 }
@@ -3273,7 +3273,7 @@ public partial class MainWindow : Window
         {
             Text = $"{Tr.Loc.TranslateText("Customer number")}: {customer.CustomerNumber}",
             FontSize = 13,
-            Foreground = Brushes.LightGray
+            Foreground = ThemeBrush("SecondaryForegroundBrush")
         });
         var identityRow = new Grid
         {
@@ -3333,7 +3333,7 @@ public partial class MainWindow : Window
                     Spacing = 4,
                     Children =
                     {
-                        new TextBlock { Text = $"{icon}  {Tr.Loc.TranslateText(label)}", FontSize = 11, Foreground = Brushes.LightGray },
+                        new TextBlock { Text = $"{icon}  {Tr.Loc.TranslateText(label)}", FontSize = 11, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         new TextBlock
                         {
                             Text = string.IsNullOrWhiteSpace(value) ? "—" : value,
@@ -3368,7 +3368,7 @@ public partial class MainWindow : Window
         {
             var card = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#202733")),
+                Background = ThemeBrush("CardBrush"),
                 BorderBrush = new SolidColorBrush(Color.Parse(accent)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(9),
@@ -3380,7 +3380,7 @@ public partial class MainWindow : Window
                     {
                         new TextBlock { Text = icon, FontSize = 19 },
                         new TextBlock { Text = value, FontSize = 22, FontWeight = FontWeight.Bold },
-                        new TextBlock { Text = Tr.Loc.TranslateText(label), FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap }
+                        new TextBlock { Text = Tr.Loc.TranslateText(label), FontSize = 11, Foreground = ThemeBrush("SecondaryForegroundBrush"), TextWrapping = TextWrapping.Wrap }
                     }
                 }
             };
@@ -3411,7 +3411,7 @@ public partial class MainWindow : Window
                 FontWeight = FontWeight.Bold
             });
             if (!string.IsNullOrWhiteSpace(subtitle))
-                section.Children.Add(new TextBlock { Text = subtitle, FontSize = 11, Foreground = Brushes.LightGray });
+                section.Children.Add(new TextBlock { Text = subtitle, FontSize = 11, Foreground = ThemeBrush("SecondaryForegroundBrush") });
             customerOverview.Children.Add(section);
         }
 
@@ -3441,7 +3441,7 @@ public partial class MainWindow : Window
             var info = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
             info.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap });
             foreach (var detail in details.Where(value => !string.IsNullOrWhiteSpace(value)))
-                info.Children.Add(new TextBlock { Text = detail, FontSize = 11, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
+                info.Children.Add(new TextBlock { Text = detail, FontSize = 11, Foreground = ThemeBrush("SecondaryForegroundBrush"), TextWrapping = TextWrapping.Wrap });
             Grid.SetColumn(info, 1);
             content.Children.Add(info);
             var statusText = new TextBlock
@@ -3474,7 +3474,7 @@ public partial class MainWindow : Window
                 Background = ThemeBrush("CardBrush"),
                 CornerRadius = new CornerRadius(9),
                 Padding = new Thickness(14),
-                Child = new TextBlock { Text = Tr.Loc.TranslateText(message), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap }
+                Child = new TextBlock { Text = Tr.Loc.TranslateText(message), Foreground = ThemeBrush("SecondaryForegroundBrush"), TextWrapping = TextWrapping.Wrap }
             });
         }
 
@@ -3681,7 +3681,7 @@ public partial class MainWindow : Window
         currentParsedPack = null;
         ClearGs1ParsedFields();
         gs1ScanStatus.Text = Tr.Loc.TranslateText("Ready for the next GS1 DataMatrix scan.");
-        gs1ScanStatus.Foreground = Brushes.Gray;
+        gs1ScanStatus.Foreground = ThemeBrush("SecondaryForegroundBrush");
         await RefreshCustomerWorkspaceAsync();
     }
 
@@ -3827,7 +3827,7 @@ public partial class MainWindow : Window
                 Content = new Border
                 {
                     Background = ThemeBrush("PanelBrush"),
-                    BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
+                    BorderBrush = ThemeBrush("LineBrush"),
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(14),
                     Padding = new Thickness(22),
@@ -3870,7 +3870,7 @@ public partial class MainWindow : Window
                                                 Text = Tr.Loc.TranslateText("Something went wrong"),
                                                 FontSize = 19,
                                                 FontWeight = FontWeight.Bold,
-                                                Foreground = Brushes.White
+                                                Foreground = ThemeBrush("ForegroundBrush")
                                             },
                                             new TextBlock
                                             {
@@ -3886,7 +3886,7 @@ public partial class MainWindow : Window
                             new Border
                             {
                                 Background = ThemeBrush("PanelBrush"),
-                                BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
+                                BorderBrush = ThemeBrush("LineBrush"),
                                 BorderThickness = new Thickness(1),
                                 CornerRadius = new CornerRadius(8),
                                 Padding = new Thickness(12),
@@ -3947,7 +3947,7 @@ public partial class MainWindow : Window
         var statusSelector = CreateSubscriptionStatusSelector(subscription.Status);
         var muted = ThemeBrush("SecondaryForegroundBrush");
         var panelBrush = ThemeBrush("CardBrush");
-        var panelBorder = new SolidColorBrush(Color.Parse("#34495E"));
+        var panelBorder = ThemeBrush("LineBrush");
         var accent = new SolidColorBrush(Color.Parse("#55B7E8"));
         var customerName = string.IsNullOrWhiteSpace(customer.FullName)
             ? $"{customer.FirstName} {customer.Surname}".Trim()
@@ -3980,7 +3980,7 @@ public partial class MainWindow : Window
                 Text = value,
                 FontSize = 20,
                 FontWeight = FontWeight.Bold,
-                Foreground = Brushes.White,
+                Foreground = ThemeBrush("ForegroundBrush"),
                 TextWrapping = TextWrapping.Wrap
             });
             stack.Children.Add(new TextBlock
@@ -4014,7 +4014,7 @@ public partial class MainWindow : Window
             Text = prescriptionNumber,
             FontSize = 30,
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
+            Foreground = ThemeBrush("ForegroundBrush"),
             TextWrapping = TextWrapping.Wrap
         });
         heroInfo.Children.Add(new TextBlock
@@ -4092,7 +4092,7 @@ public partial class MainWindow : Window
                 Text = string.IsNullOrWhiteSpace(initials) ? "?" : initials,
                 FontSize = 18,
                 FontWeight = FontWeight.Bold,
-                Foreground = Brushes.White,
+                Foreground = ThemeBrush("ForegroundBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             }
@@ -4669,7 +4669,7 @@ public partial class MainWindow : Window
         var typeDescription = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.LightGray,
+            Foreground = ThemeBrush("SecondaryForegroundBrush"),
             FontSize = 12,
             Margin = new Thickness(2, -2, 2, 4)
         };
@@ -4941,7 +4941,7 @@ public partial class MainWindow : Window
     private void AddCustomerField(Grid grid, string label, string key, int row, int column, int columnSpan = 1, bool multiline = false)
     {
         var panel = new StackPanel { Spacing = 4, Margin = new Thickness(5) };
-        panel.Children.Add(new TextBlock { Text = label, Foreground = Brushes.LightGray, FontSize = 12 });
+        panel.Children.Add(new TextBlock { Text = label, Foreground = ThemeBrush("SecondaryForegroundBrush"), FontSize = 12 });
         var box = new TextBox { PlaceholderText = label, MinHeight = multiline ? 75 : 34, AcceptsReturn = multiline, TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap };
         customerFields[key] = box; panel.Children.Add(box); Grid.SetRow(panel, row); Grid.SetColumn(panel, column); Grid.SetColumnSpan(panel, columnSpan); grid.Children.Add(panel);
     }
@@ -5116,7 +5116,7 @@ public partial class MainWindow : Window
         root.Children.Add(new TextBlock
         {
             Text = Tr.Loc.TranslateText("Create accounts, assign roles, choose visible workspace menus and manage access."),
-            Foreground = Brushes.LightGray,
+            Foreground = ThemeBrush("SecondaryForegroundBrush"),
             TextWrapping = TextWrapping.Wrap
         });
 
@@ -5143,7 +5143,7 @@ public partial class MainWindow : Window
             var card = new Border
             {
                 Background = ThemeBrush("PanelBrush"),
-                BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
+                BorderBrush = ThemeBrush("LineBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12)
@@ -5165,13 +5165,13 @@ public partial class MainWindow : Window
                 Text = allowedMenuCount >= ConfigurableMenus.Length
                     ? Tr.Loc.TranslateText("All workspace menus")
                     : string.Format(Tr.Loc.TranslateText("Menus: {0} selected"), allowedMenuCount),
-                Foreground = Brushes.LightGray,
+                Foreground = ThemeBrush("SecondaryForegroundBrush"),
                 FontSize = 11
             });
             info.Children.Add(new TextBlock
             {
                 Text = string.Format(Tr.Loc.TranslateText("Created {0}"), DateTime.SpecifyKind(user.CreatedAt, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm")),
-                Foreground = Brushes.Gray,
+                Foreground = ThemeBrush("SecondaryForegroundBrush"),
                 FontSize = 11
             });
             row.Children.Add(info);
@@ -5251,7 +5251,7 @@ public partial class MainWindow : Window
         menuPicker.Children.Add(new TextBlock
         {
             Text = Tr.Loc.TranslateText("Select the workspace and administrative shortcuts this user may access, including User Management."),
-            Foreground = Brushes.LightGray,
+            Foreground = ThemeBrush("SecondaryForegroundBrush"),
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap
         });
@@ -5300,13 +5300,13 @@ public partial class MainWindow : Window
                 Text = title,
                 FontSize = 15,
                 FontWeight = FontWeight.SemiBold,
-                Foreground = Brushes.White
+                Foreground = ThemeBrush("ForegroundBrush")
             });
             sectionContent.Children.Add(content);
             return new Border
             {
                 Background = ThemeBrush("PanelBrush"),
-                BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
+                BorderBrush = ThemeBrush("LineBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(14),
@@ -5382,7 +5382,7 @@ public partial class MainWindow : Window
         var footer = new Border
         {
             Background = ThemeBrush("PanelBrush"),
-            BorderBrush = new SolidColorBrush(Color.Parse("#34495E")),
+            BorderBrush = ThemeBrush("LineBrush"),
             BorderThickness = new Thickness(1, 1, 0, 0),
             Padding = new Thickness(16, 10),
             Child = actions
@@ -5633,7 +5633,7 @@ public partial class MainWindow : Window
             Text = Tr.Loc.TranslateText("The same GTIN and serial number already exist in the database. You are about to import a medicine package that has already been registered. Are you sure you want to continue?")
                 + $"\n\nGTIN-14: {gtin}\nSerial number: {serialNumber}",
             TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.White
+            Foreground = ThemeBrush("ForegroundBrush")
         };
         var yes = new Button
         {
@@ -5641,7 +5641,7 @@ public partial class MainWindow : Window
             MinWidth = 150,
             MinHeight = 38,
             Background = new SolidColorBrush(Color.Parse("#B91C1C")),
-            Foreground = Brushes.White
+            Foreground = ThemeBrush("ForegroundBrush")
         };
         var no = new Button
         {
