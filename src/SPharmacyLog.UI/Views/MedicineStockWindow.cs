@@ -46,16 +46,26 @@ public sealed class MedicineStockWindow : UserControl
         var historyHeader = HeaderGrid(new[] { "Date", "Medicine", "Action", "Qty / Count", "User", "Notes" }, "*,2*,*,*,*,2*");
         var stockSection = new StackPanel { Spacing = 5, Children = {
             new TextBlock { Text = Tr.Loc.TranslateText("CURRENT STOCK"), FontWeight = FontWeight.Bold, FontSize = 15 },
-            new Border { Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Child = stockHeader },
+            stockHeader,
             new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = new ScrollViewer { Content = stockRows, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }
         }};
         var historySection = new StackPanel { Spacing = 5, Children = {
             new TextBlock { Text = Tr.Loc.TranslateText("STOCK MOVEMENT HISTORY"), FontWeight = FontWeight.Bold, FontSize = 15 },
-            new Border { Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Child = historyHeader },
+            historyHeader,
             new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = new ScrollViewer { Content = historyRows, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }
         }};
-        var root = new Grid { Margin = new Thickness(18), RowDefinitions = new RowDefinitions("Auto,Auto,2*,2*,Auto"), RowSpacing = 10, Children = { heading, toolbar, stockSection, historySection, status } };
-        Grid.SetRow(toolbar, 1); Grid.SetRow(stockSection, 2); Grid.SetRow(historySection, 3); Grid.SetRow(status, 4);
+        // Keep the totals/status summary in its own card below the history list.
+        // This prevents it from visually running into the final movement rows.
+        var summary = new Border
+        {
+            Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray,
+            CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(12, 9),
+            Margin = new Thickness(0, 3, 0, 0),
+            Child = status
+        };
+        var root = new Grid { Margin = new Thickness(18), RowDefinitions = new RowDefinitions("Auto,Auto,2*,2*,Auto"), RowSpacing = 10, Children = { heading, toolbar, stockSection, historySection, summary } };
+        Grid.SetRow(toolbar, 1); Grid.SetRow(stockSection, 2); Grid.SetRow(historySection, 3); Grid.SetRow(summary, 4);
         Content = root;
         _ = LoadAsync();
     }
