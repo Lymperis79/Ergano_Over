@@ -110,7 +110,12 @@ public sealed class DatabaseBackupView : UserControl
         AddSettingRow(2, "Time (24-hour HH:mm)", timeBox);
         AddSettingRow(3, "Number of backups to keep", backupsToKeepBox);
         automaticCard.Children.Add(scheduleGrid);
-        void UpdateWeeklyDayVisibility() => weeklyDayLabel.IsVisible = frequencyBox.SelectedIndex == 1;
+        void UpdateWeeklyDayVisibility()
+        {
+            var isWeekly = frequencyBox.SelectedIndex == 1;
+            weeklyDayLabel.IsVisible = isWeekly;
+            weekdayBox.IsVisible = isWeekly;
+        }
         frequencyBox.SelectionChanged += (_, _) => UpdateWeeklyDayVisibility();
         UpdateWeeklyDayVisibility();
         var save = new Button { Content = "Save Automatic Backup Settings", HorizontalAlignment = HorizontalAlignment.Left };
