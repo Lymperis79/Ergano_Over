@@ -92,6 +92,7 @@ public static class AppearanceService
         // A light background always uses black text for legibility, regardless of the saved font preference.
         var effectiveFont = Theme == "Light" ? Colors.Black : Color.Parse(FontColor);
         Set("ForegroundBrush", effectiveFont);
+        Set("ListBackgroundBrush", Theme == "Light" ? Color.Parse("#F7F9FC") : Color.Parse("#171E28"));
         Set("SecondaryForegroundBrush", Theme == "Light" ? Color.Parse("#374151") : Mix(effectiveFont, Color.Parse(preset.Panel), .28));
         Set("AccentBrush", accent);
         Set("AccentHoverBrush", Mix(accent, Colors.Black, .15));
