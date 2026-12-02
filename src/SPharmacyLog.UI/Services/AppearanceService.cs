@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Styling;
 
 namespace SPharmacyLog.UI.Services;
 
@@ -81,6 +82,8 @@ public static class AppearanceService
         var app = Application.Current;
         if (app == null) return;
         var preset = Presets.First(p => p.Key == Theme);
+        // Keep Fluent controls (ComboBox, TextBox, calendar and popup surfaces) in sync with the selected palette.
+        app.RequestedThemeVariant = Theme == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
         var accent = Color.Parse(Accent);
         void Set(string key, Color color) => app.Resources[key] = new SolidColorBrush(color);
         Set("WindowBrush", Color.Parse(preset.Window));
