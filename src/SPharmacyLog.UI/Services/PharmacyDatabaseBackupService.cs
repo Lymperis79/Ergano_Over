@@ -74,7 +74,7 @@ public sealed class PharmacyDatabaseBackupService : IDisposable
             SaveLocked();
         }
         StatusChanged?.Invoke(this, EventArgs.Empty);
-        ConfigureWindowsTask(enabled, frequency, day, time);
+        ConfigureWindowsTask(enabled, frequency, day, parsedTime.ToString("HH:mm"));
         _ = CheckScheduleAsync();
     }
 
