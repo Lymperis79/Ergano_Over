@@ -190,15 +190,15 @@ public sealed class ReportsWindow : UserControl
             Text = Tr.Loc.TranslateText("Report summary"),
             FontSize = 12,
             FontWeight = FontWeight.Bold,
-            Foreground = new SolidColorBrush(Color.Parse("#9BA8B8"))
+            Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray
         });
         summaryContent.Children.Add(summary);
 
         var summaryCard = new Border
         {
             Padding = new Thickness(16),
-            Background = new SolidColorBrush(Color.Parse("#202733")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#354152")),
+            Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray,
+            BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Child = summaryContent
@@ -213,7 +213,7 @@ public sealed class ReportsWindow : UserControl
         var resultsCard = new Border
         {
             Padding = new Thickness(14),
-            Background = new SolidColorBrush(Color.Parse("#151B24")),
+            Background = Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray,
             BorderBrush = new SolidColorBrush(Color.Parse("#303B4A")),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
@@ -397,7 +397,7 @@ public sealed class ReportsWindow : UserControl
                 {
                     Height = 1,
                     Margin = new Thickness(0, 5),
-                    Background = new SolidColorBrush(Color.Parse("#344355"))
+                    Background = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray
                 });
                 continue;
             }
@@ -410,9 +410,11 @@ public sealed class ReportsWindow : UserControl
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = isSection ? 14 : isIndented ? 12 : 13,
                 FontWeight = isSection ? FontWeight.Bold : isIndented ? FontWeight.Normal : FontWeight.SemiBold,
-                Foreground = new SolidColorBrush(Color.Parse(isSection ? "#75C8F2" : isIndented ? "#C3CEDA" : "#F0F4F8"))
+                Foreground = Application.Current?.Resources[isSection ? "AccentBrush" : "ForegroundBrush"] as IBrush ?? Brushes.Black
             };
-            var background = isSection ? "#202F40" : (rowIndex++ % 2 == 0 ? "#1A2430" : "#17212C");
+            var background = isSection
+                ? (Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray)
+                : (Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White);
             if ((reportType.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "borrowed-customers" &&
                 borrowedCustomerLineIds.TryGetValue(line, out var customerId))
             {
@@ -421,8 +423,8 @@ public sealed class ReportsWindow : UserControl
                     Content = text,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Background = new SolidColorBrush(Color.Parse(background)),
-                    BorderBrush = new SolidColorBrush(Color.Parse("#344E66")),
+                    Background = background,
+                    BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray,
                     BorderThickness = new Thickness(1),
                     Padding = new Thickness(10, 7),
                     Margin = new Thickness(0, 1),
@@ -438,7 +440,7 @@ public sealed class ReportsWindow : UserControl
                 Margin = new Thickness(0, 1),
                 CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(Color.Parse(background)),
-                BorderBrush = new SolidColorBrush(Color.Parse(isSection ? "#344E66" : "#263443")),
+                BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray,
                 BorderThickness = new Thickness(isSection ? 1 : 0),
                 Child = text
             });
@@ -449,7 +451,7 @@ public sealed class ReportsWindow : UserControl
             resultsContent.Children.Add(new TextBlock
             {
                 Text = Tr.Loc.TranslateText("No report details available."),
-                Foreground = new SolidColorBrush(Color.Parse("#9BA8B8")),
+                Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray,
                 FontStyle = FontStyle.Italic,
                 Margin = new Thickness(8)
             });
@@ -864,7 +866,7 @@ public sealed class ReportsWindow : UserControl
                 }
             };
             if (!string.IsNullOrWhiteSpace(borrowing.Notes))
-                detail.Children.Add(new TextBlock { Text = borrowing.Notes, Foreground = Brushes.LightGray, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+                detail.Children.Add(new TextBlock { Text = borrowing.Notes, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray, FontSize = 12, TextWrapping = TextWrapping.Wrap });
             list.Children.Add(new Border { Background = new SolidColorBrush(Color.Parse("#202733")), BorderBrush = new SolidColorBrush(Color.Parse("#354152")), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = detail });
         }
         if (borrowings.Count == 0)
