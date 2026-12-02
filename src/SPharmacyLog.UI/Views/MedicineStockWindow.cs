@@ -46,12 +46,12 @@ public sealed class MedicineStockWindow : UserControl
         var historyHeader = HeaderGrid(new[] { "Date", "Medicine", "Action", "Qty / Count", "User", "Notes" }, "*,2*,*,*,*,2*");
         var stockSection = new StackPanel { Spacing = 5, Children = {
             new TextBlock { Text = Tr.Loc.TranslateText("CURRENT STOCK"), FontWeight = FontWeight.Bold, FontSize = 15 },
-            stockHeader,
+            new Border { Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Child = stockHeader },
             new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = new ScrollViewer { Content = stockRows, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }
         }};
         var historySection = new StackPanel { Spacing = 5, Children = {
             new TextBlock { Text = Tr.Loc.TranslateText("STOCK MOVEMENT HISTORY"), FontWeight = FontWeight.Bold, FontSize = 15 },
-            historyHeader,
+            new Border { Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.Gray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Child = historyHeader },
             new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = new ScrollViewer { Content = historyRows, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }
         }};
         var root = new Grid { Margin = new Thickness(18), RowDefinitions = new RowDefinitions("Auto,Auto,2*,2*,Auto"), RowSpacing = 10, Children = { heading, toolbar, stockSection, historySection, status } };
@@ -69,10 +69,10 @@ public sealed class MedicineStockWindow : UserControl
 
     private static Grid HeaderGrid(string[] labels, string columns)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(columns), Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(columns), Background = Application.Current?.Resources["CardBrush"] as IBrush ?? Brushes.LightGray, MinHeight = 42, Margin = new Thickness(0, 0, 0, 4) };
         for (var i = 0; i < labels.Length; i++)
         {
-            var label = new TextBlock { Text = Tr.Loc.TranslateText(labels[i]), FontWeight = FontWeight.Bold, Margin = new Thickness(7, 6), VerticalAlignment = VerticalAlignment.Center };
+            var label = new TextBlock { Text = Tr.Loc.TranslateText(labels[i]), FontWeight = FontWeight.Bold, Margin = new Thickness(8, 9), VerticalAlignment = VerticalAlignment.Center, Foreground = Application.Current?.Resources["ForegroundBrush"] as IBrush ?? Brushes.Black };
             Grid.SetColumn(label, i); grid.Children.Add(label);
         }
         return grid;
@@ -157,7 +157,7 @@ public sealed class MedicineStockWindow : UserControl
                     if (i == 1) cell.FontWeight = FontWeight.Bold;
                     Grid.SetColumn(cell, i); grid.Children.Add(cell);
                 }
-                stockRows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(0, 0, 0, 1), Child = grid });
+                stockRows.Children.Add(new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderThickness = new Thickness(0), Child = grid });
             }
 
             var filteredHistory = historyPage.AsEnumerable();
