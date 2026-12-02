@@ -46,6 +46,9 @@
       <Setter Property="MinHeight" Value="38"/>
     </Style>
     <Style Selector="ComboBox">
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
       <Setter Property="CornerRadius" Value="6"/>
       <Setter Property="MinHeight" Value="38"/>
     </Style>
