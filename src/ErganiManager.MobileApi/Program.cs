@@ -54,6 +54,113 @@ builder.Services
         options.Cookie.Path = "/";
         options.SlidingExpiration = true;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            const string startedClaim = "session_started_utc";
+            var principal = context.Principal;
+            var identity = principal?.Identity as ClaimsIdentity;
+            if (identity is null)
+            {
+                context.RejectPrincipal();
+                return;
+            }
+
+            // Keep the session lifetime absolute even though the cookie itself slides.
+            var startedText = principal!.FindFirstValue(startedClaim);
+            if (!long.TryParse(startedText, out var startedTicks) ||
+                DateTime.UtcNow - new DateTime(startedTicks, DateTimeKind.Utc) > TimeSpan.FromHours(24))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+
+            try
+            {
+                var connectionState = context.HttpContext.RequestServices
+                    .GetRequiredService<IConnectionStateService>();
+                var state = await connectionState.EvaluateAsync();
+                if (state != AppConnectionState.Normal)
+                {
+                    // Mobile sessions are online-only. Fail closed if the authoritative
+                    // user database cannot be reached or is not in a usable state.
+                    context.RejectPrincipal();
+                    return;
+                }
+
+                await using var db = new AppDbContext(connectionState.GetDbOptions());
+                var userIdText = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (!int.TryParse(userIdText, out var userId))
+                {
+                    context.RejectPrincipal();
+                    return;
+                }
+
+                var user = await db.Users
+                    .Include(u => u.Company)
+                    .Include(u => u.Branch)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive);
+                if (user is null ||
+                    (user.CompanyId.HasValue && (user.Company is null || !user.Company.IsActive)) ||
+                    (user.BranchId.HasValue &&
+                        (user.Branch is null || !user.Branch.IsActive ||
+                         user.Branch.CompanyId != user.CompanyId)))
+                {
+                    context.RejectPrincipal();
+                    return;
+                }
+
+                var role = user.Role.ToAppRole();
+                var changed = SetClaim(identity, ClaimTypes.Name, user.Username);
+                changed |= SetClaim(identity, ClaimTypes.Role, role.ToString());
+                changed |= SetClaim(identity, "company_id", user.CompanyId?.ToString());
+                changed |= SetClaim(identity, "company_name", user.Company?.Name);
+                changed |= SetClaim(identity, "branch_id", user.BranchId?.ToString());
+                changed |= SetClaim(identity, "branch_name", user.Branch?.Name);
+                changed |= SetClaim(identity, "allowed_menus", user.AllowedMenus);
+
+                // A super-admin's selected company is separate from their account company.
+                var activeCompanyText = principal.FindFirstValue("active_company_id");
+                if (role != AppUserRole.Admin ||
+                    !int.TryParse(activeCompanyText, out var activeCompanyId))
+                {
+                    changed |= SetClaim(identity, "active_company_id", null);
+                    changed |= SetClaim(identity, "active_company_name", null);
+                }
+                else
+                {
+                    var activeCompany = await db.Companies.AsNoTracking()
+                        .Where(x => x.Id == activeCompanyId && x.IsActive)
+                        .Select(x => new { x.Id, x.Name })
+                        .FirstOrDefaultAsync();
+                    if (activeCompany is null)
+                    {
+                        changed |= SetClaim(identity, "active_company_id", null);
+                        changed |= SetClaim(identity, "active_company_name", null);
+                    }
+                    else
+                    {
+                        changed |= SetClaim(identity, "active_company_id", activeCompany.Id.ToString());
+                        changed |= SetClaim(identity, "active_company_name", activeCompany.Name);
+                    }
+                }
+
+                if (changed)
+                {
+                    context.ReplacePrincipal(principal);
+                    context.ShouldRenew = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                // Do not continue with stale authorization claims if the DB check fails.
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>().CreateLogger("MobileCookieValidation");
+                logger.LogError(ex, "Could not validate the mobile session against the user database.");
+                context.RejectPrincipal();
+            }
+        };
         options.Events.OnRedirectToLogin = context =>
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -167,6 +274,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
     if (!string.IsNullOrWhiteSpace(session.BranchName)) claims.Add(new("branch_name", session.BranchName));
     if (session.AllowedMenus is not null) claims.Add(new("allowed_menus", string.Join(",", session.AllowedMenus)));
 
+    claims.Add(new Claim("session_started_utc", DateTime.UtcNow.Ticks.ToString()));
     var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
     await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
     return Results.Ok(new MobileSessionResponse(session.Username, session.Role.ToString(),
@@ -760,6 +868,23 @@ retryService.Start();
 await app.RunAsync();
 await retryService.StopAsync();
 
+
+
+static bool SetClaim(ClaimsIdentity identity, string claimType, string? value)
+{
+    var existing = identity.FindFirst(claimType);
+    if (string.IsNullOrWhiteSpace(value))
+    {
+        if (existing is null) return false;
+        identity.RemoveClaim(existing);
+        return true;
+    }
+
+    if (existing?.Value == value) return false;
+    if (existing is not null) identity.RemoveClaim(existing);
+    identity.AddClaim(new Claim(claimType, value));
+    return true;
+}
 
 static Func<string, bool> LoadMobileLicense()
 {
