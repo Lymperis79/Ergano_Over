@@ -315,7 +315,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
         return Results.Unauthorized();
     }
 
-    MobileLoginAttemptLimiter.ClearUsernameFailures(remoteIp, request.Username);
+    MobileLoginAttemptLimiter.ClearIpUsernameFailures(remoteIp, request.Username);
 
     // Offline-cache login is intentionally not accepted for remote access.
     // A mobile client must reach the authoritative company database.
@@ -1170,9 +1170,9 @@ public sealed record MobileScheduleUpsertRequest(int EmployeeId, DateOnly Schedu
 
 /// <summary>
 /// In-memory failed-login throttling for the mobile API process.
-/// Limits each source IP to 10 failed attempts/minute and each normalized
-/// username to 5 failed attempts/15 minutes. Successful logins clear only
-/// the username counter; they do not erase the source-IP failure history.
+/// Limits each source IP to 10 failed attempts/minute and each source-IP /
+/// normalized-username pair to 5 failed attempts/15 minutes. This deliberately
+/// avoids allowing one remote source to lock a username for every other user.
 /// </summary>
 internal static class MobileSessionValidationCache
 {
@@ -1262,7 +1262,7 @@ internal static class MobileLoginAttemptLimiter
         PruneIfNeeded(IpUsernameWindows);
     }
 
-    public static void ClearUsernameFailures(string ip, string username) =>
+    public static void ClearIpUsernameFailures(string ip, string username) =>
         IpUsernameWindows.TryRemove(BuildIpUsernameKey(ip, username), out _);
 
     private static string BuildIpUsernameKey(string ip, string username) =>
