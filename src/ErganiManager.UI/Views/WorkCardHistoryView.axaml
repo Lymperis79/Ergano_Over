@@ -266,6 +266,12 @@
                                                FontSize="11"
                                                Foreground="Gray" />
 
+                                    <TextBlock Text="{Binding OfflineReplayAuditText}"
+                                               FontSize="10"
+                                               Foreground="#FFB74D"
+                                               TextWrapping="Wrap"
+                                               IsVisible="{Binding IsOfflineReplay}" />
+
                                 </StackPanel>
 
                                 <!-- Date/time -->
