@@ -595,6 +595,10 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     if (!string.IsNullOrWhiteSpace(request.EventId) && request.EventId.Length > 64)
         return Results.BadRequest(new { message = "The client event ID is invalid." });
 
+    // Capture receipt time before cache refreshes or employee/database lookups.
+    var serverReceivedAtUtc = DateTime.UtcNow;
+    var serverNow = DateTime.Now;
+
     // Match the Windows Terminal parser: a plain AFM must be exactly nine digits;
     // serialized Ergani QR values use the explicit "afm:" field.
     string? afm = null;
@@ -666,13 +670,17 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
 
     // Online scans are timestamped by this server, not by a client-controlled clock.
     // Offline outbox replays explicitly opt in to retaining their original capture time.
-    var serverReceivedAtUtc = DateTime.UtcNow;
-    var serverNow = DateTime.Now;
     var clientScannedAt = request.ScannedAt;
     if (request.IsOfflineReplay && !clientScannedAt.HasValue)
         return Results.BadRequest(new { message = "An offline replay must include its original scan time." });
 
-    var now = request.IsOfflineReplay ? clientScannedAt!.Value : serverNow;
+    var offlineTimestampIsFuture = request.IsOfflineReplay &&
+        clientScannedAt!.Value > serverNow.AddMinutes(5);
+    // Retain a legitimate offline capture time. If the device reports a future
+    // timestamp, use server time for processing and hold the event for review.
+    var now = request.IsOfflineReplay && !offlineTimestampIsFuture
+        ? clientScannedAt!.Value
+        : serverNow;
     int? clientClockDifferenceSeconds = null;
     string? timestampReviewReason = null;
     if (!request.IsOfflineReplay && clientScannedAt.HasValue)
@@ -687,7 +695,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
                 $"The recorded attendance time uses the server time ({serverNow:dd/MM/yyyy HH:mm:ss}); the device-reported time was {clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}.";
         }
     }
-    else if (request.IsOfflineReplay && clientScannedAt!.Value > serverNow.AddMinutes(5))
+    else if (offlineTimestampIsFuture)
     {
         // A replay can legitimately be old because the device was offline. A timestamp
         // materially in the future, however, cannot be explained by the outage duration.
