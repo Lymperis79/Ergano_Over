@@ -32,6 +32,33 @@ the authoritative database to be available.
 - The API uses a request-scoped `ICompanyContext`; it does not share the
   desktop application's process-wide company session between mobile users.
 
+## HTTPS certificate configuration
+
+The API listens on HTTPS port **5001** and retains HTTP port **5000** only
+for HTTPS redirection. Configure the PFX path and password outside source
+control before starting the API:
+
+- `ErganiMobileApi__Https__CertificatePath` — full path to the PFX file.
+- `ErganiMobileApi__Https__CertificatePassword` — PFX password.
+
+For a one-session PowerShell launch:
+
+```powershell
+$env:ErganiMobileApi__Https__CertificatePath = "C:\\Secure\\ErganiMobileApi.pfx"
+$env:ErganiMobileApi__Https__CertificatePassword = "<your-pfx-password>"
+dotnet run --project src/ErganiManager.MobileApi/ErganiManager.MobileApi.csproj
+```
+
+For a Windows service or production deployment, set these variables in the
+service's protected environment/configuration and restrict access to the PFX
+file to the service account and administrators. Do not put the password in
+appsettings files committed to the repository, scripts, or command-line
+arguments. Restart the service after changing the configuration.
+
+Startup fails with a clear configuration error if either setting is missing,
+or if the certificate file does not exist. The password itself is never logged.
+The existing Android HTTPS URL and port remain unchanged.
+
 ## Build
 
 ```powershell
