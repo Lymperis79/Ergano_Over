@@ -80,6 +80,9 @@ public interface IEmailAlertService
     /// </summary>
     Task<(bool Success, string? ErrorMessage)> SendAlertAsync(int companyId, AlertMessage alert);
 
+    /// <summary>Sends a system-level security alert using separately configured SMTP settings.</summary>
+    Task<(bool Success, string? ErrorMessage)> SendSystemAlertAsync(AlertMessage alert);
+
     /// <summary>Updates an existing queued alert (and its log row) without creating a duplicate email.</summary>
     Task<bool> UpdateQueuedAlertAsync(int companyId, AlertMessage alert);
 
