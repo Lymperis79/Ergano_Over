@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using System.Threading.RateLimiting;
+using System.Collections.Concurrent;
 using ErganiManager.Core;
 using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Models;
@@ -67,22 +67,8 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
-// Protect the public login endpoint against password-guessing from a single source.
-// This is an IP-level limit in addition to AuthService's existing per-username delay.
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("mobile-login", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 10,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
-});
+// Mobile login failures are throttled by source IP and normalized username.
+
 
 var app = builder.Build();
 
@@ -90,7 +76,6 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 
 app.UseHttpsRedirection();
-app.UseRateLimiter();
 app.UseAuthentication();
 
 // Rehydrate the existing Core session model for this request. Core services
@@ -144,9 +129,22 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
     if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         return Results.BadRequest(new { message = "Username and password are required." });
 
+    var remoteIp = http.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+    var throttle = MobileLoginAttemptLimiter.Check(remoteIp, request.Username);
+    if (throttle.Blocked)
+    {
+        http.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(throttle.RetryAfter.TotalSeconds)).ToString();
+        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+    }
+
     var result = await auth.LoginAsync(request.Username, request.Password);
     if (!result.Success || result.Session is null)
+    {
+        MobileLoginAttemptLimiter.RecordFailure(remoteIp, request.Username);
         return Results.Unauthorized();
+    }
+
+    MobileLoginAttemptLimiter.ClearUsernameFailures(request.Username);
 
     // Offline-cache login is intentionally not accepted for remote access.
     // A mobile client must reach the authoritative company database.
@@ -176,7 +174,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
         (session.Role == AppUserRole.Operator
             ? new[] { MenuKeys.Terminal }
             : MenuKeys.Configurable.Where(menuKey => session.CanSee(menuKey, isMenuLicensed)).ToArray())));
-}).AllowAnonymous().RequireRateLimiting("mobile-login");
+}).AllowAnonymous();
 
 app.MapPost("/api/mobile/logout", async (HttpContext http, IAuthService auth) =>
 {
@@ -839,3 +837,111 @@ public sealed record MobileWorkCardReviewRequest(int? PendingId, int? FailedId, 
 public sealed record MobileWorkCardScanResponse(string EmployeeName, string Movement, DateTime ScannedAt, string Status, string Message, string? Protocol = null, int EmployeeId = 0, int? PendingId = null);
 
 public sealed record MobileScheduleUpsertRequest(int EmployeeId, DateOnly ScheduleDate, int WorkType, TimeOnly? StartTime, TimeOnly? EndTime, string? Comments);
+
+
+/// <summary>
+/// In-memory failed-login throttling for the mobile API process.
+/// Limits each source IP to 10 failed attempts/minute and each normalized
+/// username to 5 failed attempts/15 minutes. Successful logins clear only
+/// the username counter; they do not erase the source-IP failure history.
+/// </summary>
+internal static class MobileLoginAttemptLimiter
+{
+    private sealed class Window
+    {
+        public readonly object Sync = new();
+        public int Failures;
+        public DateTime WindowStartedUtc;
+        public DateTime LastFailureUtc;
+    }
+
+    private static readonly ConcurrentDictionary<string, Window> IpWindows =
+        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Window> UsernameWindows =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly TimeSpan IpWindowDuration = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan UsernameWindowDuration = TimeSpan.FromMinutes(15);
+    private const int IpFailureLimit = 10;
+    private const int UsernameFailureLimit = 5;
+
+    public static (bool Blocked, TimeSpan RetryAfter) Check(string ip, string username)
+    {
+        var ipRetry = GetRetryAfter(IpWindows, ip, IpWindowDuration, IpFailureLimit);
+        var usernameKey = NormalizeUsername(username);
+        var usernameRetry = GetRetryAfter(UsernameWindows, usernameKey,
+            UsernameWindowDuration, UsernameFailureLimit);
+        var retry = ipRetry > usernameRetry ? ipRetry : usernameRetry;
+        return (retry > TimeSpan.Zero, retry);
+    }
+
+    public static void RecordFailure(string ip, string username)
+    {
+        RegisterFailure(IpWindows, ip, IpWindowDuration);
+        RegisterFailure(UsernameWindows, NormalizeUsername(username), UsernameWindowDuration);
+        PruneIfNeeded(IpWindows);
+        PruneIfNeeded(UsernameWindows);
+    }
+
+    public static void ClearUsernameFailures(string username) =>
+        UsernameWindows.TryRemove(NormalizeUsername(username), out _);
+
+    private static string NormalizeUsername(string username) =>
+        username.Trim().Normalize(System.Text.NormalizationForm.FormKC);
+
+    private static TimeSpan GetRetryAfter(
+        ConcurrentDictionary<string, Window> windows,
+        string key,
+        TimeSpan duration,
+        int limit)
+    {
+        if (!windows.TryGetValue(key, out var state)) return TimeSpan.Zero;
+        lock (state.Sync)
+        {
+            var now = DateTime.UtcNow;
+            var elapsed = now - state.WindowStartedUtc;
+            if (elapsed >= duration)
+            {
+                state.Failures = 0;
+                state.WindowStartedUtc = now;
+                return TimeSpan.Zero;
+            }
+
+            return state.Failures >= limit ? duration - elapsed : TimeSpan.Zero;
+        }
+    }
+
+    private static void RegisterFailure(
+        ConcurrentDictionary<string, Window> windows,
+        string key,
+        TimeSpan duration)
+    {
+        var state = windows.GetOrAdd(key, _ => new Window());
+        lock (state.Sync)
+        {
+            var now = DateTime.UtcNow;
+            if (state.WindowStartedUtc == default || now - state.WindowStartedUtc >= duration)
+            {
+                state.Failures = 0;
+                state.WindowStartedUtc = now;
+            }
+
+            state.Failures++;
+            state.LastFailureUtc = now;
+        }
+    }
+
+    private static void PruneIfNeeded(ConcurrentDictionary<string, Window> windows)
+    {
+        if (windows.Count <= 4096) return;
+        var cutoff = DateTime.UtcNow - TimeSpan.FromHours(1);
+        foreach (var entry in windows)
+        {
+            lock (entry.Value.Sync)
+            {
+                if (entry.Value.LastFailureUtc < cutoff)
+                    windows.TryRemove(entry.Key, out _);
+            }
+        }
+    }
+}
