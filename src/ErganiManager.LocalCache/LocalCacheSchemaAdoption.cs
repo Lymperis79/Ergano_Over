@@ -314,7 +314,7 @@ internal static class LocalCacheSchemaAdoption
             expected.Remove("IX_PendingSubmissions_CompanyId_ClientEventId");
             expected.Add("IX_PendingSubmissions_ClientEventId", new
             {
-                Name = "IX_PendingSubmissions_ClientEventId",
+                Name = (string?)"IX_PendingSubmissions_ClientEventId",
                 Unique = true,
                 Columns = new[] { "ClientEventId" }
             });
