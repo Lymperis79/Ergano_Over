@@ -37,8 +37,10 @@ public enum AlertEvent
     ShortClockInOutInterval = 512,
     /// <summary>Two consecutive arrivals for the same employee are unusually close together.</summary>
     RepeatedClockIn = 1024,
+    /// <summary>Distributed failed mobile login attempts against a company account.</summary>
+    MobileLoginAttack = 2048,
 
-    All = EarlyDeparture | ErganiDown | InternetDown | EarlyClockIn | LateClockIn | NoScheduleClockIn | ScanRejected | AutomaticClockOut | ChronologyReview | ShortClockInOutInterval | RepeatedClockIn,
+    All = EarlyDeparture | ErganiDown | InternetDown | EarlyClockIn | LateClockIn | NoScheduleClockIn | ScanRejected | AutomaticClockOut | ChronologyReview | ShortClockInOutInterval | RepeatedClockIn | MobileLoginAttack,
     /// <summary>What companies had before the choice existed.</summary>
     Default = EarlyDeparture
 }
