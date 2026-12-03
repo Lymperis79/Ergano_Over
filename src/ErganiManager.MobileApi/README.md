@@ -49,6 +49,10 @@ $env:ErganiMobileApi__Https__CertificatePassword = "<your-pfx-password>"
 dotnet run --project src/ErganiManager.MobileApi/ErganiManager.MobileApi.csproj
 ```
 
+The previous PFX password was embedded in source code and must be treated as
+compromised. Re-export the certificate with a new strong password (or install a
+new certificate) before deploying this change. Do not reuse the exposed password.
+
 For a Windows service or production deployment, set these variables in the
 service's protected environment/configuration and restrict access to the PFX
 file to the service account and administrators. Do not put the password in
