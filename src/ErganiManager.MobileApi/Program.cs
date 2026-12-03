@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Data;
 using System.Collections.Concurrent;
 using ErganiManager.Core;
 using ErganiManager.Core.Interfaces;
@@ -109,7 +110,8 @@ builder.Services
                 return;
             }
 
-            var startedText = principal!.FindFirstValue(startedClaim);
+            var authenticatedPrincipal = principal!;
+            var startedText = authenticatedPrincipal.FindFirstValue(startedClaim);
             if (!long.TryParse(startedText, out var startedTicks) ||
                 DateTime.UtcNow - new DateTime(startedTicks, DateTimeKind.Utc) > TimeSpan.FromHours(24))
             {
@@ -118,20 +120,20 @@ builder.Services
                 return;
             }
 
-            if (!int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            if (!int.TryParse(authenticatedPrincipal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             {
                 context.RejectPrincipal();
                 return;
             }
 
-            var activeCompanyText = principal.FindFirstValue("active_company_id");
+            var activeCompanyText = authenticatedPrincipal.FindFirstValue("active_company_id");
             var cacheKey = $"{userId}:{activeCompanyText ?? string.Empty}";
             var hasCached = MobileSessionValidationCache.TryGet(
                 cacheKey, out var cachedClaims, out var cacheIsFresh);
 
             if (hasCached && cacheIsFresh)
             {
-                ApplyCachedMobileClaims(context, identity, principal, cachedClaims);
+                ApplyCachedMobileClaims(context, identity, authenticatedPrincipal, cachedClaims);
                 return;
             }
 
@@ -205,7 +207,7 @@ builder.Services
                 MobileSessionValidationCache.Store(cacheKey, claims);
                 if (changed)
                 {
-                    context.ReplacePrincipal(principal);
+                    context.ReplacePrincipal(authenticatedPrincipal);
                     context.ShouldRenew = true;
                 }
             }
@@ -716,11 +718,11 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         return Results.BadRequest(new { message = "An offline replay must include its original scan time." });
 
     var offlineTimestampIsFuture = request.IsOfflineReplay &&
-        clientScannedAt!.Value > serverNow.AddMinutes(5);
+        clientScannedAt.GetValueOrDefault() > serverNow.AddMinutes(5);
     // Retain a legitimate offline capture time. If the device reports a future
     // timestamp, use server time for processing and hold the event for review.
     var now = request.IsOfflineReplay && !offlineTimestampIsFuture
-        ? clientScannedAt!.Value
+        ? clientScannedAt.GetValueOrDefault()
         : serverNow;
     int? clientClockDifferenceSeconds = null;
     string? timestampReviewReason = null;
@@ -744,7 +746,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
             $"The offline scan time ({clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}) is more than five minutes ahead of the API server time ({serverNow:dd/MM/yyyy HH:mm:ss}). Check the device clock before accepting this attendance event.";
     }
     var offlineTimestampTooOld = request.IsOfflineReplay &&
-        clientScannedAt!.Value < serverNow.AddHours(-48);
+        clientScannedAt.GetValueOrDefault() < serverNow.AddHours(-48);
     if (offlineTimestampTooOld)
     {
         timestampReviewReason =
@@ -826,9 +828,12 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
 
     // Reserve the scan under an immediate SQLite write transaction. This serializes
     // the same-employee 20-second check across concurrent API requests.
+    PendingSubmission queued;
     try
     {
-        await using var scanReservation = await cache.Database.BeginTransactionAsync(deferred: false);
+        // EF Core's SQLite provider uses an immediate transaction for Serializable
+        // isolation. This overload is supported by the deployed Microsoft.Data.Sqlite versions.
+        await using var scanReservation = await cache.Database.BeginTransactionAsync(IsolationLevel.Serializable);
     if (!string.IsNullOrWhiteSpace(request.EventId))
     {
         var sameEvent = await cache.PendingSubmissions.AsNoTracking().FirstOrDefaultAsync(p =>
@@ -844,7 +849,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         return Results.Conflict(new { message = "This employee was scanned in the last 20 seconds. Please wait before scanning again." });
 
     // Reserve the event durably before calling Ergani.
-    var queued = new PendingSubmission
+    queued = new PendingSubmission
     {
         EmployeeId = employee.Id,
         CompanyId = companyId.Value,
