@@ -81,6 +81,23 @@ src/
 
 Files include `connection.json`, local cache database, settings, and logs.
 
+## Mobile API deployment
+
+The mobile API listens on HTTP port **5000** only for HTTPS redirection and HTTPS port **5001** for authenticated traffic. Configure the PFX outside the repository using protected deployment settings:
+
+- `ErganiMobileApi__Https__CertificatePath`
+- `ErganiMobileApi__Https__CertificatePassword`
+
+If the API is behind a reverse proxy, configure the proxy's **actual source IP addresses** as trusted proxies. The API only honors `X-Forwarded-For` and `X-Forwarded-Proto` from these explicitly trusted addresses; do not trust arbitrary forwarded headers. For example, with a proxy at `10.0.0.10`, set:
+
+```text
+ErganiMobileApi__ForwardedHeaders__KnownProxies__0=10.0.0.10
+```
+
+For multiple proxies, add further indexed entries. Keep the proxy-to-API network restricted so untrusted clients cannot connect while impersonating a trusted proxy.
+
+Mobile offline scans older than **48 hours** are retained with their original timestamps and held for administrator review instead of being submitted automatically. Session authorization is refreshed from the database every 30 seconds; if the database is briefly unavailable, the last successful validation may be used for up to 60 seconds. Login throttling is 10 failures per IP per minute and 5 failures per IP/username pair per 15 minutes.
+
 ## Licence
 
 MIT
