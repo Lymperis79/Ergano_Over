@@ -21,16 +21,41 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 var isMenuLicensed = LoadMobileLicense();
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Keep the PFX outside the repository and supply its password through protected
+// deployment configuration (for example, environment variables).
+var httpsCertificatePath = builder.Configuration["ErganiMobileApi:Https:CertificatePath"];
+var httpsCertificatePassword = builder.Configuration["ErganiMobileApi:Https:CertificatePassword"];
+
+if (string.IsNullOrWhiteSpace(httpsCertificatePath))
+{
+    throw new InvalidOperationException(
+        "Mobile API HTTPS certificate path is not configured. Set " +
+        "ErganiMobileApi__Https__CertificatePath.");
+}
+
+if (string.IsNullOrWhiteSpace(httpsCertificatePassword))
+{
+    throw new InvalidOperationException(
+        "Mobile API HTTPS certificate password is not configured. Set " +
+        "ErganiMobileApi__Https__CertificatePassword.");
+}
+
+httpsCertificatePath = Path.GetFullPath(httpsCertificatePath);
+if (!File.Exists(httpsCertificatePath))
+{
+    throw new FileNotFoundException(
+        "The configured Mobile API HTTPS certificate file was not found.",
+        httpsCertificatePath);
+}
+
 builder.WebHost.ConfigureKestrel(options =>
 {
+    // HTTP is retained only for HTTPS redirection; authenticated API traffic
+    // must use the HTTPS endpoint.
     options.ListenAnyIP(5000);
-
     options.ListenAnyIP(5001, listenOptions =>
-    {
-        listenOptions.UseHttps(
-            @"C:\Users\ThinkPad\ErganiII\ErganiMobileApi.pfx",
-            "ErganiDev2026!");
-    });
+        listenOptions.UseHttps(httpsCertificatePath, httpsCertificatePassword));
 });
 
 // This host is intended to run beside the existing Ergani II installation and
