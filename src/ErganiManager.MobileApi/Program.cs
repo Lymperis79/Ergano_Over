@@ -15,6 +15,8 @@ using ErganiManager.LocalCache.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // The API runs in a separate process from the desktop UI; load the same machine-bound licence before Core checks menu access.
@@ -58,6 +60,22 @@ builder.WebHost.ConfigureKestrel(options =>
         listenOptions.UseHttps(httpsCertificatePath, httpsCertificatePassword));
 });
 
+// Honor forwarded client IP/protocol only from explicitly trusted reverse proxies.
+var knownProxyAddresses = builder.Configuration
+    .GetSection("ErganiMobileApi:ForwardedHeaders:KnownProxies")
+    .Get<string[]>() ?? Array.Empty<string>();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    foreach (var address in knownProxyAddresses)
+    {
+        if (IPAddress.TryParse(address, out var parsed))
+            options.KnownProxies.Add(parsed);
+    }
+});
+builder.Services.AddHttpsRedirection(options => options.HttpsPort = 5001);
+
 // This host is intended to run beside the existing Ergani II installation and
 // use its configured database. It deliberately reuses Core services.
 builder.Services.AddLogging();
@@ -91,13 +109,29 @@ builder.Services
                 return;
             }
 
-            // Keep the session lifetime absolute even though the cookie itself slides.
             var startedText = principal!.FindFirstValue(startedClaim);
             if (!long.TryParse(startedText, out var startedTicks) ||
                 DateTime.UtcNow - new DateTime(startedTicks, DateTimeKind.Utc) > TimeSpan.FromHours(24))
             {
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+
+            if (!int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            {
+                context.RejectPrincipal();
+                return;
+            }
+
+            var activeCompanyText = principal.FindFirstValue("active_company_id");
+            var cacheKey = $"{userId}:{activeCompanyText ?? string.Empty}";
+            var hasCached = MobileSessionValidationCache.TryGet(
+                cacheKey, out var cachedClaims, out var cacheIsFresh);
+
+            if (hasCached && cacheIsFresh)
+            {
+                ApplyCachedMobileClaims(context, identity, principal, cachedClaims);
                 return;
             }
 
@@ -108,20 +142,17 @@ builder.Services
                 var state = await connectionState.EvaluateAsync();
                 if (state != AppConnectionState.Normal)
                 {
-                    // Mobile sessions are online-only. Fail closed if the authoritative
-                    // user database cannot be reached or is not in a usable state.
+                    if (hasCached)
+                    {
+                        ApplyCachedMobileClaims(context, identity, principal, cachedClaims);
+                        return;
+                    }
+
                     context.RejectPrincipal();
                     return;
                 }
 
                 await using var db = new AppDbContext(connectionState.GetDbOptions());
-                var userIdText = principal.FindFirstValue(ClaimTypes.NameIdentifier);
-                if (!int.TryParse(userIdText, out var userId))
-                {
-                    context.RejectPrincipal();
-                    return;
-                }
-
                 var user = await db.Users
                     .Include(u => u.Company)
                     .Include(u => u.Branch)
@@ -138,40 +169,39 @@ builder.Services
                 }
 
                 var role = user.Role.ToAppRole();
-                var changed = SetClaim(identity, ClaimTypes.Name, user.Username);
-                changed |= SetClaim(identity, ClaimTypes.Role, role.ToString());
-                changed |= SetClaim(identity, "company_id", user.CompanyId?.ToString());
-                changed |= SetClaim(identity, "company_name", user.Company?.Name);
-                changed |= SetClaim(identity, "branch_id", user.BranchId?.ToString());
-                changed |= SetClaim(identity, "branch_name", user.Branch?.Name);
-                changed |= SetClaim(identity, "allowed_menus", user.AllowedMenus);
+                var claims = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    [ClaimTypes.Name] = user.Username,
+                    [ClaimTypes.Role] = role.ToString(),
+                    ["company_id"] = user.CompanyId?.ToString(),
+                    ["company_name"] = user.Company?.Name,
+                    ["branch_id"] = user.BranchId?.ToString(),
+                    ["branch_name"] = user.Branch?.Name,
+                    ["allowed_menus"] = user.AllowedMenus
+                };
 
                 // A super-admin's selected company is separate from their account company.
-                var activeCompanyText = principal.FindFirstValue("active_company_id");
-                if (role != AppUserRole.Admin ||
-                    !int.TryParse(activeCompanyText, out var activeCompanyId))
-                {
-                    changed |= SetClaim(identity, "active_company_id", null);
-                    changed |= SetClaim(identity, "active_company_name", null);
-                }
-                else
+                if (role == AppUserRole.Admin &&
+                    int.TryParse(activeCompanyText, out var activeCompanyId))
                 {
                     var activeCompany = await db.Companies.AsNoTracking()
                         .Where(x => x.Id == activeCompanyId && x.IsActive)
                         .Select(x => new { x.Id, x.Name })
                         .FirstOrDefaultAsync();
-                    if (activeCompany is null)
-                    {
-                        changed |= SetClaim(identity, "active_company_id", null);
-                        changed |= SetClaim(identity, "active_company_name", null);
-                    }
-                    else
-                    {
-                        changed |= SetClaim(identity, "active_company_id", activeCompany.Id.ToString());
-                        changed |= SetClaim(identity, "active_company_name", activeCompany.Name);
-                    }
+                    claims["active_company_id"] = activeCompany?.Id.ToString();
+                    claims["active_company_name"] = activeCompany?.Name;
+                }
+                else
+                {
+                    claims["active_company_id"] = null;
+                    claims["active_company_name"] = null;
                 }
 
+                var changed = false;
+                foreach (var claim in claims)
+                    changed |= SetClaim(identity, claim.Key, claim.Value);
+
+                MobileSessionValidationCache.Store(cacheKey, claims);
                 if (changed)
                 {
                     context.ReplacePrincipal(principal);
@@ -180,9 +210,16 @@ builder.Services
             }
             catch (Exception ex)
             {
-                // Do not continue with stale authorization claims if the DB check fails.
                 var logger = context.HttpContext.RequestServices
                     .GetRequiredService<ILoggerFactory>().CreateLogger("MobileCookieValidation");
+                if (hasCached)
+                {
+                    logger.LogWarning(ex,
+                        "Mobile session database validation failed; using the last successful validation for up to 60 seconds.");
+                    ApplyCachedMobileClaims(context, identity, principal, cachedClaims);
+                    return;
+                }
+
                 logger.LogError(ex, "Could not validate the mobile session against the user database.");
                 context.RejectPrincipal();
             }
@@ -208,6 +245,7 @@ var app = builder.Build();
 if (!app.Environment.IsDevelopment())
     app.UseHsts();
 
+app.UseForwardedHeaders();
 app.UseHttpsRedirection();
 app.UseAuthentication();
 
@@ -262,7 +300,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
     if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         return Results.BadRequest(new { message = "Username and password are required." });
 
-    var remoteIp = http.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+    var remoteIp = MobileLoginAttemptLimiter.GetClientIpKey(http.Connection.RemoteIpAddress);
     var throttle = MobileLoginAttemptLimiter.Check(remoteIp, request.Username);
     if (throttle.Blocked)
     {
@@ -277,7 +315,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
         return Results.Unauthorized();
     }
 
-    MobileLoginAttemptLimiter.ClearUsernameFailures(request.Username);
+    MobileLoginAttemptLimiter.ClearUsernameFailures(remoteIp, request.Username);
 
     // Offline-cache login is intentionally not accepted for remote access.
     // A mobile client must reach the authoritative company database.
@@ -776,11 +814,19 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     }
 
 
-    var intervalWarning = await intervalAlerts.EvaluateAndAlertAsync(
-        companyId.Value, employee.Id, employee.FullName, employee.TaxId, movement, now);
+    // Offline captures older than 48 hours are retained with their original time,
+    // but must be reviewed before any Ergani submission can occur.
+    if (request.IsOfflineReplay && clientScannedAt!.Value < serverNow.AddHours(-48))
+    {
+        timestampReviewReason =
+            $"This offline scan is more than 48 hours old (captured {clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}; received {serverNow:dd/MM/yyyy HH:mm:ss}). It has been preserved for administrator review and will not be submitted automatically.";
+    }
 
-    // Keep the 20-second check and insert in one SQLite write transaction.
-    await using var scanReservation = await cache.Database.BeginTransactionAsync();
+    // Reserve the scan under an immediate SQLite write transaction. This serializes
+    // the same-employee 20-second check across concurrent API requests.
+    try
+    {
+        await using var scanReservation = await cache.Database.BeginTransactionAsync(deferred: false);
     if (!string.IsNullOrWhiteSpace(request.EventId))
     {
         var sameEvent = await cache.PendingSubmissions.AsNoTracking().FirstOrDefaultAsync(p =>
@@ -837,6 +883,21 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         throw;
     }
     await scanReservation.CommitAsync();
+    }
+    catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
+    {
+        logger.LogWarning(ex, "SQLite scan reservation was busy for employee {EmployeeId} in company {CompanyId}.",
+            employee.Id, companyId.Value);
+        return Results.Conflict(new
+        {
+            message = "Another scan is being recorded at the same time. Please wait a moment and scan again."
+        });
+    }
+
+    // Alerts are evaluated only after the scan has been durably reserved and
+    // duplicate checks have passed, so rejected duplicates cannot send emails.
+    var intervalWarning = await intervalAlerts.EvaluateAndAlertAsync(
+        companyId.Value, employee.Id, employee.FullName, employee.TaxId, movement, now);
 
     const string chronologyReviewReason = "Another attendance event for this employee has an Ergani protocol on the same workday. Check the Ergani portal and API response before deciding whether to retry or mark this scan as not submitted.";
     var reviewReasons = new List<string>();
@@ -1086,6 +1147,53 @@ public sealed record MobileScheduleUpsertRequest(int EmployeeId, DateOnly Schedu
 /// username to 5 failed attempts/15 minutes. Successful logins clear only
 /// the username counter; they do not erase the source-IP failure history.
 /// </summary>
+internal static class MobileSessionValidationCache
+{
+    private sealed record Entry(DateTime ValidatedAtUtc, Dictionary<string, string?> Claims);
+
+    private static readonly ConcurrentDictionary<string, Entry> Entries = new();
+    private static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaximumStaleAge = TimeSpan.FromSeconds(60);
+
+    public static void Store(string key, Dictionary<string, string?> claims) =>
+        Entries[key] = new Entry(DateTime.UtcNow, new Dictionary<string, string?>(claims, StringComparer.Ordinal));
+
+    public static bool TryGet(string key, out Dictionary<string, string?> claims, out bool isFresh)
+    {
+        claims = new Dictionary<string, string?>(StringComparer.Ordinal);
+        isFresh = false;
+        if (!Entries.TryGetValue(key, out var entry)) return false;
+
+        var age = DateTime.UtcNow - entry.ValidatedAtUtc;
+        if (age > MaximumStaleAge)
+        {
+            Entries.TryRemove(key, out _);
+            return false;
+        }
+
+        claims = new Dictionary<string, string?>(entry.Claims, StringComparer.Ordinal);
+        isFresh = age <= FreshFor;
+        return true;
+    }
+}
+
+static void ApplyCachedMobileClaims(
+    CookieValidatePrincipalContext context,
+    ClaimsIdentity identity,
+    ClaimsPrincipal principal,
+    IReadOnlyDictionary<string, string?> claims)
+{
+    var changed = false;
+    foreach (var claim in claims)
+        changed |= SetClaim(identity, claim.Key, claim.Value);
+
+    if (changed)
+    {
+        context.ReplacePrincipal(principal);
+        context.ShouldRenew = true;
+    }
+}
+
 internal static class MobileLoginAttemptLimiter
 {
     private sealed class Window
@@ -1098,7 +1206,9 @@ internal static class MobileLoginAttemptLimiter
 
     private static readonly ConcurrentDictionary<string, Window> IpWindows =
         new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, Window> UsernameWindows =
+    // Username throttling is scoped to the source IP as well. This prevents a
+    // remote party from locking a known username for every legitimate user.
+    private static readonly ConcurrentDictionary<string, Window> IpUsernameWindows =
         new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly TimeSpan IpWindowDuration = TimeSpan.FromMinutes(1);
@@ -1106,11 +1216,29 @@ internal static class MobileLoginAttemptLimiter
     private const int IpFailureLimit = 10;
     private const int UsernameFailureLimit = 5;
 
+    public static string GetClientIpKey(IPAddress? address)
+    {
+        if (address is null) return "unknown";
+        if (address.IsIPv4MappedToIPv6)
+            address = address.MapToIPv4();
+
+        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            // Group native IPv6 clients by /64 so privacy-address rotation does
+            // not bypass throttling. The raw client address is never logged here.
+            var bytes = address.GetAddressBytes();
+            Array.Clear(bytes, 8, 8);
+            return new IPAddress(bytes) + "/64";
+        }
+
+        return address.ToString();
+    }
+
     public static (bool Blocked, TimeSpan RetryAfter) Check(string ip, string username)
     {
         var ipRetry = GetRetryAfter(IpWindows, ip, IpWindowDuration, IpFailureLimit);
-        var usernameKey = NormalizeUsername(username);
-        var usernameRetry = GetRetryAfter(UsernameWindows, usernameKey,
+        var pairKey = BuildIpUsernameKey(ip, username);
+        var usernameRetry = GetRetryAfter(IpUsernameWindows, pairKey,
             UsernameWindowDuration, UsernameFailureLimit);
         var retry = ipRetry > usernameRetry ? ipRetry : usernameRetry;
         return (retry > TimeSpan.Zero, retry);
@@ -1119,13 +1247,16 @@ internal static class MobileLoginAttemptLimiter
     public static void RecordFailure(string ip, string username)
     {
         RegisterFailure(IpWindows, ip, IpWindowDuration);
-        RegisterFailure(UsernameWindows, NormalizeUsername(username), UsernameWindowDuration);
+        RegisterFailure(IpUsernameWindows, BuildIpUsernameKey(ip, username), UsernameWindowDuration);
         PruneIfNeeded(IpWindows);
-        PruneIfNeeded(UsernameWindows);
+        PruneIfNeeded(IpUsernameWindows);
     }
 
-    public static void ClearUsernameFailures(string username) =>
-        UsernameWindows.TryRemove(NormalizeUsername(username), out _);
+    public static void ClearUsernameFailures(string ip, string username) =>
+        IpUsernameWindows.TryRemove(BuildIpUsernameKey(ip, username), out _);
+
+    private static string BuildIpUsernameKey(string ip, string username) =>
+        ip + "|" + NormalizeUsername(username);
 
     private static string NormalizeUsername(string username) =>
         username.Trim().Normalize(System.Text.NormalizationForm.FormKC);
