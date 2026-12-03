@@ -242,10 +242,12 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+// Process trusted proxy metadata before HSTS and HTTPS redirection.
+app.UseForwardedHeaders();
+
 if (!app.Environment.IsDevelopment())
     app.UseHsts();
 
-app.UseForwardedHeaders();
 app.UseHttpsRedirection();
 app.UseAuthentication();
 
