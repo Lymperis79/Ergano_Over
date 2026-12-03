@@ -740,6 +740,13 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         timestampReviewReason =
             $"The offline scan time ({clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}) is more than five minutes ahead of the API server time ({serverNow:dd/MM/yyyy HH:mm:ss}). Check the device clock before accepting this attendance event.";
     }
+    var offlineTimestampTooOld = request.IsOfflineReplay &&
+        clientScannedAt!.Value < serverNow.AddHours(-48);
+    if (offlineTimestampTooOld)
+    {
+        timestampReviewReason =
+            $"This offline scan is more than 48 hours old (captured {clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}; received {serverNow:dd/MM/yyyy HH:mm:ss}). It has been preserved for administrator review and will not be submitted automatically.";
+    }
     var settings = await cache.CachedCompanySettings.FindAsync(companyId.Value);
     string? latestMainMovement = null;
     DateTime? latestMainMovementAt = null;
@@ -793,7 +800,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     var officialHoliday = movement == "Arrival" &&
         CompanyHolidayCalendar.IsEnabled(settings?.OfficialHolidayDatesJson, DateOnly.FromDateTime(now));
 
-    if (!officialHoliday && movement == "Arrival" && schedule != null &&
+    if (!offlineTimestampTooOld && !officialHoliday && movement == "Arrival" && schedule != null &&
         schedule.WorkType is 2 or 3 &&
         (settings == null || settings.BlockClockInOnRestOrAbsentDay))
     {
@@ -801,11 +808,11 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         return Results.Conflict(new { message = $"Clock-in is blocked because today is marked as a {dayType}." });
     }
 
-    if (!officialHoliday && movement == "Arrival" && schedule == null &&
+    if (!offlineTimestampTooOld && !officialHoliday && movement == "Arrival" && schedule == null &&
         settings?.BlockClockInWithoutSchedule == true)
         return Results.Conflict(new { message = "Clock-in is blocked because no schedule exists for today." });
 
-    if (!officialHoliday && movement == "Arrival" && shift.ShiftStart is { } shiftStart &&
+    if (!offlineTimestampTooOld && !officialHoliday && movement == "Arrival" && shift.ShiftStart is { } shiftStart &&
         settings is { EarlyClockInBlockMinutes: > 0 })
     {
         var earliest = shiftStart.AddMinutes(-settings.EarlyClockInBlockMinutes);
@@ -813,14 +820,6 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
             return Results.Conflict(new { message = $"Clock-in is too early. Earliest allowed time is {earliest:HH:mm}." });
     }
 
-
-    // Offline captures older than 48 hours are retained with their original time,
-    // but must be reviewed before any Ergani submission can occur.
-    if (request.IsOfflineReplay && clientScannedAt!.Value < serverNow.AddHours(-48))
-    {
-        timestampReviewReason =
-            $"This offline scan is more than 48 hours old (captured {clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}; received {serverNow:dd/MM/yyyy HH:mm:ss}). It has been preserved for administrator review and will not be submitted automatically.";
-    }
 
     // Reserve the scan under an immediate SQLite write transaction. This serializes
     // the same-employee 20-second check across concurrent API requests.
