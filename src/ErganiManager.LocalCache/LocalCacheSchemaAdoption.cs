@@ -98,7 +98,7 @@ internal static class LocalCacheSchemaAdoption
                 "Supported versions are 0 and 1. No changes were made.");
         }
 
-        ValidateLegacySchema(context.Model, connection, tables);
+        ValidateLegacySchema(context.Model, connection, tables, allowLegacyPendingEventIndex: true);
 
         // Only write migration history after the complete schema has passed validation.
         // SQLite DDL and the baseline row are committed atomically.
@@ -167,7 +167,8 @@ internal static class LocalCacheSchemaAdoption
     private static void ValidateLegacySchema(
         IModel model,
         SqliteConnection connection,
-        IReadOnlyCollection<string> actualTables)
+        IReadOnlyCollection<string> actualTables,
+        bool allowLegacyPendingEventIndex = false)
     {
         var expectedEntities = model.GetEntityTypes()
             .Where(entity => entity.GetTableName() is not null)
@@ -190,7 +191,7 @@ internal static class LocalCacheSchemaAdoption
         {
             var store = StoreObjectIdentifier.Table(tableName, entity.GetSchema());
             ValidateColumns(entity, store, connection);
-            ValidateIndexes(entity, store, connection);
+            ValidateIndexes(entity, store, connection, allowLegacyPendingEventIndex);
         }
     }
 
@@ -268,7 +269,8 @@ internal static class LocalCacheSchemaAdoption
     private static void ValidateIndexes(
         IEntityType entity,
         StoreObjectIdentifier store,
-        SqliteConnection connection)
+        SqliteConnection connection,
+        bool allowLegacyPendingEventIndex)
     {
         var expected = entity.GetIndexes()
             .Select(index => new
@@ -298,10 +300,30 @@ internal static class LocalCacheSchemaAdoption
             }
         }
 
+        // Databases created before EF migrations may still have the original
+        // globally-unique ClientEventId index. Accept that exact historical index
+        // only during adoption; the migration below replaces it with the company-scoped index.
+        var adoptingLegacyEventIndex =
+            allowLegacyPendingEventIndex &&
+            string.Equals(store.Name, "PendingSubmissions", StringComparison.Ordinal) &&
+            expected.ContainsKey("IX_PendingSubmissions_CompanyId_ClientEventId") &&
+            actualNames.Contains("IX_PendingSubmissions_ClientEventId");
+
+        if (adoptingLegacyEventIndex)
+        {
+            expected.Remove("IX_PendingSubmissions_CompanyId_ClientEventId");
+            expected.Add("IX_PendingSubmissions_ClientEventId", new
+            {
+                Name = "IX_PendingSubmissions_ClientEventId",
+                Unique = true,
+                Columns = new[] { "ClientEventId" }
+            });
+        }
+
         if (!expected.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(actualNames))
         {
             throw new LocalCacheUpgradeException(
-                $"The indexes on table '{store.Name}' do not match the initial EF migration. " +
+                $"The indexes on table '{store.Name}' do not match the known local-cache schema. " +
                 "No changes were made.");
         }
 
