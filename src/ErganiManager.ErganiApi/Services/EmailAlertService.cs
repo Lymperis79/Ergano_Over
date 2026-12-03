@@ -8,6 +8,7 @@ using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
 using MimeKit;
 
 namespace ErganiManager.ErganiApi.Services;
@@ -17,17 +18,20 @@ public class EmailAlertService : IEmailAlertService
     private readonly IConnectionStateService _connectionState;
     private readonly ICredentialProtector _credentialProtector;
     private readonly ILogger<EmailAlertService> _logger;
+    private readonly IConfiguration _configuration;
 
     public event Action<AlertMessage>? NotificationRaised;
 
     public EmailAlertService(
         IConnectionStateService connectionState,
         ICredentialProtector credentialProtector,
-        ILogger<EmailAlertService> logger)
+        ILogger<EmailAlertService> logger,
+        IConfiguration configuration)
     {
         _connectionState = connectionState;
         _credentialProtector = credentialProtector;
         _logger = logger;
+        _configuration = configuration;
     }
 
     /// <summary>Sends a real test email using unsaved settings from the company form.</summary>
@@ -59,6 +63,55 @@ public class EmailAlertService : IEmailAlertService
         else
             _logger.LogWarning("SMTP test email failed: {Error}", error);
         return (success, error);
+    }
+
+    /// <summary>
+    /// Sends a security alert to configured system recipients for accounts
+    /// that do not belong to a company, such as super-admin accounts.
+    /// </summary>
+    public async Task<(bool Success, string? ErrorMessage)> SendSystemAlertAsync(AlertMessage alert)
+    {
+        try
+        {
+            const string sectionName = "ErganiMobileApi:SecurityAlerts";
+            var section = _configuration.GetSection(sectionName);
+            var host = section["SmtpHost"];
+            var recipients = section["Recipients"];
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(recipients))
+            {
+                _logger.LogWarning(
+                    "System security alert email is not configured. Set {Section}:SmtpHost and {Section}:Recipients.",
+                    sectionName, sectionName);
+                return (false, "System security alert SMTP host or recipients are not configured.");
+            }
+
+            var company = new Company
+            {
+                Name = "Ergani Manager system security",
+                SmtpHost = host.Trim(),
+                SmtpPort = int.TryParse(section["SmtpPort"], out var port) ? port : 587,
+                SmtpUser = string.IsNullOrWhiteSpace(section["SmtpUsername"])
+                    ? null : section["SmtpUsername"]!.Trim(),
+                SmtpUseTls = !bool.TryParse(section["SmtpUseTls"], out var useTls) || useTls,
+                AlertEmailRecipients = recipients.Trim()
+            };
+
+            var (subject, body) = Compose(company, alert, delayedSince: null);
+            var (success, error, _) = await TrySendAsync(
+                company, subject, body, section["SmtpPassword"]);
+
+            if (success)
+                _logger.LogInformation("System security alert email sent to configured recipients.");
+            else
+                _logger.LogWarning("System security alert email failed: {Error}", error);
+
+            return (success, error);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not send system-level security alert email.");
+            return (false, ex.Message);
+        }
     }
 
     // ------------------------------------------------------------------ early departure
