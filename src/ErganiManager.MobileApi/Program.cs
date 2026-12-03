@@ -714,6 +714,18 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     }
 
 
+    var intervalWarning = await intervalAlerts.EvaluateAndAlertAsync(
+        companyId.Value, employee.Id, employee.FullName, employee.TaxId, movement, now);
+
+    // Keep the 20-second check and insert in one SQLite write transaction.
+    await using var scanReservation = await cache.Database.BeginTransactionAsync();
+    if (!string.IsNullOrWhiteSpace(request.EventId))
+    {
+        var sameEvent = await cache.PendingSubmissions.AsNoTracking().FirstOrDefaultAsync(p =>
+            p.CompanyId == companyId.Value && p.ClientEventId == request.EventId);
+        if (sameEvent is not null) return ExistingMobileScanResult(sameEvent);
+    }
+
     var duplicateSince = now.AddSeconds(-20);
     var duplicate = await cache.PendingSubmissions.AnyAsync(p =>
         p.CompanyId == companyId.Value && p.EmployeeId == employee.Id &&
@@ -721,12 +733,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     if (duplicate)
         return Results.Conflict(new { message = "This employee was scanned in the last 20 seconds. Please wait before scanning again." });
 
-    var intervalWarning = await intervalAlerts.EvaluateAndAlertAsync(
-        companyId.Value, employee.Id, employee.FullName, employee.TaxId, movement, now);
-
-    // Durably reserve the event before calling Ergani. The lease prevents the
-    // background retry worker from racing this first submission. If the API process
-    // stops mid-call, the lease expires and the same server-side queue row is retried.
+    // Reserve the event durably before calling Ergani.
     var queued = new PendingSubmission
     {
         EmployeeId = employee.Id,
@@ -741,7 +748,24 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         SyncAttempts = 0
     };
     cache.PendingSubmissions.Add(queued);
-    await cache.SaveChangesAsync();
+    try
+    {
+        await cache.SaveChangesAsync();
+    }
+    catch (DbUpdateException ex) when (
+        ex.InnerException is SqliteException sqlite && sqlite.SqliteErrorCode == 19)
+    {
+        await scanReservation.RollbackAsync();
+        cache.Entry(queued).State = EntityState.Detached;
+        if (!string.IsNullOrWhiteSpace(request.EventId))
+        {
+            var winner = await cache.PendingSubmissions.AsNoTracking().FirstOrDefaultAsync(p =>
+                p.CompanyId == companyId.Value && p.ClientEventId == request.EventId);
+            if (winner is not null) return ExistingMobileScanResult(winner);
+        }
+        throw;
+    }
+    await scanReservation.CommitAsync();
 
     const string chronologyReviewReason = "Another attendance event for this employee has an Ergani protocol on the same workday. Check the Ergani portal and API response before deciding whether to retry or mark this scan as not submitted.";
     if (hasLaterProtocol)
@@ -870,6 +894,17 @@ await app.RunAsync();
 await retryService.StopAsync();
 
 
+
+static IResult ExistingMobileScanResult(PendingSubmission prior)
+{
+    var hasProtocol = !string.IsNullOrWhiteSpace(prior.ErganiProtocol);
+    var status = hasProtocol || (prior.Synced && string.IsNullOrWhiteSpace(prior.LastSyncError))
+        ? "Submitted" : prior.ReviewRequired ? "ReviewRequired" : !prior.Synced ? "Queued" : "Rejected";
+    return Results.Ok(new MobileWorkCardScanResponse(
+        string.Empty, prior.MovementType, prior.ScannedAt, status,
+        "This event was already received by the server. " + (prior.ReviewReason ?? prior.LastSyncError ?? string.Empty),
+        prior.ErganiProtocol, prior.EmployeeId, prior.Id));
+}
 
 static bool SetClaim(ClaimsIdentity identity, string claimType, string? value)
 {
