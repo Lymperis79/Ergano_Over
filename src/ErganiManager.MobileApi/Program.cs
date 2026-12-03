@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using ErganiManager.Core;
 using ErganiManager.Core.Interfaces;
 using ErganiManager.Core.Models;
@@ -66,12 +67,30 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+// Protect the public login endpoint against password-guessing from a single source.
+// This is an IP-level limit in addition to AuthService's existing per-username delay.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("mobile-login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
     app.UseHsts();
 
 app.UseHttpsRedirection();
+app.UseRateLimiter();
 app.UseAuthentication();
 
 // Rehydrate the existing Core session model for this request. Core services
@@ -157,7 +176,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
         (session.Role == AppUserRole.Operator
             ? new[] { MenuKeys.Terminal }
             : MenuKeys.Configurable.Where(menuKey => session.CanSee(menuKey, isMenuLicensed)).ToArray())));
-}).AllowAnonymous();
+}).AllowAnonymous().RequireRateLimiting("mobile-login");
 
 app.MapPost("/api/mobile/logout", async (HttpContext http, IAuthService auth) =>
 {
