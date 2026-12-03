@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
+using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // The API runs in a separate process from the desktop UI; load the same machine-bound licence before Core checks menu access.
@@ -82,6 +83,10 @@ builder.Services.AddHttpsRedirection(options => options.HttpsPort = 5001);
 builder.Services.AddLogging();
 builder.Services.AddErganiManagerCore();
 builder.Services.AddErganiApiClient();
+
+// Distributed login alerts are handled outside the request pipeline with fresh DI scopes.
+builder.Services.AddSingleton<MobileLoginAlertQueue>();
+builder.Services.AddHostedService<MobileLoginAlertBackgroundService>();
 
 // A server can handle many mobile users concurrently. The desktop app uses a
 // process-wide context; the API must instead have one context per HTTP request.
@@ -298,8 +303,8 @@ app.UseAuthorization();
 app.MapGet("/api/mobile/health", () => Results.Ok(new { status = "ok", service = "ErganiManager.MobileApi" }));
 
 app.MapPost("/api/mobile/login", async Task<IResult> (
-    LoginRequest request, IAuthService auth, IConnectionStateService connectionState,
-    IEmailAlertService emailAlerts, HttpContext http, ILogger<Program> logger) =>
+    LoginRequest request, IAuthService auth, MobileLoginAlertQueue alertQueue,
+    HttpContext http, ILogger<Program> logger) =>
 {
     if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         return Results.BadRequest(new { message = "Username and password are required." });
@@ -316,7 +321,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (
     if (!result.Success || result.Session is null)
     {
         MobileLoginAttemptLimiter.RecordFailure(
-            remoteIp, request.Username, logger, emailAlerts, connectionState);
+            remoteIp, request.Username, logger, alertQueue);
         return Results.Unauthorized();
     }
 
@@ -1263,6 +1268,9 @@ internal static class MobileLoginAttemptLimiter
 
     private static readonly ConcurrentDictionary<string, UsernameFailureWindow> CrossIpUsernameWindows =
         new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, DateTime> LoginAlertCooldowns =
+        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan LoginAlertEmailCooldown = TimeSpan.FromMinutes(45);
     private static readonly TimeSpan CrossIpWindowDuration = TimeSpan.FromMinutes(15);
     private const int CrossIpAlertFailureThreshold = 10;
     private const int CrossIpAlertDistinctIpThreshold = 3;
@@ -1302,7 +1310,7 @@ internal static class MobileLoginAttemptLimiter
 
     public static void RecordFailure(
         string ip, string username, ILogger logger,
-        IEmailAlertService emailAlerts, IConnectionStateService connectionState)
+        MobileLoginAlertQueue alertQueue)
     {
         RegisterFailure(IpWindows, ip, IpWindowDuration);
         RegisterFailure(IpUsernameWindows, BuildIpUsernameKey(ip, username), UsernameWindowDuration);
@@ -1349,10 +1357,23 @@ internal static class MobileLoginAttemptLimiter
                 "Possible distributed mobile login attack: username {Username} had {FailureCount} failed attempts from {DistinctIpCount} distinct source IPs within {WindowMinutes} minutes.",
                 normalizedUsername, failureCount, distinctIpCount, (int)CrossIpWindowDuration.TotalMinutes);
 
-            // Never make the login response wait for SMTP or database work.
-            QueueCrossIpLoginAlert(
-                normalizedUsername, failureCount, distinctIpCount,
-                emailAlerts, connectionState, logger);
+            // Every detection is logged, but email is limited to one per username per 45 minutes.
+            if (TryAcquireLoginAlertCooldown(normalizedUsername))
+            {
+                if (!alertQueue.TryEnqueue(new MobileLoginAttackAlert(
+                    normalizedUsername, failureCount, distinctIpCount, DateTime.UtcNow)))
+                {
+                    logger.LogWarning(
+                        "Distributed login alert queue is full; email alert for username {Username} was not queued.",
+                        normalizedUsername);
+                }
+            }
+            else
+            {
+                logger.LogInformation(
+                    "Distributed login alert email for username {Username} suppressed by the 45-minute cooldown.",
+                    normalizedUsername);
+            }
         }
 
         PruneIfNeeded(IpWindows);
@@ -1371,65 +1392,34 @@ internal static class MobileLoginAttemptLimiter
         }
     }
 
-    private static void QueueCrossIpLoginAlert(
-        string username, int failureCount, int distinctIpCount,
-        IEmailAlertService emailAlerts, IConnectionStateService connectionState,
-        ILogger logger)
+    private static bool TryAcquireLoginAlertCooldown(string username)
     {
-        _ = Task.Run(async () =>
+        var now = DateTime.UtcNow;
+        var nextAllowed = now.Add(LoginAlertEmailCooldown);
+        while (true)
         {
-            try
+            if (LoginAlertCooldowns.TryGetValue(username, out var existing))
             {
-                // Resolve the target user's company off the login request path.
-                // Match usernames with the same Unicode/case rules as AuthService.
-                var options = connectionState.GetDbOptions();
-                await using var db = new AppDbContext(options);
-                var users = await db.Users.AsNoTracking()
-                    .Where(user => user.IsActive)
-                    .Select(user => new { user.Username, user.CompanyId })
-                    .ToListAsync();
-
-                var match = users.FirstOrDefault(user =>
-                    string.Equals(
-                        user.Username.Trim().Normalize(System.Text.NormalizationForm.FormKC),
-                        username,
-                        StringComparison.OrdinalIgnoreCase));
-
-                if (match?.CompanyId is not int companyId)
-                {
-                    logger.LogWarning(
-                        "A distributed login attack alert was raised for username {Username}, but no active company account could be resolved for email delivery.",
-                        username);
-                    return;
-                }
-
-                var alert = new AlertMessage
-                {
-                    Event = AlertEvent.MobileLoginAttack,
-                    Title = "Possible distributed mobile login attack",
-                    OccurredAt = DateTime.Now
-                }
-                .Add("Username", username)
-                .Add("Failed attempts", failureCount.ToString())
-                .Add("Distinct source IPs", distinctIpCount.ToString())
-                .Add("Detection window", $"{(int)CrossIpWindowDuration.TotalMinutes} minutes")
-                .Add("Source addresses", "Not included in this alert");
-
-                var (success, error) = await emailAlerts.SendAlertAsync(companyId, alert);
-                if (!success)
-                {
-                    logger.LogWarning(
-                        "Distributed mobile login alert email was not sent for username {Username}: {Error}",
-                        username, error);
-                }
+                if (existing > now) return false;
+                if (LoginAlertCooldowns.TryUpdate(username, nextAllowed, existing))
+                    break;
             }
-            catch (Exception ex)
+            else if (LoginAlertCooldowns.TryAdd(username, nextAllowed))
             {
-                logger.LogError(ex,
-                    "Could not dispatch distributed mobile login alert for username {Username}.",
-                    username);
+                break;
             }
-        });
+        }
+
+        if (LoginAlertCooldowns.Count > 4096)
+        {
+            foreach (var entry in LoginAlertCooldowns)
+            {
+                if (entry.Value <= now)
+                    LoginAlertCooldowns.TryRemove(entry.Key, out _);
+            }
+        }
+
+        return true;
     }
 
     public static void ClearIpUsernameFailures(string ip, string username) =>
@@ -1497,3 +1487,138 @@ internal static class MobileLoginAttemptLimiter
         }
     }
 }
+
+public sealed record MobileLoginAttackAlert(
+    string Username, int FailureCount, int DistinctIpCount, DateTime DetectedAtUtc);
+
+public sealed class MobileLoginAlertQueue
+{
+    private readonly Channel<MobileLoginAttackAlert> _channel =
+        Channel.CreateBounded<MobileLoginAttackAlert>(new BoundedChannelOptions(100)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false
+        });
+
+    public bool TryEnqueue(MobileLoginAttackAlert alert) => _channel.Writer.TryWrite(alert);
+
+    public IAsyncEnumerable<MobileLoginAttackAlert> ReadAllAsync(CancellationToken cancellationToken) =>
+        _channel.Reader.ReadAllAsync(cancellationToken);
+}
+
+public sealed class MobileLoginAlertBackgroundService : BackgroundService
+{
+    private static readonly TimeSpan UsernameCompanyCacheDuration = TimeSpan.FromMinutes(5);
+
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly MobileLoginAlertQueue _queue;
+    private readonly ILogger<MobileLoginAlertBackgroundService> _logger;
+    private readonly SemaphoreSlim _cacheLock = new(1, 1);
+    private Dictionary<string, int?> _companyByUsername = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _cacheExpiresAtUtc;
+
+    public MobileLoginAlertBackgroundService(
+        IServiceScopeFactory scopeFactory,
+        MobileLoginAlertQueue queue,
+        ILogger<MobileLoginAlertBackgroundService> logger)
+    {
+        _scopeFactory = scopeFactory;
+        _queue = queue;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var alert in _queue.ReadAllAsync(stoppingToken))
+        {
+            try
+            {
+                await using var scope = _scopeFactory.CreateAsyncScope();
+                var services = scope.ServiceProvider;
+                var companyId = await ResolveCompanyIdAsync(services, alert.Username, stoppingToken);
+                var emailAlerts = services.GetRequiredService<IEmailAlertService>();
+
+                var message = new AlertMessage
+                {
+                    Event = AlertEvent.MobileLoginAttack,
+                    Title = "Possible distributed mobile login attack",
+                    OccurredAt = alert.DetectedAtUtc.ToLocalTime()
+                }
+                .Add("Username", alert.Username)
+                .Add("Failed attempts", alert.FailureCount.ToString())
+                .Add("Distinct source IPs", alert.DistinctIpCount.ToString())
+                .Add("Detection window", "15 minutes")
+                .Add("Source addresses", "Not included in this alert");
+
+                var result = companyId is int id
+                    ? await emailAlerts.SendAlertAsync(id, message)
+                    : await emailAlerts.SendSystemAlertAsync(message);
+
+                if (companyId is null)
+                    _logger.LogWarning(
+                        "No company account was found for login target {Username}; system-level security alert delivery was attempted.",
+                        alert.Username);
+
+                if (!result.Success)
+                {
+                    _logger.LogWarning(
+                        "Distributed mobile login alert email was not sent for username {Username}: {Error}",
+                        alert.Username, result.ErrorMessage);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "Could not dispatch distributed mobile login alert for username {Username}.",
+                    alert.Username);
+            }
+        }
+    }
+
+    private async Task<int?> ResolveCompanyIdAsync(
+        IServiceProvider services, string normalizedUsername, CancellationToken cancellationToken)
+    {
+        if (_cacheExpiresAtUtc > DateTime.UtcNow &&
+            _companyByUsername.TryGetValue(normalizedUsername, out var cachedCompanyId))
+            return cachedCompanyId;
+
+        await _cacheLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_cacheExpiresAtUtc > DateTime.UtcNow &&
+                _companyByUsername.TryGetValue(normalizedUsername, out cachedCompanyId))
+                return cachedCompanyId;
+
+            var connectionState = services.GetRequiredService<IConnectionStateService>();
+            await using var db = new AppDbContext(connectionState.GetDbOptions());
+            var activeUsers = await db.Users.AsNoTracking()
+                .Where(user => user.IsActive)
+                .Select(user => new { user.Username, user.CompanyId })
+                .ToListAsync(cancellationToken);
+
+            var refreshed = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var user in activeUsers)
+            {
+                if (!string.IsNullOrWhiteSpace(user.Username))
+                    refreshed[user.Username.Trim().Normalize(System.Text.NormalizationForm.FormKC)] =
+                        user.CompanyId;
+            }
+
+            _companyByUsername = refreshed;
+            _cacheExpiresAtUtc = DateTime.UtcNow.Add(UsernameCompanyCacheDuration);
+            return refreshed.TryGetValue(normalizedUsername, out var companyId)
+                ? companyId
+                : null;
+        }
+        finally
+        {
+            _cacheLock.Release();
+        }
+    }
+}
+
