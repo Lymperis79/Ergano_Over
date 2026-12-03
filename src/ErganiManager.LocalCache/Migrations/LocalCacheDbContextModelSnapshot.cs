@@ -449,8 +449,9 @@ namespace ErganiManager.LocalCache.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ClientEventId")
-                        .IsUnique();
+                    b.HasIndex("CompanyId", "ClientEventId")
+                        .IsUnique()
+                        .HasFilter("\"ClientEventId\" IS NOT NULL");
 
                     b.HasIndex("Synced");
 
