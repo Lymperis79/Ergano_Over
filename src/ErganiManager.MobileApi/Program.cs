@@ -1363,6 +1363,7 @@ internal static class MobileLoginAttemptLimiter
                 if (!alertQueue.TryEnqueue(new MobileLoginAttackAlert(
                     normalizedUsername, failureCount, distinctIpCount, DateTime.UtcNow)))
                 {
+                    ReleaseLoginAlertCooldown(normalizedUsername);
                     logger.LogWarning(
                         "Distributed login alert queue is full; email alert for username {Username} was not queued.",
                         normalizedUsername);
@@ -1421,6 +1422,9 @@ internal static class MobileLoginAttemptLimiter
 
         return true;
     }
+
+    private static void ReleaseLoginAlertCooldown(string username) =>
+        LoginAlertCooldowns.TryRemove(username, out _);
 
     public static void ClearIpUsernameFailures(string ip, string username) =>
         IpUsernameWindows.TryRemove(BuildIpUsernameKey(ip, username), out _);
@@ -1536,7 +1540,15 @@ public sealed class MobileLoginAlertBackgroundService : BackgroundService
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var services = scope.ServiceProvider;
-                var companyId = await ResolveCompanyIdAsync(services, alert.Username, stoppingToken);
+                var account = await ResolveCompanyIdAsync(services, alert.Username, stoppingToken);
+                if (!account.Found)
+                {
+                    _logger.LogWarning(
+                        "Distributed login attack detected for an unknown username {Username}; no email was sent.",
+                        alert.Username);
+                    continue;
+                }
+
                 var emailAlerts = services.GetRequiredService<IEmailAlertService>();
 
                 var message = new AlertMessage
@@ -1551,13 +1563,13 @@ public sealed class MobileLoginAlertBackgroundService : BackgroundService
                 .Add("Detection window", "15 minutes")
                 .Add("Source addresses", "Not included in this alert");
 
-                var result = companyId is int id
+                var result = account.CompanyId is int id
                     ? await emailAlerts.SendAlertAsync(id, message)
                     : await emailAlerts.SendSystemAlertAsync(message);
 
-                if (companyId is null)
+                if (account.CompanyId is null)
                     _logger.LogWarning(
-                        "No company account was found for login target {Username}; system-level security alert delivery was attempted.",
+                        "Login target {Username} is an active account without a company; system-level security alert delivery was attempted.",
                         alert.Username);
 
                 if (!result.Success)
@@ -1580,19 +1592,19 @@ public sealed class MobileLoginAlertBackgroundService : BackgroundService
         }
     }
 
-    private async Task<int?> ResolveCompanyIdAsync(
+    private async Task<(bool Found, int? CompanyId)> ResolveCompanyIdAsync(
         IServiceProvider services, string normalizedUsername, CancellationToken cancellationToken)
     {
         if (_cacheExpiresAtUtc > DateTime.UtcNow &&
             _companyByUsername.TryGetValue(normalizedUsername, out var cachedCompanyId))
-            return cachedCompanyId;
+            return (true, cachedCompanyId);
 
         await _cacheLock.WaitAsync(cancellationToken);
         try
         {
             if (_cacheExpiresAtUtc > DateTime.UtcNow &&
                 _companyByUsername.TryGetValue(normalizedUsername, out cachedCompanyId))
-                return cachedCompanyId;
+                return (true, cachedCompanyId);
 
             var connectionState = services.GetRequiredService<IConnectionStateService>();
             await using var db = new AppDbContext(connectionState.GetDbOptions());
@@ -1612,8 +1624,8 @@ public sealed class MobileLoginAlertBackgroundService : BackgroundService
             _companyByUsername = refreshed;
             _cacheExpiresAtUtc = DateTime.UtcNow.Add(UsernameCompanyCacheDuration);
             return refreshed.TryGetValue(normalizedUsername, out var companyId)
-                ? companyId
-                : null;
+                ? (true, companyId)
+                : (false, (int?)null);
         }
         finally
         {
