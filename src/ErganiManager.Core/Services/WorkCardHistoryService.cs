@@ -76,7 +76,8 @@ public class WorkCardHistoryService : IWorkCardHistoryService
 
         var pending = await cache.PendingSubmissions
             .Where(p => p.CompanyId == companyId
-                        && (!p.Synced || p.ReviewRequired || (p.ErganiProtocol != null && p.ErganiProtocol != "")
+                        && (p.IsOfflineReplay || !p.Synced || p.ReviewRequired
+                            || (p.ErganiProtocol != null && p.ErganiProtocol != "")
                             || (p.Synced && p.ReviewReason != null && p.ReviewReason != ""))
                         && p.ScannedAt >= fromDt && p.ScannedAt <= toDt)
             .OrderByDescending(p => p.ScannedAt)
