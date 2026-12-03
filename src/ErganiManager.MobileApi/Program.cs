@@ -102,15 +102,12 @@ builder.Services
         options.Events.OnValidatePrincipal = async context =>
         {
             const string startedClaim = "session_started_utc";
-            var principal = context.Principal;
-            var identity = principal?.Identity as ClaimsIdentity;
-            if (identity is null)
+            var authenticatedPrincipal = context.Principal;
+            if (authenticatedPrincipal?.Identity is not ClaimsIdentity identity)
             {
                 context.RejectPrincipal();
                 return;
             }
-
-            var authenticatedPrincipal = principal!;
             var startedText = authenticatedPrincipal.FindFirstValue(startedClaim);
             if (!long.TryParse(startedText, out var startedTicks) ||
                 DateTime.UtcNow - new DateTime(startedTicks, DateTimeKind.Utc) > TimeSpan.FromHours(24))
