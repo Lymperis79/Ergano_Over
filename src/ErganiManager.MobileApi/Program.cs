@@ -1047,6 +1047,23 @@ static IResult ExistingMobileScanResult(PendingSubmission prior)
         prior.ErganiProtocol, prior.EmployeeId, prior.Id));
 }
 
+static void ApplyCachedMobileClaims(
+    CookieValidatePrincipalContext context,
+    ClaimsIdentity identity,
+    ClaimsPrincipal principal,
+    IReadOnlyDictionary<string, string?> claims)
+{
+    var changed = false;
+    foreach (var claim in claims)
+        changed |= SetClaim(identity, claim.Key, claim.Value);
+
+    if (changed)
+    {
+        context.ReplacePrincipal(principal);
+        context.ShouldRenew = true;
+    }
+}
+
 static bool SetClaim(ClaimsIdentity identity, string claimType, string? value)
 {
     var existing = identity.FindFirst(claimType);
@@ -1174,23 +1191,6 @@ internal static class MobileSessionValidationCache
         claims = new Dictionary<string, string?>(entry.Claims, StringComparer.Ordinal);
         isFresh = age <= FreshFor;
         return true;
-    }
-}
-
-static void ApplyCachedMobileClaims(
-    CookieValidatePrincipalContext context,
-    ClaimsIdentity identity,
-    ClaimsPrincipal principal,
-    IReadOnlyDictionary<string, string?> claims)
-{
-    var changed = false;
-    foreach (var claim in claims)
-        changed |= SetClaim(identity, claim.Key, claim.Value);
-
-    if (changed)
-    {
-        context.ReplacePrincipal(principal);
-        context.ShouldRenew = true;
     }
 }
 
