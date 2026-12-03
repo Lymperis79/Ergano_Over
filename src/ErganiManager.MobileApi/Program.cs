@@ -164,6 +164,7 @@ builder.Services
                         (user.Branch is null || !user.Branch.IsActive ||
                          user.Branch.CompanyId != user.CompanyId)))
                 {
+                    MobileSessionValidationCache.Remove(cacheKey);
                     context.RejectPrincipal();
                     return;
                 }
@@ -1185,6 +1186,8 @@ internal static class MobileSessionValidationCache
 
     public static void Store(string key, Dictionary<string, string?> claims) =>
         Entries[key] = new Entry(DateTime.UtcNow, new Dictionary<string, string?>(claims, StringComparer.Ordinal));
+
+    public static void Remove(string key) => Entries.TryRemove(key, out _);
 
     public static bool TryGet(string key, out Dictionary<string, string?> claims, out bool isFresh)
     {
