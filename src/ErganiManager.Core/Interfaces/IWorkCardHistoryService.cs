@@ -32,6 +32,38 @@ public class WorkCardHistoryDto : INotifyPropertyChanged
     public string? ReviewReason { get; set; }
     public string? ReviewDecision { get; set; }
 
+    /// <summary>Indicates that this attendance event was replayed from the mobile offline queue.</summary>
+    public bool IsOfflineReplay { get; set; }
+    /// <summary>Original capture time reported by the scanning device.</summary>
+    public DateTime? ClientScannedAt { get; set; }
+    /// <summary>UTC time when the mobile API first received the replay.</summary>
+    public DateTime? ServerReceivedAtUtc { get; set; }
+
+    public string OfflineReplayAuditText
+    {
+        get
+        {
+            if (!IsOfflineReplay) return string.Empty;
+
+            var capturedAt = ClientScannedAt;
+            var receivedAt = ServerReceivedAtUtc;
+            var lagText = "receipt delay unavailable";
+            if (capturedAt.HasValue && receivedAt.HasValue)
+            {
+                var totalMinutes = (long)Math.Round((receivedAt.Value - capturedAt.Value).TotalMinutes);
+                var absoluteMinutes = Math.Abs(totalMinutes);
+                var duration = absoluteMinutes >= 60
+                    ? $"{absoluteMinutes / 60}h {absoluteMinutes % 60}m"
+                    : $"{absoluteMinutes}m";
+                lagText = totalMinutes < 0 ? $"device clock ahead by {duration}" : $"delay {duration}";
+            }
+
+            var capturedText = capturedAt?.ToString("dd/MM/yyyy HH:mm:ss") ?? "unknown";
+            var receivedText = receivedAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss") ?? "unknown";
+            return $"OFFLINE REPLAY · {lagText} · captured {capturedText} · received {receivedText}";
+        }
+    }
+
     public bool IsAutomatic { get; set; }
 
     public bool SubmittedToErgani
