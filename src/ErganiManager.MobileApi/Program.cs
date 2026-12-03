@@ -882,6 +882,16 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         }
         throw;
     }
+    catch (DbUpdateException ex) when (
+        ex.InnerException is SqliteException sqlite && sqlite.SqliteErrorCode is 5 or 6)
+    {
+        logger.LogWarning(ex, "SQLite scan reservation write was busy for employee {EmployeeId} in company {CompanyId}.",
+            employee.Id, companyId.Value);
+        return Results.Conflict(new
+        {
+            message = "Another scan is being recorded at the same time. Please wait a moment and scan again."
+        });
+    }
     await scanReservation.CommitAsync();
     }
     catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
