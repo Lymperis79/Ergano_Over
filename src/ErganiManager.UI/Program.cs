@@ -5,6 +5,7 @@ using ErganiManager.Core.Interfaces;
 using ErganiManager.ErganiApi;
 using ErganiManager.LocalCache;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Serilog;
 using System;
 using System.Threading;
@@ -287,6 +288,15 @@ internal static class Program
     private static IServiceProvider BuildServiceProvider()
     {
         var services = new ServiceCollection();
+
+        // This desktop app builds its own ServiceCollection rather than using
+        // the Generic Host, so IConfiguration is not registered automatically.
+        // Environment variables allow optional system-level security alert
+        // settings to be supplied without storing SMTP credentials in the app.
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddEnvironmentVariables()
+            .Build();
+        services.AddSingleton<IConfiguration>(configuration);
 
         services.AddLogging(builder => builder.AddSerilog(dispose: false));
 
