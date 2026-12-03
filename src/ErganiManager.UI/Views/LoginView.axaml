@@ -17,7 +17,7 @@
                 BorderThickness="1"
                 CornerRadius="12"
                 Padding="30"
-                VerticalAlignment="Center">
+                VerticalAlignment="Stretch">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Stretch" Spacing="14">
 
                 <Image Source="{Binding Logo.Current}" IsVisible="{Binding Logo.HasLogo}"
