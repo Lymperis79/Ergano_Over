@@ -9,6 +9,7 @@ using ErganiManager.Licensing;
 using ErganiManager.Data;
 using ErganiManager.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using ErganiManager.LocalCache;
 using ErganiManager.LocalCache.Entities;
 using Microsoft.AspNetCore.Authentication;
