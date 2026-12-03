@@ -53,6 +53,30 @@ The previous PFX password was embedded in source code and must be treated as
 compromised. Re-export the certificate with a new strong password (or install a
 new certificate) before deploying this change. Do not reuse the exposed password.
 
+### Distributed login security alerts
+
+Cross-IP login detections are written to the API log each time the alert threshold
+is reached. Email delivery is handled by a bounded background queue with a
+45-minute cooldown per normalized username. The active username-to-company map
+is cached for five minutes. Unknown usernames are logged but do not trigger
+system-recipient email; active accounts without a company (including super-admins)
+use the system-level SMTP fallback.
+
+Configure the fallback with protected environment variables when you want
+security emails for super-admin accounts:
+
+- `ErganiMobileApi__SecurityAlerts__SmtpHost`
+- `ErganiMobileApi__SecurityAlerts__SmtpPort` (defaults to 587)
+- `ErganiMobileApi__SecurityAlerts__SmtpUsername` (optional)
+- `ErganiMobileApi__SecurityAlerts__SmtpPassword` (optional)
+- `ErganiMobileApi__SecurityAlerts__SmtpUseTls` (defaults to true)
+- `ErganiMobileApi__SecurityAlerts__Recipients` (comma-separated recipients)
+
+These settings are separate from each company's SMTP configuration. Keep the
+password in the service's protected environment/configuration, never in source
+control. If the bounded queue is full, the API logs the dropped email alert;
+login processing is never blocked waiting for email delivery.
+
 For a Windows service or production deployment, set these variables in the
 service's protected environment/configuration and restrict access to the PFX
 file to the service account and administrators. Do not put the password in
