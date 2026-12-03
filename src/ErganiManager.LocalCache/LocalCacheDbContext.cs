@@ -43,7 +43,9 @@ public class LocalCacheDbContext : DbContext
         modelBuilder.Entity<PendingSubmission>(e =>
         {
             e.HasIndex(p => p.Synced);
-            e.HasIndex(p => p.ClientEventId).IsUnique();
+            e.HasIndex(p => new { p.CompanyId, p.ClientEventId })
+                .IsUnique()
+                .HasFilter("\"ClientEventId\" IS NOT NULL");
         });
 
         modelBuilder.Entity<FailedSubmission>(e =>
