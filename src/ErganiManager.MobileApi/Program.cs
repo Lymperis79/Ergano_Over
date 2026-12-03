@@ -743,7 +743,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
             $"The offline scan time ({clientScannedAt.GetValueOrDefault():dd/MM/yyyy HH:mm:ss}) is more than five minutes ahead of the API server time ({serverNow:dd/MM/yyyy HH:mm:ss}). Check the device clock before accepting this attendance event.";
     }
     var offlineReplayOlderThanWindow = request.IsOfflineReplay &&
-        clientScannedAt.GetValueOrDefault() < serverNow.AddMinutes(-60);
+        clientScannedAt.GetValueOrDefault() < serverNow.AddMinutes(-30);
     var offlineReplayFromDifferentWorkday = request.IsOfflineReplay &&
         clientScannedAt.GetValueOrDefault().Date != serverNow.Date;
     var offlineReplayRequiresReview =
@@ -752,7 +752,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     {
         var replayReviewReasons = new List<string>();
         if (offlineReplayOlderThanWindow)
-            replayReviewReasons.Add("the delay exceeds the 60-minute automatic replay window");
+            replayReviewReasons.Add("the delay exceeds the 30-minute automatic replay window");
         if (offlineReplayFromDifferentWorkday)
             replayReviewReasons.Add("the scan belongs to a different workday");
 
