@@ -139,6 +139,9 @@ public class WorkCardHistoryService : IWorkCardHistoryService
                     if (string.IsNullOrWhiteSpace(existingRecord.LateJustification))
                         existingRecord.LateJustification = p.LateJustification;
                     existingRecord.LocalPendingId = p.Id;
+                    existingRecord.IsOfflineReplay = p.IsOfflineReplay;
+                    existingRecord.ClientScannedAt = p.ClientScannedAt;
+                    existingRecord.ServerReceivedAtUtc = p.ServerReceivedAtUtc;
                     existingRecord.IsLocalPending = !p.Synced && string.IsNullOrWhiteSpace(p.ErganiProtocol);
                     existingRecord.RetryAttempts = p.SyncAttempts;
                     existingRecord.RetryError = p.LastSyncError;
@@ -172,6 +175,9 @@ public class WorkCardHistoryService : IWorkCardHistoryService
                     ResponseRawJson = p.ErganiResponseRawJson,
                     SubmissionDate = DateOnly.FromDateTime(p.ScannedAt.Date),
                     CreatedAt = p.ScannedAt,
+                    IsOfflineReplay = p.IsOfflineReplay,
+                    ClientScannedAt = p.ClientScannedAt,
+                    ServerReceivedAtUtc = p.ServerReceivedAtUtc,
                     LocalPendingId = p.Id,
                     IsLocalPending = string.IsNullOrWhiteSpace(p.ErganiProtocol) && !p.Synced,
                     RetryAttempts = p.SyncAttempts,
