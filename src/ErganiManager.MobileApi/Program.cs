@@ -143,7 +143,7 @@ builder.Services
                 {
                     if (hasCached)
                     {
-                        ApplyCachedMobileClaims(context, identity, principal, cachedClaims);
+                        ApplyCachedMobileClaims(context, identity, authenticatedPrincipal, cachedClaims);
                         return;
                     }
 
@@ -216,7 +216,7 @@ builder.Services
                 {
                     logger.LogWarning(ex,
                         "Mobile session database validation failed; using the last successful validation for up to 60 seconds.");
-                    ApplyCachedMobileClaims(context, identity, principal, cachedClaims);
+                    ApplyCachedMobileClaims(context, identity, authenticatedPrincipal, cachedClaims);
                     return;
                 }
 
@@ -740,14 +740,14 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         // A replay can legitimately be old because the device was offline. A timestamp
         // materially in the future, however, cannot be explained by the outage duration.
         timestampReviewReason =
-            $"The offline scan time ({clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}) is more than five minutes ahead of the API server time ({serverNow:dd/MM/yyyy HH:mm:ss}). Check the device clock before accepting this attendance event.";
+            $"The offline scan time ({clientScannedAt.GetValueOrDefault():dd/MM/yyyy HH:mm:ss}) is more than five minutes ahead of the API server time ({serverNow:dd/MM/yyyy HH:mm:ss}). Check the device clock before accepting this attendance event.";
     }
     var offlineTimestampTooOld = request.IsOfflineReplay &&
         clientScannedAt.GetValueOrDefault() < serverNow.AddHours(-48);
     if (offlineTimestampTooOld)
     {
         timestampReviewReason =
-            $"This offline scan is more than 48 hours old (captured {clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}; received {serverNow:dd/MM/yyyy HH:mm:ss}). It has been preserved for administrator review and will not be submitted automatically.";
+            $"This offline scan is more than 48 hours old (captured {clientScannedAt.GetValueOrDefault():dd/MM/yyyy HH:mm:ss}; received {serverNow:dd/MM/yyyy HH:mm:ss}). It has been preserved for administrator review and will not be submitted automatically.";
     }
     var settings = await cache.CachedCompanySettings.FindAsync(companyId.Value);
     string? latestMainMovement = null;
