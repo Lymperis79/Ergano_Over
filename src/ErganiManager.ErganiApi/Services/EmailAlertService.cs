@@ -97,7 +97,9 @@ public class EmailAlertService : IEmailAlertService
             // Chronology conflicts are a safety-critical audit event: do not let the optional
             // per-event mask suppress them. The company-wide notification/email switches still apply.
             var eventEnabled = alert.Event is AlertEvent.ChronologyReview
-                    or AlertEvent.ShortClockInOutInterval or AlertEvent.RepeatedClockIn ||
+                    or AlertEvent.ShortClockInOutInterval
+                    or AlertEvent.RepeatedClockIn
+                    or AlertEvent.MobileLoginAttack ||
                 (company.AlertEvents & (int)alert.Event) != 0;
             if (eventEnabled && company.AlertNotificationEnabled)
             {
