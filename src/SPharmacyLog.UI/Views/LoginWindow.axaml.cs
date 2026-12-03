@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -16,6 +17,7 @@ public partial class LoginWindow : Window
     public LoginWindow()
     {
         InitializeComponent();
+        ApplyResponsiveSizing();
         UsernameBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; PasswordBox.Focus(); } };
         PasswordBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; OnSubmitClick(this, new RoutedEventArgs()); } };
 
@@ -25,6 +27,33 @@ public partial class LoginWindow : Window
         ApplyTranslations();
     }
 
+
+
+    private void ApplyResponsiveSizing()
+    {
+        void ResizeToScreen()
+        {
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            if (screen is null) return;
+
+            var scale = screen.Scaling > 0 ? screen.Scaling : 1d;
+            var area = screen.WorkingArea;
+            var availableWidth = Math.Max(320, area.Width / scale - 24);
+            var availableHeight = Math.Max(240, area.Height / scale - 24);
+
+            var minWidth = Math.Min(360, Math.Max(320, availableWidth - 16));
+            var minHeight = Math.Min(420, Math.Max(240, availableHeight - 16));
+
+            Width = Math.Clamp(480, minWidth, availableWidth);
+            Height = Math.Clamp(600, minHeight, availableHeight);
+            MinWidth = minWidth;
+            MinHeight = minHeight;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+        Opened += (_, _) => ResizeToScreen();
+        SizeToContent = SizeToContent.Manual;
+    }
 
     private async Task InitializeLoginAsync()
     {
