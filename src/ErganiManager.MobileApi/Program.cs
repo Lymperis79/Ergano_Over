@@ -297,7 +297,9 @@ app.UseAuthorization();
 
 app.MapGet("/api/mobile/health", () => Results.Ok(new { status = "ok", service = "ErganiManager.MobileApi" }));
 
-app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAuthService auth, HttpContext http, ILogger<Program> logger) =>
+app.MapPost("/api/mobile/login", async Task<IResult> (
+    LoginRequest request, IAuthService auth, IConnectionStateService connectionState,
+    IEmailAlertService emailAlerts, HttpContext http, ILogger<Program> logger) =>
 {
     if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         return Results.BadRequest(new { message = "Username and password are required." });
@@ -313,7 +315,8 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
     var result = await auth.LoginAsync(request.Username, request.Password);
     if (!result.Success || result.Session is null)
     {
-        MobileLoginAttemptLimiter.RecordFailure(remoteIp, request.Username, logger);
+        MobileLoginAttemptLimiter.RecordFailure(
+            remoteIp, request.Username, logger, emailAlerts, connectionState);
         return Results.Unauthorized();
     }
 
@@ -979,7 +982,11 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     }
     catch (Exception ex)
     {
-        submissionException = ex.GetBaseException().Message;
+        logger.LogError(ex,
+            "Unexpected exception while submitting mobile work card for employee {EmployeeId} in company {CompanyId}.",
+            employee.Id, companyId.Value);
+        submissionException =
+            "The submission encountered an unexpected server error. The scan is saved; check the API log before retrying.";
     }
 
     var hasProtocol = !string.IsNullOrWhiteSpace(outcome?.Protocol);
@@ -1189,12 +1196,6 @@ public sealed record MobileWorkCardScanResponse(string EmployeeName, string Move
 public sealed record MobileScheduleUpsertRequest(int EmployeeId, DateOnly ScheduleDate, int WorkType, TimeOnly? StartTime, TimeOnly? EndTime, string? Comments);
 
 
-/// <summary>
-/// In-memory failed-login throttling for the mobile API process.
-/// Limits each source IP to 10 failed attempts/minute and each source-IP /
-/// normalized-username pair to 5 failed attempts/15 minutes. This deliberately
-/// avoids allowing one remote source to lock a username for every other user.
-/// </summary>
 internal static class MobileSessionValidationCache
 {
     private sealed record Entry(DateTime ValidatedAtUtc, Dictionary<string, string?> Claims);
@@ -1227,6 +1228,12 @@ internal static class MobileSessionValidationCache
     }
 }
 
+/// <summary>
+/// In-memory failed-login throttling for the mobile API process.
+/// Limits each source IP to 10 failed attempts/minute and each source-IP /
+/// normalized-username pair to 5 failed attempts/15 minutes. Cross-IP alerts
+/// are raised for visibility without globally locking a username.
+/// </summary>
 internal static class MobileLoginAttemptLimiter
 {
     private sealed class Window
@@ -1293,7 +1300,9 @@ internal static class MobileLoginAttemptLimiter
         return (retry > TimeSpan.Zero, retry);
     }
 
-    public static void RecordFailure(string ip, string username, ILogger logger)
+    public static void RecordFailure(
+        string ip, string username, ILogger logger,
+        IEmailAlertService emailAlerts, IConnectionStateService connectionState)
     {
         RegisterFailure(IpWindows, ip, IpWindowDuration);
         RegisterFailure(IpUsernameWindows, BuildIpUsernameKey(ip, username), UsernameWindowDuration);
@@ -1339,6 +1348,11 @@ internal static class MobileLoginAttemptLimiter
             logger.LogWarning(
                 "Possible distributed mobile login attack: username {Username} had {FailureCount} failed attempts from {DistinctIpCount} distinct source IPs within {WindowMinutes} minutes.",
                 normalizedUsername, failureCount, distinctIpCount, (int)CrossIpWindowDuration.TotalMinutes);
+
+            // Never make the login response wait for SMTP or database work.
+            QueueCrossIpLoginAlert(
+                normalizedUsername, failureCount, distinctIpCount,
+                emailAlerts, connectionState, logger);
         }
 
         PruneIfNeeded(IpWindows);
@@ -1355,6 +1369,67 @@ internal static class MobileLoginAttemptLimiter
                 }
             }
         }
+    }
+
+    private static void QueueCrossIpLoginAlert(
+        string username, int failureCount, int distinctIpCount,
+        IEmailAlertService emailAlerts, IConnectionStateService connectionState,
+        ILogger logger)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                // Resolve the target user's company off the login request path.
+                // Match usernames with the same Unicode/case rules as AuthService.
+                var options = connectionState.GetDbOptions();
+                await using var db = new AppDbContext(options);
+                var users = await db.Users.AsNoTracking()
+                    .Where(user => user.IsActive)
+                    .Select(user => new { user.Username, user.CompanyId })
+                    .ToListAsync();
+
+                var match = users.FirstOrDefault(user =>
+                    string.Equals(
+                        user.Username.Trim().Normalize(System.Text.NormalizationForm.FormKC),
+                        username,
+                        StringComparison.OrdinalIgnoreCase));
+
+                if (match?.CompanyId is not int companyId)
+                {
+                    logger.LogWarning(
+                        "A distributed login attack alert was raised for username {Username}, but no active company account could be resolved for email delivery.",
+                        username);
+                    return;
+                }
+
+                var alert = new AlertMessage
+                {
+                    Event = AlertEvent.MobileLoginAttack,
+                    Title = "Possible distributed mobile login attack",
+                    OccurredAt = DateTime.Now
+                }
+                .Add("Username", username)
+                .Add("Failed attempts", failureCount.ToString())
+                .Add("Distinct source IPs", distinctIpCount.ToString())
+                .Add("Detection window", $"{(int)CrossIpWindowDuration.TotalMinutes} minutes")
+                .Add("Source addresses", "Not included in this alert");
+
+                var (success, error) = await emailAlerts.SendAlertAsync(companyId, alert);
+                if (!success)
+                {
+                    logger.LogWarning(
+                        "Distributed mobile login alert email was not sent for username {Username}: {Error}",
+                        username, error);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex,
+                    "Could not dispatch distributed mobile login alert for username {Username}.",
+                    username);
+            }
+        });
     }
 
     public static void ClearIpUsernameFailures(string ip, string username) =>
