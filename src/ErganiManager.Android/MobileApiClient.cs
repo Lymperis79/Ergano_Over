@@ -274,10 +274,10 @@ public sealed class MobileApiClient : IDisposable
 
     public async Task<MobileWorkCardScanResult> ScanWorkCardAsync(
         string scanValue, string eventId, DateTime capturedAt,
-        CancellationToken cancellationToken = default)
+        bool isOfflineReplay = false, CancellationToken cancellationToken = default)
     {
         using var response = await _http.PostAsJsonAsync("api/mobile/workcards/scan",
-            new { scanValue, eventId, scannedAt = capturedAt }, cancellationToken);
+            new { scanValue, eventId, scannedAt = capturedAt, isOfflineReplay }, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);

@@ -27,6 +27,23 @@ public class PendingSubmission
 
     public DateTime ScannedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>Original timestamp reported by the scanning device, retained for audit.</summary>
+    public DateTime? ClientScannedAt { get; set; }
+
+    /// <summary>UTC time when the mobile API first received this event.</summary>
+    public DateTime? ServerReceivedAtUtc { get; set; }
+
+    /// <summary>True when the device is replaying an event captured while offline.</summary>
+    public bool IsOfflineReplay { get; set; }
+
+    /// <summary>Signed client-minus-server clock difference in seconds for online scans.</summary>
+    public int? ClientClockDifferenceSeconds { get; set; }
+
+    /// <summary>Whether the timestamp was held for an administrator to inspect.</summary>
+    public bool TimestampReviewRequired { get; set; }
+
+    public string? TimestampReviewReason { get; set; }
+
     /// <summary>Lease preventing another worker from submitting this event concurrently.</summary>
     public DateTime? ProcessingUntilUtc { get; set; }
 

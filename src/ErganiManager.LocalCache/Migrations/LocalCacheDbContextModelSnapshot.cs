@@ -435,6 +435,24 @@ namespace ErganiManager.LocalCache.Migrations
                     b.Property<bool>("ReviewRequired")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ClientScannedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ClientClockDifferenceSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsOfflineReplay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ServerReceivedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TimestampReviewReason")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("TimestampReviewRequired")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("ScannedAt")
                         .HasColumnType("TEXT");
 

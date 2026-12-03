@@ -569,7 +569,7 @@ public partial class MainViewModel : ObservableObject
                 if (item.IsRejected) continue;
                 try
                 {
-                    var result = await _api.ScanWorkCardAsync(item.ScanValue, item.EventId, item.CapturedAt, cancellationToken);
+                    var result = await _api.ScanWorkCardAsync(item.ScanValue, item.EventId, item.CapturedAt, isOfflineReplay: true, cancellationToken: cancellationToken);
                     // The API response confirms that the event is durably recorded,
                     // either as submitted or in the server-side retry queue.
                     await _workCardOutbox.MarkAcknowledgedAsync(item.EventId, cancellationToken);

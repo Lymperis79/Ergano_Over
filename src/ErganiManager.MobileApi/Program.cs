@@ -664,7 +664,36 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     if (employee is null)
         return Results.NotFound(new { message = "No active employee matches that AFM or barcode in the selected company." });
 
-    var now = request.ScannedAt ?? DateTime.Now;
+    // Online scans are timestamped by this server, not by a client-controlled clock.
+    // Offline outbox replays explicitly opt in to retaining their original capture time.
+    var serverReceivedAtUtc = DateTime.UtcNow;
+    var serverNow = DateTime.Now;
+    var clientScannedAt = request.ScannedAt;
+    if (request.IsOfflineReplay && !clientScannedAt.HasValue)
+        return Results.BadRequest(new { message = "An offline replay must include its original scan time." });
+
+    var now = request.IsOfflineReplay ? clientScannedAt!.Value : serverNow;
+    int? clientClockDifferenceSeconds = null;
+    string? timestampReviewReason = null;
+    if (!request.IsOfflineReplay && clientScannedAt.HasValue)
+    {
+        clientClockDifferenceSeconds = (int)Math.Clamp(
+            Math.Round((clientScannedAt.Value - serverNow).TotalSeconds),
+            int.MinValue, int.MaxValue);
+        if (Math.Abs((long)clientClockDifferenceSeconds.Value) > 300)
+        {
+            timestampReviewReason =
+                $"The device clock differed from the API server by {clientClockDifferenceSeconds.Value} seconds when this scan was received. " +
+                $"The recorded attendance time uses the server time ({serverNow:dd/MM/yyyy HH:mm:ss}); the device-reported time was {clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}.";
+        }
+    }
+    else if (request.IsOfflineReplay && clientScannedAt!.Value > serverNow.AddMinutes(5))
+    {
+        // A replay can legitimately be old because the device was offline. A timestamp
+        // materially in the future, however, cannot be explained by the outage duration.
+        timestampReviewReason =
+            $"The offline scan time ({clientScannedAt.Value:dd/MM/yyyy HH:mm:ss}) is more than five minutes ahead of the API server time ({serverNow:dd/MM/yyyy HH:mm:ss}). Check the device clock before accepting this attendance event.";
+    }
     var settings = await cache.CachedCompanySettings.FindAsync(companyId.Value);
     string? latestMainMovement = null;
     DateTime? latestMainMovementAt = null;
@@ -768,8 +797,17 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         ClientEventId = string.IsNullOrWhiteSpace(request.EventId) ? null : request.EventId,
         MovementType = movement,
         ScannedAt = now,
+        ClientScannedAt = clientScannedAt,
+        ServerReceivedAtUtc = serverReceivedAtUtc,
+        IsOfflineReplay = request.IsOfflineReplay,
+        ClientClockDifferenceSeconds = clientClockDifferenceSeconds,
+        TimestampReviewRequired = timestampReviewReason is not null,
+        TimestampReviewReason = timestampReviewReason,
+        ReviewRequired = timestampReviewReason is not null,
+        ReviewReason = timestampReviewReason,
+        LastSyncError = timestampReviewReason,
         Synced = false,
-        ProcessingUntilUtc = DateTime.UtcNow.AddMinutes(5),
+        ProcessingUntilUtc = timestampReviewReason is null ? DateTime.UtcNow.AddMinutes(5) : null,
         SyncAttempts = 0
     };
     cache.PendingSubmissions.Add(queued);
@@ -793,27 +831,36 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     await scanReservation.CommitAsync();
 
     const string chronologyReviewReason = "Another attendance event for this employee has an Ergani protocol on the same workday. Check the Ergani portal and API response before deciding whether to retry or mark this scan as not submitted.";
+    var reviewReasons = new List<string>();
+    if (!string.IsNullOrWhiteSpace(timestampReviewReason))
+        reviewReasons.Add(timestampReviewReason);
     if (hasLaterProtocol)
+        reviewReasons.Add(chronologyReviewReason);
+
+    if (reviewReasons.Count > 0)
     {
+        var combinedReviewReason = string.Join(" ", reviewReasons);
         queued.ReviewRequired = true;
-        queued.ReviewReason = chronologyReviewReason;
-        queued.LastSyncError = chronologyReviewReason;
+        queued.ReviewReason = combinedReviewReason;
+        queued.LastSyncError = combinedReviewReason;
         queued.ProcessingUntilUtc = null;
         await cache.SaveChangesAsync();
 
-        // This is an immediate mobile scan decision, so raise the alert here rather than
-        // waiting for the background retry worker (which deliberately ignores review rows).
-        await ChronologyReviewAlert.SendAsync(
-            emailAlerts, cache,
-            new Dictionary<int, string> { [companyId.Value] = companyName },
-            new[]
-            {
-                new ChronologyReviewAlertItem(companyId.Value, employee.Id, now, movement)
-            });
+        if (hasLaterProtocol)
+        {
+            // Chronology alerts retain their existing email/notification workflow.
+            await ChronologyReviewAlert.SendAsync(
+                emailAlerts, cache,
+                new Dictionary<int, string> { [companyId.Value] = companyName },
+                new[]
+                {
+                    new ChronologyReviewAlertItem(companyId.Value, employee.Id, now, movement)
+                });
+        }
 
         return Results.Ok(new MobileWorkCardScanResponse(
             employee.FullName, movement, now, "ReviewRequired",
-            chronologyReviewReason + " " + (intervalWarning ?? string.Empty), null, employee.Id, queued.Id));
+            combinedReviewReason + " " + (intervalWarning ?? string.Empty), null, employee.Id, queued.Id));
     }
 
     // Use the same synchronous submitter as the Windows manual Work Cards form.
@@ -1018,7 +1065,7 @@ public sealed record MobileEmployeeResponse(int Id, int BranchId, string FirstNa
 public sealed record MobileNotificationResponse(long Id, int EventCode, string Title,
     string Message, DateTime CreatedAt, bool IsRead);
 
-public sealed record MobileWorkCardScanRequest(string ScanValue, string? EventId = null, DateTime? ScannedAt = null);
+public sealed record MobileWorkCardScanRequest(string ScanValue, string? EventId = null, DateTime? ScannedAt = null, bool IsOfflineReplay = false);
 public sealed record MobileWorkCardReviewRequest(int? PendingId, int? FailedId, string Decision);
 public sealed record MobileWorkCardScanResponse(string EmployeeName, string Movement, DateTime ScannedAt, string Status, string Message, string? Protocol = null, int EmployeeId = 0, int? PendingId = null);
 
