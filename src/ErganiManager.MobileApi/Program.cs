@@ -297,7 +297,7 @@ app.UseAuthorization();
 
 app.MapGet("/api/mobile/health", () => Results.Ok(new { status = "ok", service = "ErganiManager.MobileApi" }));
 
-app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAuthService auth, HttpContext http) =>
+app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAuthService auth, HttpContext http, ILogger<Program> logger) =>
 {
     if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         return Results.BadRequest(new { message = "Username and password are required." });
@@ -313,7 +313,7 @@ app.MapPost("/api/mobile/login", async Task<IResult> (LoginRequest request, IAut
     var result = await auth.LoginAsync(request.Username, request.Password);
     if (!result.Success || result.Session is null)
     {
-        MobileLoginAttemptLimiter.RecordFailure(remoteIp, request.Username);
+        MobileLoginAttemptLimiter.RecordFailure(remoteIp, request.Username, logger);
         return Results.Unauthorized();
     }
 
@@ -742,12 +742,29 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         timestampReviewReason =
             $"The offline scan time ({clientScannedAt.GetValueOrDefault():dd/MM/yyyy HH:mm:ss}) is more than five minutes ahead of the API server time ({serverNow:dd/MM/yyyy HH:mm:ss}). Check the device clock before accepting this attendance event.";
     }
-    var offlineTimestampTooOld = request.IsOfflineReplay &&
-        clientScannedAt.GetValueOrDefault() < serverNow.AddHours(-48);
-    if (offlineTimestampTooOld)
+    var offlineReplayOlderThanWindow = request.IsOfflineReplay &&
+        clientScannedAt.GetValueOrDefault() < serverNow.AddMinutes(-60);
+    var offlineReplayFromDifferentWorkday = request.IsOfflineReplay &&
+        clientScannedAt.GetValueOrDefault().Date != serverNow.Date;
+    var offlineReplayRequiresReview =
+        offlineReplayOlderThanWindow || offlineReplayFromDifferentWorkday;
+    if (offlineReplayRequiresReview)
     {
+        var replayReviewReasons = new List<string>();
+        if (offlineReplayOlderThanWindow)
+            replayReviewReasons.Add("the delay exceeds the 60-minute automatic replay window");
+        if (offlineReplayFromDifferentWorkday)
+            replayReviewReasons.Add("the scan belongs to a different workday");
+
+        var replayLag = serverNow - clientScannedAt.GetValueOrDefault();
+        var replayLagText = replayLag < TimeSpan.Zero
+            ? $"{replayLag.Duration():g} ahead of the server clock"
+            : replayLag.ToString(@"d\.hh\:mm\:ss");
+
         timestampReviewReason =
-            $"This offline scan is more than 48 hours old (captured {clientScannedAt.GetValueOrDefault():dd/MM/yyyy HH:mm:ss}; received {serverNow:dd/MM/yyyy HH:mm:ss}). It has been preserved for administrator review and will not be submitted automatically.";
+            $"This offline replay requires administrator review because {string.Join(" and ", replayReviewReasons)}. " +
+            $"Captured {clientScannedAt.GetValueOrDefault():dd/MM/yyyy HH:mm:ss}; received {serverNow:dd/MM/yyyy HH:mm:ss}; delay {replayLagText}. " +
+            "It has been preserved and will not be submitted automatically until reviewed.";
     }
     var settings = await cache.CachedCompanySettings.FindAsync(companyId.Value);
     string? latestMainMovement = null;
@@ -802,7 +819,7 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
     var officialHoliday = movement == "Arrival" &&
         CompanyHolidayCalendar.IsEnabled(settings?.OfficialHolidayDatesJson, DateOnly.FromDateTime(now));
 
-    if (!offlineTimestampTooOld && !officialHoliday && movement == "Arrival" && schedule != null &&
+    if (!offlineReplayRequiresReview && !officialHoliday && movement == "Arrival" && schedule != null &&
         schedule.WorkType is 2 or 3 &&
         (settings == null || settings.BlockClockInOnRestOrAbsentDay))
     {
@@ -810,11 +827,11 @@ app.MapPost("/api/mobile/workcards/scan", async Task<IResult> (
         return Results.Conflict(new { message = $"Clock-in is blocked because today is marked as a {dayType}." });
     }
 
-    if (!offlineTimestampTooOld && !officialHoliday && movement == "Arrival" && schedule == null &&
+    if (!offlineReplayRequiresReview && !officialHoliday && movement == "Arrival" && schedule == null &&
         settings?.BlockClockInWithoutSchedule == true)
         return Results.Conflict(new { message = "Clock-in is blocked because no schedule exists for today." });
 
-    if (!offlineTimestampTooOld && !officialHoliday && movement == "Arrival" && shift.ShiftStart is { } shiftStart &&
+    if (!offlineReplayRequiresReview && !officialHoliday && movement == "Arrival" && shift.ShiftStart is { } shiftStart &&
         settings is { EarlyClockInBlockMinutes: > 0 })
     {
         var earliest = shiftStart.AddMinutes(-settings.EarlyClockInBlockMinutes);
@@ -1227,6 +1244,22 @@ internal static class MobileLoginAttemptLimiter
     private static readonly ConcurrentDictionary<string, Window> IpUsernameWindows =
         new(StringComparer.OrdinalIgnoreCase);
 
+    private sealed class UsernameFailureWindow
+    {
+        public readonly object Sync = new();
+        public readonly HashSet<string> SourceIps = new(StringComparer.OrdinalIgnoreCase);
+        public int Failures;
+        public int LastAlertFailureCount;
+        public DateTime WindowStartedUtc;
+        public DateTime LastFailureUtc;
+    }
+
+    private static readonly ConcurrentDictionary<string, UsernameFailureWindow> CrossIpUsernameWindows =
+        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan CrossIpWindowDuration = TimeSpan.FromMinutes(15);
+    private const int CrossIpAlertFailureThreshold = 10;
+    private const int CrossIpAlertDistinctIpThreshold = 3;
+
     private static readonly TimeSpan IpWindowDuration = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan UsernameWindowDuration = TimeSpan.FromMinutes(15);
     private const int IpFailureLimit = 10;
@@ -1260,12 +1293,68 @@ internal static class MobileLoginAttemptLimiter
         return (retry > TimeSpan.Zero, retry);
     }
 
-    public static void RecordFailure(string ip, string username)
+    public static void RecordFailure(string ip, string username, ILogger logger)
     {
         RegisterFailure(IpWindows, ip, IpWindowDuration);
         RegisterFailure(IpUsernameWindows, BuildIpUsernameKey(ip, username), UsernameWindowDuration);
+
+        // This cross-IP tracker raises visibility only; it never blocks an account.
+        var normalizedUsername = NormalizeUsername(username);
+        var crossIpState = CrossIpUsernameWindows.GetOrAdd(
+            normalizedUsername, _ => new UsernameFailureWindow());
+        var shouldAlert = false;
+        var failureCount = 0;
+        var distinctIpCount = 0;
+        lock (crossIpState.Sync)
+        {
+            var now = DateTime.UtcNow;
+            if (crossIpState.WindowStartedUtc == default ||
+                now - crossIpState.WindowStartedUtc >= CrossIpWindowDuration)
+            {
+                crossIpState.Failures = 0;
+                crossIpState.LastAlertFailureCount = 0;
+                crossIpState.SourceIps.Clear();
+                crossIpState.WindowStartedUtc = now;
+            }
+
+            crossIpState.Failures++;
+            crossIpState.LastFailureUtc = now;
+            if (crossIpState.SourceIps.Count < 128)
+                crossIpState.SourceIps.Add(ip);
+
+            failureCount = crossIpState.Failures;
+            distinctIpCount = crossIpState.SourceIps.Count;
+            if (failureCount >= CrossIpAlertFailureThreshold &&
+                distinctIpCount >= CrossIpAlertDistinctIpThreshold &&
+                (crossIpState.LastAlertFailureCount == 0 ||
+                 failureCount - crossIpState.LastAlertFailureCount >= 5))
+            {
+                crossIpState.LastAlertFailureCount = failureCount;
+                shouldAlert = true;
+            }
+        }
+
+        if (shouldAlert)
+        {
+            logger.LogWarning(
+                "Possible distributed mobile login attack: username {Username} had {FailureCount} failed attempts from {DistinctIpCount} distinct source IPs within {WindowMinutes} minutes.",
+                normalizedUsername, failureCount, distinctIpCount, (int)CrossIpWindowDuration.TotalMinutes);
+        }
+
         PruneIfNeeded(IpWindows);
         PruneIfNeeded(IpUsernameWindows);
+        if (CrossIpUsernameWindows.Count > 4096)
+        {
+            var cutoff = DateTime.UtcNow - TimeSpan.FromHours(1);
+            foreach (var entry in CrossIpUsernameWindows)
+            {
+                lock (entry.Value.Sync)
+                {
+                    if (entry.Value.LastFailureUtc < cutoff)
+                        CrossIpUsernameWindows.TryRemove(entry.Key, out _);
+                }
+            }
+        }
     }
 
     public static void ClearIpUsernameFailures(string ip, string username) =>
