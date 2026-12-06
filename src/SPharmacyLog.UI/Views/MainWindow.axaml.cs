@@ -551,6 +551,93 @@ public partial class MainWindow : Window
             await dialog.ShowDialog(this);
         }
 
+        async Task ShowExpiringBorrowingsListAsync()
+        {
+            if (!CanAccessMenu(MenuBorrowing)) { ShowNoMenuAccess(); return; }
+            var today = DateTime.Today;
+            var endDate = today.AddDays(8);
+            await using var db = new PharmacyDbContext(PharmacyDb.Options());
+            var borrowings = await db.Borrowings.AsNoTracking()
+                .Include(item => item.Customer)
+                .Include(item => item.SerializedPackScan)
+                .Where(item => item.Status == BorrowingStatus.Borrowed && item.Quantity > 0
+                    && item.SerializedPackScan != null
+                    && item.SerializedPackScan.ExpiryDate >= today
+                    && item.SerializedPackScan.ExpiryDate < endDate)
+                .OrderBy(item => item.SerializedPackScan!.ExpiryDate)
+                .ThenBy(item => item.MedicineName)
+                .ToListAsync();
+
+            var dialog = new Window
+            {
+                Title = Tr.Loc.TranslateText("Borrowed medicines expiring in the next 7 days"),
+                Width = 780, Height = 620, MinWidth = 540, MinHeight = 380,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            var list = new StackPanel { Spacing = 7 };
+            if (borrowings.Count == 0)
+                list.Children.Add(new TextBlock
+                {
+                    Text = Tr.Loc.TranslateText("No borrowed medicines expire in the next 7 days."),
+                    Margin = new Thickness(12),
+                    Foreground = ThemeBrush("SecondaryForegroundBrush")
+                });
+
+            foreach (var borrowing in borrowings)
+            {
+                var customerName = borrowing.Customer?.FullName;
+                if (string.IsNullOrWhiteSpace(customerName))
+                    customerName = $"{borrowing.Customer?.FirstName} {borrowing.Customer?.Surname}".Trim();
+                var scan = borrowing.SerializedPackScan!;
+                var details = new StackPanel
+                {
+                    Spacing = 3,
+                    Children =
+                    {
+                        new TextBlock { Text = borrowing.MedicineName, FontWeight = FontWeight.SemiBold },
+                        new TextBlock { Text = $"{borrowing.Customer?.CustomerNumber} | {customerName}", Foreground = ThemeBrush("SecondaryForegroundBrush") },
+                        new TextBlock
+                        {
+                            Text = $"{Tr.Loc.TranslateText("Expiry date")}: {scan.ExpiryDate:dd/MM/yyyy}    |    {Tr.Loc.TranslateText("Qty")}: {borrowing.Quantity}",
+                            Foreground = new SolidColorBrush(Color.Parse("#D39A35")),
+                            FontSize = 12
+                        },
+                        new TextBlock
+                        {
+                            Text = $"SN {scan.SerialNumber}    |    {Tr.Loc.TranslateText("Batch / Lot")}: {scan.BatchLot}",
+                            Foreground = ThemeBrush("SecondaryForegroundBrush"),
+                            FontSize = 12
+                        }
+                    }
+                };
+                list.Children.Add(new Border
+                {
+                    Background = ThemeBrush("CardBrush"),
+                    BorderBrush = ThemeBrush("LineBrush"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12),
+                    Child = details
+                });
+            }
+
+            var close = new Button { Content = Tr.Loc.TranslateText("Close"), MinWidth = 100 };
+            close.Click += (_, _) => dialog.Close();
+            var content = new Grid
+            {
+                RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(14),
+                Children =
+                {
+                    new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+                    new Border { Padding = new Thickness(0, 12, 0, 0), Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { close } } }
+                }
+            };
+            Grid.SetRow((Control)content.Children[1], 1);
+            dialog.Content = content;
+            AttachDialogLocalization(dialog);
+            await dialog.ShowDialog(this);
+        }
+
         async Task ShowCurrentlyBorrowedListAsync()
         {
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
@@ -660,10 +747,12 @@ public partial class MainWindow : Window
 
         var borrowedValue = new TextBlock { Text = "—", FontSize = 30, FontWeight = FontWeight.Bold };
         var returnedTodayValue = new TextBlock { Text = "—", FontSize = 30, FontWeight = FontWeight.Bold };
+        var expiringBorrowedValue = new TextBlock { Text = "—", FontSize = 30, FontWeight = FontWeight.Bold };
         AddGroupHeader("Medicine", "💊", "#4A9B72");
-        var medicineCards = new Grid { ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Star) };
+        var medicineCards = new Grid { ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Star, GridLength.Star) };
         AddCard(medicineCards, "Currently borrowed", borrowedValue, 0, "#397DA5", () => _ = ShowCurrentlyBorrowedListAsync());
         AddCard(medicineCards, "Returned today", returnedTodayValue, 1, "#4A9B72");
+        AddCard(medicineCards, "Expiring borrowed medicines", expiringBorrowedValue, 2, "#D39A35", () => _ = ShowExpiringBorrowingsListAsync());
         root.Children.Add(medicineCards);
 
         var notesPanel = new Border
@@ -797,12 +886,19 @@ public partial class MainWindow : Window
             var returnedToday = await db.Borrowings
                 .Where(item => item.Status == BorrowingStatus.Returned && item.ReturnedAt.HasValue && item.ReturnedAt.Value >= today && item.ReturnedAt.Value < tomorrow)
                 .SumAsync(item => (int?)item.Quantity) ?? 0;
+            var expiringBorrowed = await db.Borrowings
+                .Where(item => item.Status == BorrowingStatus.Borrowed && item.Quantity > 0
+                    && item.SerializedPackScan != null
+                    && item.SerializedPackScan.ExpiryDate >= today
+                    && item.SerializedPackScan.ExpiryDate < today.AddDays(8))
+                .SumAsync(item => (int?)item.Quantity) ?? 0;
             customersValue.Text = customerCount.ToString();
             activeValue.Text = activeCount.ToString();
             dueValue.Text = dueToday.ToString();
             overdueValue.Text = overdue.ToString();
             borrowedValue.Text = currentlyBorrowed.ToString();
             returnedTodayValue.Text = returnedToday.ToString();
+            expiringBorrowedValue.Text = expiringBorrowed.ToString();
             todaySummary.Text = $"{dueToday} subscription(s) due today. {overdue} overdue active subscription(s) remain open. {activeCount} active subscription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
         }
         catch (Exception ex)
@@ -3011,7 +3107,7 @@ public partial class MainWindow : Window
 
     private TabItem BuildSubscriptionsTab()
     {
-        subscriptionSearch = new TextBox { MinHeight = 36, PlaceholderText = Tr.Loc.TranslateText("Search prescriptions by medicine or prescription number…") };
+        subscriptionSearch = new TextBox { MinHeight = 36, PlaceholderText = Tr.Loc.TranslateText("Search prescriptions by prescription name or prescription number…") };
         subscriptionSearch.TextChanged += (_, _) => ApplySubscriptionFilter();
         subscriptionList = new ListBox { MinHeight = 220 };
         subscriptionList.DoubleTapped += async (_, _) =>
