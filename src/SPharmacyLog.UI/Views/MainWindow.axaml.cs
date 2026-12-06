@@ -2327,12 +2327,12 @@ public partial class MainWindow : Window
         var edit = new Button { Content = "Edit selected", MinWidth = 125, MinHeight = 38 };
         edit.Click += async (_, _) =>
         {
-            if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= currentBorrowings.Count)
+            if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= displayedBorrowings.Count)
             {
                 SetActivityStatus("Select a borrowing to edit.");
                 return;
             }
-            await OpenBorrowingEditorAsync(currentBorrowings[borrowingList.SelectedIndex]);
+            await OpenBorrowingEditorAsync(displayedBorrowings[borrowingList.SelectedIndex]);
         };
         var returned = new Button { Content = "Mark selected as returned", MinHeight = 38 };
         returned.Click += async (_, _) => await ReturnSelectedBorrowingAsync();
@@ -2774,7 +2774,7 @@ public partial class MainWindow : Window
     {
         // Render only from the already-loaded record; do not query or reload data here.
         var index = borrowingList.SelectedIndex;
-        if (index < 0 || index >= currentBorrowings.Count)
+        if (index < 0 || index >= displayedBorrowings.Count)
         {
             borrowingSelectionDetails.Text = "Select an existing borrowing to view its saved GS1 scan details.";
             borrowingBarcodeImage.Source = null;
@@ -2782,7 +2782,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var borrowing = currentBorrowings[index];
+        var borrowing = displayedBorrowings[index];
         var scan = borrowing.SerializedPackScan;
         if (scan is null)
         {
@@ -3034,9 +3034,9 @@ public partial class MainWindow : Window
         var edit = new Button { Content = "Edit selected", MinWidth = 125, MinHeight = 38 };
         edit.Click += async (_, _) =>
         {
-            if (subscriptionList.SelectedIndex < 0 || subscriptionList.SelectedIndex >= currentSubscriptions.Count)
+            if (subscriptionList.SelectedIndex < 0 || subscriptionList.SelectedIndex >= displayedSubscriptions.Count)
             { SetActivityStatus("Select a prescription to edit."); return; }
-            await OpenSubscriptionEditorAsync(currentSubscriptions[subscriptionList.SelectedIndex]);
+            await OpenSubscriptionEditorAsync(displayedSubscriptions[subscriptionList.SelectedIndex]);
         };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, view, edit } };
         return new TabItem { Header = "Prescriptions", Content = new StackPanel { Spacing = 10, Margin = new Thickness(8), Children =
@@ -3237,31 +3237,6 @@ public partial class MainWindow : Window
         currentPayments = payments;
         currentLedgerEntries = ledger;
         ApplySubscriptionFilter();
-        subscriptionList.ItemsSource = displayedSubscriptions.Select(subscription =>
-        {
-            var expiredButStillActive = subscription.ExpiryDate.Date < DateTime.Today;
-            // Match the ledger's subtle red-tinted status treatment rather than
-            // drawing a red outline around every expired prescription row.
-            return (Control)new Border
-            {
-                Background = expiredButStillActive
-                    ? new SolidColorBrush(Color.Parse("#24D94B4B"))
-                    : ThemeBrush("CardBrush"),
-                BorderBrush = expiredButStillActive
-                    ? new SolidColorBrush(Color.Parse("#D94B4B"))
-                    : ThemeBrush("LineBrush"),
-                BorderThickness = new Thickness(3, 0, 0, 0),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(8, 7),
-                Margin = new Thickness(2),
-                Child = new TextBlock
-                {
-                    Text = $"{subscription.Title} | {Tr.Loc.TranslateText(subscription.Status.ToString())} | {Tr.Loc.TranslateText("Expires:")} {subscription.ExpiryDate:dd/MM/yyyy} | {Tr.Loc.TranslateText(subscription.Frequency)}",
-                    TextWrapping = TextWrapping.Wrap,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
-            };
-        }).ToList();
         subscriptionHistoryList.ItemsSource = executedSubscriptions.Select(x => $"{x.Title} | {Tr.Loc.TranslateText("Last changed")} {ToLocalSubscriptionTime(x.LastModifiedAt):dd/MM/yyyy HH:mm}").ToList();
         ledgerList.ItemsSource = ledger.Select(x =>
         {
@@ -3762,9 +3737,25 @@ public partial class MainWindow : Window
                 (x.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (x.MedicineName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
               .ToList();
-        subscriptionList.ItemsSource = displayedSubscriptions.Select(x =>
-            $"{x.Title} | {Tr.Loc.TranslateText(x.Status.ToString())} | {Tr.Loc.TranslateText("Expires:")} {x.ExpiryDate:dd/MM/yyyy} | {Tr.Loc.TranslateText(x.Frequency)}")
-            .ToList();
+        subscriptionList.ItemsSource = displayedSubscriptions.Select(subscription =>
+        {
+            var expiredButStillActive = subscription.ExpiryDate.Date < DateTime.Today;
+            return (Control)new Border
+            {
+                Background = expiredButStillActive ? new SolidColorBrush(Color.Parse("#24D94B4B")) : ThemeBrush("CardBrush"),
+                BorderBrush = expiredButStillActive ? new SolidColorBrush(Color.Parse("#D94B4B")) : ThemeBrush("LineBrush"),
+                BorderThickness = new Thickness(3, 0, 0, 0),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 7),
+                Margin = new Thickness(2),
+                Child = new TextBlock
+                {
+                    Text = $"{subscription.Title} | {Tr.Loc.TranslateText(subscription.Status.ToString())} | {Tr.Loc.TranslateText("Expires:")} {subscription.ExpiryDate:dd/MM/yyyy} | {Tr.Loc.TranslateText(subscription.Frequency)}",
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+        }).ToList();
         subscriptionList.SelectedIndex = -1;
     }
 
