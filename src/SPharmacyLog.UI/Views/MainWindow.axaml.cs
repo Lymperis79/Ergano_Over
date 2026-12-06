@@ -4520,9 +4520,9 @@ public partial class MainWindow : Window
         };
         var editSubscription = new Button
         {
-            Content = Tr.Loc.TranslateText("Edit prescription"),
+            Content = Tr.Loc.TranslateText("Edit"),
             Classes = { "accent" },
-            MinWidth = 150,
+            MinWidth = 100,
             IsVisible = CanAccessMenu(MenuSubscriptions) && CanAccessMenu(MenuCustomers)
         };
         var saveStatus = new Button { Content = Tr.Loc.TranslateText("Save status"), Classes = { "accent" }, MinWidth = 110 };
