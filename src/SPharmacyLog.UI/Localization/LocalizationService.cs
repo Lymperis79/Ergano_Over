@@ -172,6 +172,9 @@ public sealed class LocalizationService : ILocalizationService
 
     private static readonly IReadOnlyDictionary<string, string> UiGreek = new Dictionary<string, string>
     {
+        ["Confirm medicine return"] = "Επιβεβαίωση επιστροφής φαρμάκου",
+        ["No serialized pack details are available."] = "Δεν υπάρχουν διαθέσιμα στοιχεία σειριοποιημένης συσκευασίας.",
+        ["Are you sure you want to remove this medicine from the borrowed medicines and mark it as returned?"] = "Είστε βέβαιοι ότι θέλετε να αφαιρέσετε αυτό το φάρμακο από τα δανεισμένα και να το σημειώσετε ως επιστραφέν;",
         ["Confirm return to basket"] = "Επιβεβαίωση επιστροφής στο καλάθι",
         ["Are you sure you want to move this medicine from this customer back to the basket?"] = "Είστε βέβαιοι ότι θέλετε να μεταφέρετε αυτό το φάρμακο από τον πελάτη πίσω στο καλάθι;",
         ["Mark as returned"] = "Σήμανση ως επιστραφέν",
