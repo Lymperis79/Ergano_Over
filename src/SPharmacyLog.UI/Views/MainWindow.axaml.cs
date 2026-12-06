@@ -4030,7 +4030,7 @@ public partial class MainWindow : Window
                 {
                     Text = scan is null
                         ? Tr.Loc.TranslateText("No serialized pack details are available.")
-                        : $"SN: {scan.SerialNumber}\nGTIN: {scan.Gtin14}\n{Tr.Loc.TranslateText("Expiry date")}: {scan.ExpiryDate:dd/MM/yyyy}\n{Tr.Loc.TranslateText("Batch / Lot")}: {scan.BatchLot}",
+                        : $"{Tr.Loc.TranslateText("SN")}: {scan.SerialNumber}\n{Tr.Loc.TranslateText("GTIN")}: {scan.Gtin14}\n{Tr.Loc.TranslateText("Expiry date")}: {scan.ExpiryDate:dd/MM/yyyy}\n{Tr.Loc.TranslateText("Batch / Lot")}: {scan.BatchLot}",
                     TextWrapping = TextWrapping.Wrap,
                     Foreground = ThemeBrush("SecondaryForegroundBrush")
                 },
