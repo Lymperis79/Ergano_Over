@@ -178,6 +178,8 @@ public sealed class LocalizationService : ILocalizationService
         ["PRESCRIPTION HISTORY"] = "ΙΣΤΟΡΙΚΟ ΣΥΝΤΑΓΩΝ",
         ["Prescription records are kept here and can be opened to review their history."] = "Οι εγγραφές συνταγών διατηρούνται εδώ και μπορείτε να τις ανοίξετε για να δείτε το ιστορικό τους.",
         ["No."] = "Αρ.",
+        ["Search borrowings by medicine, GTIN, serial number or lot…"] = "Αναζήτηση δανεισμών με φάρμακο, GTIN, σειριακό αριθμό ή παρτίδα…",
+        ["Search prescriptions by medicine or prescription number…"] = "Αναζήτηση συνταγών με φάρμακο ή αριθμό συνταγής…",
         ["Account activity"] = "Κίνηση λογαριασμού",
         ["The customer linked to this borrowing could not be found."] = "Δεν ήταν δυνατή η εύρεση του πελάτη που συνδέεται με αυτόν τον δανεισμό.",
         ["Search customer..."] = "Αναζήτηση πελάτη...",
