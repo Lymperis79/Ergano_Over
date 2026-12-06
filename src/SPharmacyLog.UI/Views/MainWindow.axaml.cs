@@ -4525,7 +4525,6 @@ public partial class MainWindow : Window
             MinWidth = 100,
             IsVisible = CanAccessMenu(MenuSubscriptions) && CanAccessMenu(MenuCustomers)
         };
-        var saveStatus = new Button { Content = Tr.Loc.TranslateText("Save status"), Classes = { "accent" }, MinWidth = 110 };
         var close = new Button { Content = Tr.Loc.TranslateText("Close"), MinWidth = 90 };
         var actions = new StackPanel
         {
@@ -4533,7 +4532,7 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Spacing = 8,
             Margin = new Thickness(10, 8, 10, 10),
-            Children = { openCustomer, editSubscription, saveStatus, close }
+            Children = { openCustomer, editSubscription, close }
         };
         var content = new Grid
         {
@@ -4575,38 +4574,135 @@ public partial class MainWindow : Window
                 ShowDashboard();
         };
         close.Click += (_, _) => popup.Close();
-        saveStatus.Click += async (_, _) =>
+        var restoringStatusSelection = false;
+        var savingStatusChange = false;
+        statusSelector.SelectionChanged += async (_, _) =>
         {
-            if (!TryReadSubscriptionStatus(statusSelector, out var newStatus))
+            if (restoringStatusSelection || savingStatusChange ||
+                !TryReadSubscriptionStatus(statusSelector, out var newStatus) ||
+                newStatus == subscription.Status)
                 return;
-            if (newStatus == subscription.Status) return;
 
-            await using var updateDb = new PharmacyDbContext(PharmacyDb.Options());
-            var current = await updateDb.Subscriptions.FirstOrDefaultAsync(item => item.Id == subscriptionId);
-            if (current is null) { popup.Close(); return; }
-            var oldStatus = current.Status;
-            var now = DateTime.UtcNow;
-            var actor = viewModel.User.Username;
-            current.Status = newStatus;
-            current.LastModifiedAt = now;
-            current.LastModifiedBy = actor;
-            updateDb.SubscriptionAuditEntries.Add(new SubscriptionAuditEntry
+            var previousStatus = subscription.Status;
+            var confirmation = new Window
             {
-                SubscriptionId = current.Id,
-                Action = "Status changed",
-                PreviousStatus = (int)oldStatus,
-                NewStatus = (int)newStatus,
-                ChangedBy = actor,
-                ChangedAt = now,
-                Details = "Subscription status changed."
-            });
-            await updateDb.SaveChangesAsync();
-            popup.Close();
-            if (!showingExpiryCalendar && selectedCustomerId == current.CustomerId)
-                await RefreshCustomerWorkspaceAsync();
-            if (showingExpiryCalendar && calendarMonthTitle is not null)
-                await RenderCalendarAsync(calendarMonthTitle);
-            await OpenSubscriptionDetailsSafelyAsync(subscriptionId);
+                Title = Tr.Loc.TranslateText("Confirm prescription status change"),
+                Width = 430,
+                MinWidth = 380,
+                SizeToContent = SizeToContent.Height,
+                CanResize = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Background = ThemeBrush("PanelBrush")
+            };
+            var accept = new Button
+            {
+                Content = Tr.Loc.TranslateText("Confirm"),
+                Classes = { "accent" },
+                MinWidth = 105
+            };
+            var cancel = new Button
+            {
+                Content = Tr.Loc.TranslateText("Cancel"),
+                MinWidth = 105
+            };
+            var confirmationContent = new StackPanel
+            {
+                Spacing = 14,
+                Margin = new Thickness(20),
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = string.Format(
+                            Tr.Loc.TranslateText("Are you sure you want to change the prescription status from {0} to {1}?"),
+                            Tr.Loc.TranslateText(previousStatus.ToString()),
+                            Tr.Loc.TranslateText(newStatus.ToString())),
+                        TextWrapping = TextWrapping.Wrap,
+                        FontSize = 14
+                    },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { cancel, accept }
+                    }
+                }
+            };
+            confirmation.Content = new Border
+            {
+                Background = ThemeBrush("PanelBrush"),
+                Padding = new Thickness(4),
+                Child = confirmationContent
+            };
+            AttachDialogLocalization(confirmation);
+            accept.Click += (_, _) => confirmation.Close(true);
+            cancel.Click += (_, _) => confirmation.Close(false);
+
+            var confirmed = await confirmation.ShowDialog<bool>(popup);
+            if (!confirmed)
+            {
+                restoringStatusSelection = true;
+                statusSelector.SelectedIndex = previousStatus == SubscriptionStatus.Executed ? 1 : 0;
+                restoringStatusSelection = false;
+                return;
+            }
+
+            savingStatusChange = true;
+            try
+            {
+                await using var updateDb = new PharmacyDbContext(PharmacyDb.Options());
+                var current = await updateDb.Subscriptions.FirstOrDefaultAsync(item => item.Id == subscriptionId);
+                if (current is null)
+                {
+                    popup.Close();
+                    return;
+                }
+
+                // Re-check the persisted value in case another workstation changed it.
+                var oldStatus = current.Status;
+                if (oldStatus == newStatus)
+                {
+                    subscription.Status = newStatus;
+                    return;
+                }
+
+                var now = DateTime.UtcNow;
+                var actor = viewModel.User.Username;
+                current.Status = newStatus;
+                current.LastModifiedAt = now;
+                current.LastModifiedBy = actor;
+                updateDb.SubscriptionAuditEntries.Add(new SubscriptionAuditEntry
+                {
+                    SubscriptionId = current.Id,
+                    Action = "Status changed",
+                    PreviousStatus = (int)oldStatus,
+                    NewStatus = (int)newStatus,
+                    ChangedBy = actor,
+                    ChangedAt = now,
+                    Details = "Subscription status changed."
+                });
+                await updateDb.SaveChangesAsync();
+                subscription.Status = newStatus;
+
+                popup.Close();
+                if (!showingExpiryCalendar && selectedCustomerId == current.CustomerId)
+                    await RefreshCustomerWorkspaceAsync();
+                if (showingExpiryCalendar && calendarMonthTitle is not null)
+                    await RenderCalendarAsync(calendarMonthTitle);
+                await OpenSubscriptionDetailsSafelyAsync(subscriptionId);
+            }
+            catch (Exception ex)
+            {
+                restoringStatusSelection = true;
+                statusSelector.SelectedIndex = previousStatus == SubscriptionStatus.Executed ? 1 : 0;
+                restoringStatusSelection = false;
+                SetActivityStatus($"{Tr.Loc.TranslateText("Could not save prescription status: ")}{ex.GetBaseException().Message}");
+            }
+            finally
+            {
+                savingStatusChange = false;
+            }
         };
         openCustomer.Click += async (_, _) =>
         {
