@@ -380,7 +380,6 @@ public sealed class ReportsWindow : UserControl
     {
         currentReportLines = sourceLines.ToList();
         resultsContent.Children.Clear();
-        var rowIndex = 0;
 
         foreach (var rawLine in currentReportLines)
         {
