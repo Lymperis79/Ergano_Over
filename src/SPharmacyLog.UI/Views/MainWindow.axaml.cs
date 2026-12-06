@@ -4690,7 +4690,12 @@ public partial class MainWindow : Window
                     await RefreshCustomerWorkspaceAsync();
                 if (showingExpiryCalendar && calendarMonthTitle is not null)
                     await RenderCalendarAsync(calendarMonthTitle);
-                await OpenSubscriptionDetailsSafelyAsync(subscriptionId);
+
+                // Executed prescriptions no longer need their details reopened:
+                // close the popup after saving. Keep the existing refresh behavior
+                // for a return to Active so the user can continue reviewing it.
+                if (newStatus != SubscriptionStatus.Executed)
+                    await OpenSubscriptionDetailsSafelyAsync(subscriptionId);
             }
             catch (Exception ex)
             {
