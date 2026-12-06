@@ -172,6 +172,8 @@ public sealed class LocalizationService : ILocalizationService
 
     private static readonly IReadOnlyDictionary<string, string> UiGreek = new Dictionary<string, string>
     {
+        ["Confirm return to basket"] = "Επιβεβαίωση επιστροφής στο καλάθι",
+        ["Are you sure you want to move this medicine from this customer back to the basket?"] = "Είστε βέβαιοι ότι θέλετε να μεταφέρετε αυτό το φάρμακο από τον πελάτη πίσω στο καλάθι;",
         ["Mark as returned"] = "Σήμανση ως επιστραφέν",
         ["Return to basket"] = "Επιστροφή στο καλάθι",
         // Customer history tab labels that were previously missing.
