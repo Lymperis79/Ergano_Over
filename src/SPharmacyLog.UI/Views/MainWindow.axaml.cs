@@ -4399,7 +4399,7 @@ public partial class MainWindow : Window
         var metricItems = new[]
         {
             Metric("START", subscription.StartDate.ToString("dd MMM yyyy"), Tr.Loc.TranslateText("Start date")),
-            Metric("FREQUENCY", subscription.Frequency, Tr.Loc.TranslateText("Recurring interval")),
+            Metric("FREQUENCY", Tr.Loc.TranslateText(subscription.Frequency), Tr.Loc.TranslateText("Recurring interval")),
             Metric("EXPIRY", subscription.ExpiryDate.ToString("dd MMM yyyy"), Tr.Loc.TranslateText("Subscription end date"))
         };
         for (var i = 0; i < metricItems.Length; i++)
