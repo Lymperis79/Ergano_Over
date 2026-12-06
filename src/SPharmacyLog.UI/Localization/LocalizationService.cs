@@ -178,7 +178,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Subscription end date"] = "Ημερομηνία λήξης συνδρομής",
         ["No prescription number available"] = "Δεν υπάρχει διαθέσιμος αριθμός συνταγής",
         ["No notes added."] = "Δεν έχουν προστεθεί σημειώσεις.",
-        ["Edit prescription"] = "Επεξεργασία συνταγής",
+        ["Edit"] = "Επεξεργασία",
         ["Prescription details"] = "Στοιχεία συνταγής",
         ["Scan subscription"] = "Σάρωση συνταγής",
         ["START"] = "ΕΝΑΡΞΗ",
@@ -186,7 +186,7 @@ public sealed class LocalizationService : ILocalizationService
         ["EXPIRY"] = "ΛΗΞΗ",
         ["Two months"] = "Δύο μήνες",
         ["Three months"] = "Τρεις μήνες",
-        ["None"] = "Καμία"
+        ["None"] = "Καμία",
         ["Confirm medicine return"] = "Επιβεβαίωση επιστροφής φαρμάκου",
         ["No serialized pack details are available."] = "Δεν υπάρχουν διαθέσιμα στοιχεία σειριοποιημένης συσκευασίας.",
         ["Are you sure you want to remove this medicine from the borrowed medicines and mark it as returned?"] = "Είστε βέβαιοι ότι θέλετε να αφαιρέσετε αυτό το φάρμακο από τα δανεισμένα και να το σημειώσετε ως επιστραφέν;",
