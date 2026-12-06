@@ -53,17 +53,25 @@ public sealed class MedicineManagementWindow : UserControl
             var tb = new TextBlock { Text = Tr.Loc.TranslateText(labels[col]), FontWeight = FontWeight.Bold, FontSize = 12, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray, Margin = new Thickness(11,9), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(tb,col); header.Children.Add(tb);
         }
-        var toolbar = new StackPanel { Orientation=Orientation.Horizontal, Spacing=8, Children={search,searchButton,newButton,import,export,refresh} };
+        search.Width = 300;
+        search.Margin = new Thickness(0, 0, 8, 8);
+        foreach (var button in new[] { searchButton, newButton, import, export, refresh })
+            button.Margin = new Thickness(0, 0, 8, 8);
+        var toolbar = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children = { search, searchButton, newButton, import, export, refresh }
+        };
         var pager = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Children = { previousPage, pageInfo, nextPage } };
         var listArea = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 8, Background = Application.Current?.Resources["PanelBrush"] as IBrush ?? Brushes.LightGray, Children = { header, new Border { Background = Application.Current?.Resources["ListBackgroundBrush"] as IBrush ?? Brushes.White, BorderBrush = Application.Current?.Resources["LineBrush"] as IBrush ?? Brushes.LightGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = new ScrollViewer { Content=rows, VerticalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto } }, pager } };
         Grid.SetRow(listArea.Children[1], 1); Grid.SetRow(listArea.Children[2], 2);
-        var pageHeader = new Grid
+        title.Margin = new Thickness(0, 0, 12, 8);
+        updateCatalogue.Margin = new Thickness(0, 0, 8, 8);
+        var pageHeader = new WrapPanel
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-            ColumnSpacing = 12,
+            Orientation = Orientation.Horizontal,
             Children = { title, updateCatalogue }
         };
-        Grid.SetColumn(updateCatalogue, 1);
         var content = new Grid { Margin = new Thickness(18), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"), RowSpacing=10, Children={pageHeader,toolbar,status,listArea} };
         for (int n=0;n<content.Children.Count;n++) Grid.SetRow(content.Children[n],n);
         Content=content;
