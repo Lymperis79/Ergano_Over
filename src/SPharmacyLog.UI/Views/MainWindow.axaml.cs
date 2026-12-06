@@ -3734,8 +3734,7 @@ public partial class MainWindow : Window
         displayedSubscriptions = string.IsNullOrWhiteSpace(query)
             ? currentSubscriptions.ToList()
             : currentSubscriptions.Where(x =>
-                (x.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (x.MedicineName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+                (x.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
               .ToList();
         subscriptionList.ItemsSource = displayedSubscriptions.Select(subscription =>
         {
