@@ -2452,9 +2452,9 @@ public partial class MainWindow : Window
                 return;
             await OpenBorrowingEditorAsync(displayedBorrowings[borrowingList.SelectedIndex]);
         };
-        var returned = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), MinWidth = 135, MinHeight = 38, IsEnabled = false, Margin = new Thickness(0, 0, 6, 6) };
+        var returned = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), Classes = { "return-action" }, MinWidth = 135, MinHeight = 38, IsEnabled = false, Margin = new Thickness(0, 0, 6, 6) };
         returned.Click += async (_, _) => await ReturnSelectedBorrowingAsync();
-        var returnToBasket = new Button { Content = Tr.Loc.TranslateText("Return to basket"), MinWidth = 125, MinHeight = 38, IsVisible = CanAccessMenu(MenuBasket), IsEnabled = false, Margin = new Thickness(0, 0, 6, 6) };
+        var returnToBasket = new Button { Content = Tr.Loc.TranslateText("Return to basket"), Classes = { "return-action" }, MinWidth = 125, MinHeight = 38, IsVisible = CanAccessMenu(MenuBasket), IsEnabled = false, Margin = new Thickness(0, 0, 6, 6) };
         returnToBasket.Click += async (_, _) => await ReturnSelectedBorrowingToBasketAsync();
         borrowingList.SelectionChanged += (_, _) =>
         {
@@ -3937,10 +3937,53 @@ public partial class MainWindow : Window
             return;
         }
 
-        var borrowingId = displayedBorrowings[borrowingList.SelectedIndex].Id;
+        var selected = displayedBorrowings[borrowingList.SelectedIndex];
+        var confirmation = new Window
+        {
+            Title = Tr.Loc.TranslateText("Confirm return to basket"),
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            MinWidth = 360,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false
+        };
+        var cancel = new Button { Content = Tr.Loc.TranslateText("Cancel"), MinWidth = 100, MinHeight = 36 };
+        var confirm = new Button { Content = Tr.Loc.TranslateText("Return to basket"), Classes = { "return-action" }, MinWidth = 145, MinHeight = 36, IsDefault = true };
+        cancel.Click += (_, _) => confirmation.Close(false);
+        confirm.Click += (_, _) => confirmation.Close(true);
+        confirmation.Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = selected.MedicineName, FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = $"{Tr.Loc.TranslateText("Quantity")}: {selected.Quantity}" },
+                new TextBlock
+                {
+                    Text = Tr.Loc.TranslateText("Are you sure you want to move this medicine from this customer back to the basket?"),
+                    TextWrapping = TextWrapping.Wrap
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { cancel, confirm }
+                }
+            }
+        };
+        AttachDialogLocalization(confirmation);
+        if (!await confirmation.ShowDialog<bool>(this))
+            return;
+
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
-        var record = await db.Borrowings.FirstOrDefaultAsync(x => x.Id == borrowingId && x.Status == BorrowingStatus.Borrowed && x.CustomerId == selectedCustomerId);
+        var record = await db.Borrowings.FirstOrDefaultAsync(x =>
+            x.Id == selected.Id &&
+            x.Status == BorrowingStatus.Borrowed &&
+            x.CustomerId == selectedCustomerId);
         if (record is null) { SetActivityStatus("The selected active borrowing could not be found."); return; }
+
         record.CustomerId = null;
         record.PrescriptionNumber = null;
         record.BorrowedAt = DateTime.UtcNow;
@@ -3972,7 +4015,7 @@ public partial class MainWindow : Window
             CanResize = false
         };
         var cancel = new Button { Content = Tr.Loc.TranslateText("Cancel"), MinWidth = 100, MinHeight = 36 };
-        var confirm = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), Classes = { "accent" }, MinWidth = 145, MinHeight = 36, IsDefault = true };
+        var confirm = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), Classes = { "return-action" }, MinWidth = 145, MinHeight = 36, IsDefault = true };
         cancel.Click += (_, _) => confirmation.Close(false);
         confirm.Click += (_, _) => confirmation.Close(true);
         var confirmationContent = new StackPanel
