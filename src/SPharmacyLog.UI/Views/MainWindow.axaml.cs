@@ -2445,22 +2445,63 @@ public partial class MainWindow : Window
 
         var add = new Button { Content = "＋ Add medicine", Classes = { "accent" }, MinWidth = 145, MinHeight = 38 };
         add.Click += async (_, _) => await OpenBorrowingEditorAsync(null);
-        var edit = new Button { Content = "Edit selected", MinWidth = 125, MinHeight = 38 };
+        var edit = new Button { Content = Tr.Loc.TranslateText("Edit"), MinWidth = 105, MinHeight = 38, IsEnabled = false };
         edit.Click += async (_, _) =>
         {
             if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= displayedBorrowings.Count)
-            {
-                SetActivityStatus("Select a borrowing to edit.");
                 return;
-            }
             await OpenBorrowingEditorAsync(displayedBorrowings[borrowingList.SelectedIndex]);
         };
-        var returned = new Button { Content = "Mark selected as returned", MinHeight = 38 };
+        var returned = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), MinWidth = 135, MinHeight = 38, IsEnabled = false };
         returned.Click += async (_, _) => await ReturnSelectedBorrowingAsync();
-        var returnToBasket = new Button { Content = Tr.Loc.TranslateText("Return selected borrowing to basket"), MinHeight = 38, IsVisible = CanAccessMenu(MenuBasket) };
+        var returnToBasket = new Button { Content = Tr.Loc.TranslateText("Return to basket"), MinWidth = 125, MinHeight = 38, IsVisible = CanAccessMenu(MenuBasket), IsEnabled = false };
         returnToBasket.Click += async (_, _) => await ReturnSelectedBorrowingToBasketAsync();
-        borrowingList.SelectionChanged += (_, _) => returnToBasket.IsEnabled = borrowingList.SelectedIndex >= 0;
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, edit, returned, returnToBasket } };
+        borrowingList.SelectionChanged += (_, _) =>
+        {
+            var hasSelection = borrowingList.SelectedIndex >= 0 && borrowingList.SelectedIndex < displayedBorrowings.Count;
+            edit.IsEnabled = hasSelection;
+            returned.IsEnabled = hasSelection;
+            returnToBasket.IsEnabled = hasSelection;
+        };
+
+        // Keep the actions usable on narrow windows: buttons wrap onto additional
+        // lines instead of being clipped horizontally.
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal, ItemWidth = double.NaN, ItemHeight = double.NaN };
+        actions.Children.Add(add);
+        actions.Children.Add(edit);
+        actions.Children.Add(returned);
+        if (returnToBasket.IsVisible)
+            actions.Children.Add(returnToBasket);
+
+        var editMenuItem = new MenuItem { Header = Tr.Loc.TranslateText("Edit") };
+        editMenuItem.Click += async (_, _) =>
+        {
+            if (borrowingList.SelectedIndex >= 0 && borrowingList.SelectedIndex < displayedBorrowings.Count)
+                await OpenBorrowingEditorAsync(displayedBorrowings[borrowingList.SelectedIndex]);
+        };
+        var returnedMenuItem = new MenuItem { Header = Tr.Loc.TranslateText("Mark as returned") };
+        returnedMenuItem.Click += async (_, _) => await ReturnSelectedBorrowingAsync();
+        var basketMenuItem = new MenuItem { Header = Tr.Loc.TranslateText("Return to basket"), IsVisible = CanAccessMenu(MenuBasket) };
+        basketMenuItem.Click += async (_, _) => await ReturnSelectedBorrowingToBasketAsync();
+        borrowingList.ContextMenu = new ContextMenu
+        {
+            Items = { editMenuItem, returnedMenuItem, basketMenuItem }
+        };
+        borrowingList.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(borrowingList).Properties.IsRightButtonPressed)
+                return;
+
+            Control? source = e.Source as Control;
+            while (source is not null && source is not ListBoxItem)
+                source = source.GetVisualParent() as Control;
+            if (source is ListBoxItem container)
+            {
+                var index = borrowingList.IndexFromContainer(container);
+                if (index >= 0)
+                    borrowingList.SelectedIndex = index;
+            }
+        };
 
         var selectedBorrowingLayout = new Grid
         {
@@ -3911,9 +3952,64 @@ public partial class MainWindow : Window
 
     private async Task ReturnSelectedBorrowingAsync()
     {
-        if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= displayedBorrowings.Count || !selectedCustomerId.HasValue) { SetActivityStatus("Select a borrowing record first."); return; }
-        var selectedId = displayedBorrowings[borrowingList.SelectedIndex].Id;
+        if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= displayedBorrowings.Count || !selectedCustomerId.HasValue)
+        {
+            SetActivityStatus("Select a borrowing record first.");
+            return;
+        }
+
+        var selected = displayedBorrowings[borrowingList.SelectedIndex];
+        var selectedId = selected.Id;
         var customerId = selectedCustomerId.Value;
+        var scan = selected.SerializedPackScan;
+        var confirmation = new Window
+        {
+            Title = Tr.Loc.TranslateText("Confirm medicine return"),
+            Width = 480,
+            SizeToContent = SizeToContent.Height,
+            MinWidth = 380,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false
+        };
+        var cancel = new Button { Content = Tr.Loc.TranslateText("Cancel"), MinWidth = 100, MinHeight = 36 };
+        var confirm = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), Classes = { "accent" }, MinWidth = 145, MinHeight = 36, IsDefault = true };
+        cancel.Click += (_, _) => confirmation.Close(false);
+        confirm.Click += (_, _) => confirmation.Close(true);
+        var confirmationContent = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = selected.MedicineName, FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = $"{Tr.Loc.TranslateText("Quantity")}: {selected.Quantity}" },
+                new TextBlock
+                {
+                    Text = scan is null
+                        ? Tr.Loc.TranslateText("No serialized pack details are available.")
+                        : $"SN: {scan.SerialNumber}\nGTIN: {scan.Gtin14}\n{Tr.Loc.TranslateText("Expiry date")}: {scan.ExpiryDate:dd/MM/yyyy}\n{Tr.Loc.TranslateText("Batch / Lot")}: {scan.BatchLot}",
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = ThemeBrush("SecondaryForegroundBrush")
+                },
+                new TextBlock
+                {
+                    Text = Tr.Loc.TranslateText("Are you sure you want to remove this medicine from the borrowed medicines and mark it as returned?"),
+                    TextWrapping = TextWrapping.Wrap
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { cancel, confirm }
+                }
+            }
+        };
+        confirmation.Content = confirmationContent;
+        AttachDialogLocalization(confirmation);
+        if (!await confirmation.ShowDialog<bool>(this))
+            return;
+
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         await using var transaction = await db.Database.BeginTransactionAsync();
 
