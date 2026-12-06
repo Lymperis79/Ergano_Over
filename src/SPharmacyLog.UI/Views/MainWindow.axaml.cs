@@ -555,7 +555,7 @@ public partial class MainWindow : Window
         {
             if (!CanAccessMenu(MenuBorrowing)) { ShowNoMenuAccess(); return; }
             var today = DateTime.Today;
-            var endDate = today.AddDays(8);
+            var endDate = new DateTime(today.Year, today.Month, 1).AddMonths(2);
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
             var borrowings = await db.Borrowings.AsNoTracking()
                 .Include(item => item.Customer)
@@ -570,7 +570,7 @@ public partial class MainWindow : Window
 
             var dialog = new Window
             {
-                Title = Tr.Loc.TranslateText("Borrowed medicines expiring in the next 7 days"),
+                Title = Tr.Loc.TranslateText("Borrowed medicines expiring this month and next month"),
                 Width = 780, Height = 620, MinWidth = 540, MinHeight = 380,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
@@ -578,7 +578,7 @@ public partial class MainWindow : Window
             if (borrowings.Count == 0)
                 list.Children.Add(new TextBlock
                 {
-                    Text = Tr.Loc.TranslateText("No borrowed medicines expire in the next 7 days."),
+                    Text = Tr.Loc.TranslateText("No borrowed medicines expire this month or next month."),
                     Margin = new Thickness(12),
                     Foreground = ThemeBrush("SecondaryForegroundBrush")
                 });
@@ -890,7 +890,7 @@ public partial class MainWindow : Window
                 .Where(item => item.Status == BorrowingStatus.Borrowed && item.Quantity > 0
                     && item.SerializedPackScan != null
                     && item.SerializedPackScan.ExpiryDate >= today
-                    && item.SerializedPackScan.ExpiryDate < today.AddDays(8))
+                    && item.SerializedPackScan.ExpiryDate < new DateTime(today.Year, today.Month, 1).AddMonths(2))
                 .SumAsync(item => (int?)item.Quantity) ?? 0;
             customersValue.Text = customerCount.ToString();
             activeValue.Text = activeCount.ToString();
