@@ -40,7 +40,15 @@ public sealed class MedicineStockWindow : UserControl
         var find = new Button { Content = Tr.Loc.TranslateText("Search") };
         find.Click += async (_, _) => await LoadAsync();
         search.KeyDown += async (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; await LoadAsync(); } };
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { search, find, count, add, remove, refresh } };
+        search.Width = 300;
+        search.Margin = new Thickness(0, 0, 8, 8);
+        foreach (var button in new[] { find, count, add, remove, refresh })
+            button.Margin = new Thickness(0, 0, 8, 8);
+        var toolbar = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children = { search, find, count, add, remove, refresh }
+        };
 
         var stockHeader = HeaderGrid(new[] { "Medicine", "Stock quantity", "Last movement", "Counted / moved by" }, "3*,*,*,*");
         var historyHeader = HeaderGrid(new[] { "Date", "Medicine", "Action", "Qty / Count", "User", "Notes" }, "*,2*,*,*,*,2*");
