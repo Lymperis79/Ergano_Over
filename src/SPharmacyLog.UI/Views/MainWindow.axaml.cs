@@ -610,6 +610,31 @@ public partial class MainWindow : Window
                         }
                     }
                 };
+                var itemLayout = new Grid
+                {
+                    ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Auto),
+                    ColumnSpacing = 12,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                itemLayout.Children.Add(details);
+                if (borrowing.CustomerId.HasValue)
+                {
+                    var showCustomer = new Button
+                    {
+                        Content = Tr.Loc.TranslateText("Show..."),
+                        MinWidth = 90,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    var customerId = borrowing.CustomerId.Value;
+                    showCustomer.Click += async (_, _) =>
+                    {
+                        dialog.Close();
+                        await OpenCustomerBorrowingsAsync(customerId);
+                    };
+                    Grid.SetColumn(showCustomer, 1);
+                    itemLayout.Children.Add(showCustomer);
+                }
+
                 list.Children.Add(new Border
                 {
                     Background = ThemeBrush("CardBrush"),
@@ -617,7 +642,7 @@ public partial class MainWindow : Window
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(8),
                     Padding = new Thickness(12),
-                    Child = details
+                    Child = itemLayout
                 });
             }
 
