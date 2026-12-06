@@ -1809,7 +1809,11 @@ public partial class MainWindow : Window
     private ListBox paymentList = null!;
     private ListBox ledgerList = null!;
     private List<BorrowingRecord> currentBorrowings = new();
+    private List<BorrowingRecord> displayedBorrowings = new();
+    private TextBox borrowingSearch = null!;
     private List<Subscription> currentSubscriptions = new();
+    private List<Subscription> displayedSubscriptions = new();
+    private TextBox subscriptionSearch = null!;
     private List<Subscription> currentExecutedSubscriptions = new();
     private ListBox subscriptionHistoryList = null!;
     private List<Payment> currentPayments = new();
@@ -2292,6 +2296,8 @@ public partial class MainWindow : Window
 
     private TabItem BuildBorrowingsTab()
     {
+        borrowingSearch = new TextBox { MinHeight = 36, PlaceholderText = Tr.Loc.TranslateText("Search borrowings by medicine, GTIN, serial number or lot…") };
+        borrowingSearch.TextChanged += (_, _) => ApplyBorrowingFilter();
         borrowingList = new ListBox { MinHeight = 220 };
         borrowingSelectionDetails = new TextBlock
         {
@@ -2309,11 +2315,11 @@ public partial class MainWindow : Window
         {
             if (borrowingBarcodeImage.Source is not WriteableBitmap barcodeBitmap ||
                 borrowingList.SelectedIndex < 0 ||
-                borrowingList.SelectedIndex >= currentBorrowings.Count)
+                borrowingList.SelectedIndex >= displayedBorrowings.Count)
                 return;
 
             e.Handled = true;
-            ShowBarcodePopup(currentBorrowings[borrowingList.SelectedIndex].MedicineName, barcodeBitmap);
+            ShowBarcodePopup(displayedBorrowings[borrowingList.SelectedIndex].MedicineName, barcodeBitmap);
         };
 
         var add = new Button { Content = "＋ Add medicine", Classes = { "accent" }, MinWidth = 145, MinHeight = 38 };
@@ -2330,7 +2336,10 @@ public partial class MainWindow : Window
         };
         var returned = new Button { Content = "Mark selected as returned", MinHeight = 38 };
         returned.Click += async (_, _) => await ReturnSelectedBorrowingAsync();
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, edit, returned } };
+        var returnToBasket = new Button { Content = Tr.Loc.TranslateText("Return selected borrowing to basket"), MinHeight = 38, IsVisible = CanAccessMenu(MenuBasket) };
+        returnToBasket.Click += async (_, _) => await ReturnSelectedBorrowingToBasketAsync();
+        borrowingList.SelectionChanged += (_, _) => returnToBasket.IsEnabled = borrowingList.SelectedIndex >= 0;
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, edit, returned, returnToBasket } };
 
         var selectedBorrowingLayout = new Grid
         {
@@ -2376,6 +2385,7 @@ public partial class MainWindow : Window
                 new TextBlock { Text = "CUSTOMER MEDICINE BORROWINGS", FontSize = 18, FontWeight = FontWeight.Bold },
                 new TextBlock { Text = "Add a medicine or edit an existing borrowing. Scan a GS1 DataMatrix inside the editor when registering a serialized pack.", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                 actions,
+                borrowingSearch,
                 borrowingList,
                 selectedBorrowingLayout
             }
@@ -2966,14 +2976,7 @@ public partial class MainWindow : Window
         };
         customerHistorySearch.TextChanged += (_, _) => ApplyCustomerHistoryFilter();
         customerHistoryList = new ListBox { MinHeight = 180 };
-        var returnToBasket = new Button
-        {
-            Content = Tr.Loc.TranslateText("Return selected borrowing to basket"),
-            MinHeight = 36,
-            IsVisible = CanAccessMenu(MenuBasket)
-        };
-        returnToBasket.Click += async (_, _) => await ReturnHistoryBorrowingToBasketAsync();
-        subscriptionHistoryList = new ListBox { MinHeight = 150 };
+         subscriptionHistoryList = new ListBox { MinHeight = 150 };
         subscriptionHistoryList.SelectionChanged += async (_, _) =>
         {
             var index = subscriptionHistoryList.SelectedIndex;
@@ -2997,7 +3000,6 @@ public partial class MainWindow : Window
                         new TextBlock { Text = "All borrowing records (including returned items) and prescriptions, ordered by date.", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         customerHistorySearch,
                         customerHistoryList,
-                        returnToBasket,
                         new TextBlock { Text = "PRESCRIPTION HISTORY", FontSize = 16, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 8, 0, 0) },
                         new TextBlock { Text = "Prescription records are kept here and can be opened to review their history.", TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         subscriptionHistoryList
@@ -3009,23 +3011,25 @@ public partial class MainWindow : Window
 
     private TabItem BuildSubscriptionsTab()
     {
+        subscriptionSearch = new TextBox { MinHeight = 36, PlaceholderText = Tr.Loc.TranslateText("Search prescriptions by medicine or prescription number…") };
+        subscriptionSearch.TextChanged += (_, _) => ApplySubscriptionFilter();
         subscriptionList = new ListBox { MinHeight = 220 };
         subscriptionList.DoubleTapped += async (_, _) =>
         {
             var index = subscriptionList.SelectedIndex;
-            if (index < 0 || index >= currentSubscriptions.Count)
+            if (index < 0 || index >= displayedSubscriptions.Count)
                 return;
 
-            await OpenSubscriptionEditorAsync(currentSubscriptions[index]);
+            await OpenSubscriptionEditorAsync(displayedSubscriptions[index]);
         };
         var add = new Button { Content = "＋ Add prescription", Classes = { "accent" }, MinWidth = 145, MinHeight = 38 };
         add.Click += async (_, _) => await OpenSubscriptionEditorAsync(null);
         var view = new Button { Content = "View details", MinWidth = 125, MinHeight = 38 };
         view.Click += async (_, _) =>
         {
-            if (subscriptionList.SelectedIndex < 0 || subscriptionList.SelectedIndex >= currentSubscriptions.Count)
+            if (subscriptionList.SelectedIndex < 0 || subscriptionList.SelectedIndex >= displayedSubscriptions.Count)
             { SetActivityStatus("Select a prescription first."); return; }
-            await OpenSubscriptionDetailsSafelyAsync(currentSubscriptions[subscriptionList.SelectedIndex].Id);
+            await OpenSubscriptionDetailsSafelyAsync(displayedSubscriptions[subscriptionList.SelectedIndex].Id);
         };
         var edit = new Button { Content = "Edit selected", MinWidth = 125, MinHeight = 38 };
         edit.Click += async (_, _) =>
@@ -3038,7 +3042,7 @@ public partial class MainWindow : Window
         return new TabItem { Header = "Prescriptions", Content = new StackPanel { Spacing = 10, Margin = new Thickness(8), Children =
         {
             new TextBlock { Text = "CUSTOMER PRESCRIPTIONS", FontSize = 18, FontWeight = FontWeight.Bold },
-            actions, subscriptionList
+            actions, subscriptionSearch, subscriptionList
         } } };
     }
 
@@ -3211,11 +3215,7 @@ public partial class MainWindow : Window
         var balance = charges - credits;
         RenderCustomerOverview(customer, borrowings, allBorrowings.Count, subscriptions, executedSubscriptions, payments, balance, ledger);
         currentBorrowings = borrowings;
-        borrowingList.ItemsSource = borrowings.Select(x =>
-            x.SerializedPackScan is null
-                ? $"{DateTime.SpecifyKind(x.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | {x.MedicineName} | Qty {x.Quantity}"
-                : $"{x.SerializedPackScan.ScannedAt:dd/MM/yyyy HH:mm} | {x.MedicineName} | SN {x.SerializedPackScan.SerialNumber} | GTIN {x.SerializedPackScan.Gtin14} | Exp {x.SerializedPackScan.ExpiryDate:dd/MM/yyyy} | Lot {x.SerializedPackScan.BatchLot}")
-            .ToList();
+        ApplyBorrowingFilter();
         customerHistoryBorrowingIds.Clear();
         var historyRows = allBorrowings.Select(x =>
         {
@@ -3236,7 +3236,8 @@ public partial class MainWindow : Window
         currentExecutedSubscriptions = executedSubscriptions;
         currentPayments = payments;
         currentLedgerEntries = ledger;
-        subscriptionList.ItemsSource = subscriptions.Select(subscription =>
+        ApplySubscriptionFilter();
+        subscriptionList.ItemsSource = displayedSubscriptions.Select(subscription =>
         {
             var expiredButStillActive = subscription.ExpiryDate.Date < DateTime.Today;
             // Match the ledger's subtle red-tinted status treatment rather than
@@ -3729,6 +3730,44 @@ public partial class MainWindow : Window
         await RefreshCustomerWorkspaceAsync();
     }
 
+    private void ApplyBorrowingFilter()
+    {
+        if (borrowingList is null) return;
+        var query = borrowingSearch?.Text?.Trim();
+        displayedBorrowings = string.IsNullOrWhiteSpace(query)
+            ? currentBorrowings.ToList()
+            : currentBorrowings.Where(x =>
+                x.MedicineName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (x.OriginalBarcode?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.SerializedPackScan?.Gtin14?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.SerializedPackScan?.SerialNumber?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.SerializedPackScan?.BatchLot?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+              .ToList();
+        borrowingList.ItemsSource = displayedBorrowings.Select(x =>
+            x.SerializedPackScan is null
+                ? $"{DateTime.SpecifyKind(x.BorrowedAt, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy HH:mm} | {x.MedicineName} | Qty {x.Quantity}"
+                : $"{x.SerializedPackScan.ScannedAt:dd/MM/yyyy HH:mm} | {x.MedicineName} | SN {x.SerializedPackScan.SerialNumber} | GTIN {x.SerializedPackScan.Gtin14} | Exp {x.SerializedPackScan.ExpiryDate:dd/MM/yyyy} | Lot {x.SerializedPackScan.BatchLot}")
+            .ToList();
+        borrowingList.SelectedIndex = -1;
+        ShowSelectedBorrowingScanDetails();
+    }
+
+    private void ApplySubscriptionFilter()
+    {
+        if (subscriptionList is null) return;
+        var query = subscriptionSearch?.Text?.Trim();
+        displayedSubscriptions = string.IsNullOrWhiteSpace(query)
+            ? currentSubscriptions.ToList()
+            : currentSubscriptions.Where(x =>
+                (x.Title?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.MedicineName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+              .ToList();
+        subscriptionList.ItemsSource = displayedSubscriptions.Select(x =>
+            $"{x.Title} | {Tr.Loc.TranslateText(x.Status.ToString())} | {Tr.Loc.TranslateText("Expires:")} {x.ExpiryDate:dd/MM/yyyy} | {Tr.Loc.TranslateText(x.Frequency)}")
+            .ToList();
+        subscriptionList.SelectedIndex = -1;
+    }
+
     private void ApplyCustomerHistoryFilter()
     {
         if (customerHistoryList is null) return;
@@ -3738,15 +3777,15 @@ public partial class MainWindow : Window
             : customerHistoryRows.Where(row => row.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    private async Task ReturnHistoryBorrowingToBasketAsync()
+    private async Task ReturnSelectedBorrowingToBasketAsync()
     {
-        var selectedText = customerHistoryList.SelectedItem?.ToString();
-        if (string.IsNullOrWhiteSpace(selectedText) || !customerHistoryBorrowingIds.TryGetValue(selectedText, out var borrowingId))
+        if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= displayedBorrowings.Count || !selectedCustomerId.HasValue)
         {
-            SetActivityStatus("Select a borrowing record in the customer history first.");
+            SetActivityStatus("Select a borrowing record first.");
             return;
         }
 
+        var borrowingId = displayedBorrowings[borrowingList.SelectedIndex].Id;
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var record = await db.Borrowings.FirstOrDefaultAsync(x => x.Id == borrowingId && x.Status == BorrowingStatus.Borrowed && x.CustomerId == selectedCustomerId);
         if (record is null) { SetActivityStatus("The selected active borrowing could not be found."); return; }
@@ -3761,8 +3800,8 @@ public partial class MainWindow : Window
 
     private async Task ReturnSelectedBorrowingAsync()
     {
-        if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= currentBorrowings.Count || !selectedCustomerId.HasValue) { SetActivityStatus("Select a borrowing record first."); return; }
-        var selectedId = currentBorrowings[borrowingList.SelectedIndex].Id;
+        if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= displayedBorrowings.Count || !selectedCustomerId.HasValue) { SetActivityStatus("Select a borrowing record first."); return; }
+        var selectedId = displayedBorrowings[borrowingList.SelectedIndex].Id;
         var customerId = selectedCustomerId.Value;
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         await using var transaction = await db.Database.BeginTransactionAsync();
