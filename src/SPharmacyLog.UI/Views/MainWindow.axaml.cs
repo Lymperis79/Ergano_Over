@@ -2443,18 +2443,18 @@ public partial class MainWindow : Window
             ShowBarcodePopup(displayedBorrowings[borrowingList.SelectedIndex].MedicineName, barcodeBitmap);
         };
 
-        var add = new Button { Content = "＋ Add medicine", Classes = { "accent" }, MinWidth = 145, MinHeight = 38 };
+        var add = new Button { Content = Tr.Loc.TranslateText("＋ Add medicine"), Classes = { "accent" }, MinWidth = 145, MinHeight = 38, Margin = new Thickness(0, 0, 6, 6) };
         add.Click += async (_, _) => await OpenBorrowingEditorAsync(null);
-        var edit = new Button { Content = Tr.Loc.TranslateText("Edit"), MinWidth = 105, MinHeight = 38, IsEnabled = false };
+        var edit = new Button { Content = Tr.Loc.TranslateText("Edit"), MinWidth = 105, MinHeight = 38, IsEnabled = false, Margin = new Thickness(0, 0, 6, 6) };
         edit.Click += async (_, _) =>
         {
             if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= displayedBorrowings.Count)
                 return;
             await OpenBorrowingEditorAsync(displayedBorrowings[borrowingList.SelectedIndex]);
         };
-        var returned = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), MinWidth = 135, MinHeight = 38, IsEnabled = false };
+        var returned = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), MinWidth = 135, MinHeight = 38, IsEnabled = false, Margin = new Thickness(0, 0, 6, 6) };
         returned.Click += async (_, _) => await ReturnSelectedBorrowingAsync();
-        var returnToBasket = new Button { Content = Tr.Loc.TranslateText("Return to basket"), MinWidth = 125, MinHeight = 38, IsVisible = CanAccessMenu(MenuBasket), IsEnabled = false };
+        var returnToBasket = new Button { Content = Tr.Loc.TranslateText("Return to basket"), MinWidth = 125, MinHeight = 38, IsVisible = CanAccessMenu(MenuBasket), IsEnabled = false, Margin = new Thickness(0, 0, 6, 6) };
         returnToBasket.Click += async (_, _) => await ReturnSelectedBorrowingToBasketAsync();
         borrowingList.SelectionChanged += (_, _) =>
         {
