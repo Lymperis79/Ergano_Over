@@ -561,10 +561,9 @@ public partial class MainWindow : Window
                 .Include(item => item.Customer)
                 .Include(item => item.SerializedPackScan)
                 .Where(item => item.Status == BorrowingStatus.Borrowed && item.Quantity > 0
-                    && item.SerializedPackScan != null
-                    && item.SerializedPackScan.ExpiryDate >= today
-                    && item.SerializedPackScan.ExpiryDate < endDate)
-                .OrderBy(item => item.SerializedPackScan!.ExpiryDate)
+                    && (item.ExpiryDate ?? item.SerializedPackScan!.ExpiryDate) >= today
+                    && (item.ExpiryDate ?? item.SerializedPackScan!.ExpiryDate) < endDate)
+                .OrderBy(item => item.ExpiryDate ?? item.SerializedPackScan!.ExpiryDate)
                 .ThenBy(item => item.MedicineName)
                 .ToListAsync();
 
@@ -588,7 +587,11 @@ public partial class MainWindow : Window
                 var customerName = borrowing.Customer?.FullName;
                 if (string.IsNullOrWhiteSpace(customerName))
                     customerName = $"{borrowing.Customer?.FirstName} {borrowing.Customer?.Surname}".Trim();
-                var scan = borrowing.SerializedPackScan!;
+                var scan = borrowing.SerializedPackScan;
+                var expiryDate = borrowing.ExpiryDate ?? scan?.ExpiryDate;
+                var barcodeDetails = scan is not null
+                    ? $"SN {scan.SerialNumber}    |    {Tr.Loc.TranslateText("Batch / Lot")}: {scan.BatchLot}"
+                    : $"{Tr.Loc.TranslateText("Barcode")}: {borrowing.OriginalBarcode ?? "—"}    |    {Tr.Loc.TranslateText("Batch / Lot")}: {borrowing.BatchLot ?? "—"}";
                 var details = new StackPanel
                 {
                     Spacing = 3,
@@ -598,13 +601,13 @@ public partial class MainWindow : Window
                         new TextBlock { Text = $"{borrowing.Customer?.CustomerNumber} | {customerName}", Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         new TextBlock
                         {
-                            Text = $"{Tr.Loc.TranslateText("Expiry date")}: {scan.ExpiryDate:dd/MM/yyyy}    |    {Tr.Loc.TranslateText("Qty")}: {borrowing.Quantity}",
+                            Text = $"{Tr.Loc.TranslateText("Expiry date")}: {expiryDate:dd/MM/yyyy}    |    {Tr.Loc.TranslateText("Qty")}: {borrowing.Quantity}",
                             Foreground = new SolidColorBrush(Color.Parse("#D39A35")),
                             FontSize = 12
                         },
                         new TextBlock
                         {
-                            Text = $"SN {scan.SerialNumber}    |    {Tr.Loc.TranslateText("Batch / Lot")}: {scan.BatchLot}",
+                            Text = barcodeDetails,
                             Foreground = ThemeBrush("SecondaryForegroundBrush"),
                             FontSize = 12
                         }
@@ -913,9 +916,8 @@ public partial class MainWindow : Window
                 .SumAsync(item => (int?)item.Quantity) ?? 0;
             var expiringBorrowed = await db.Borrowings
                 .Where(item => item.Status == BorrowingStatus.Borrowed && item.Quantity > 0
-                    && item.SerializedPackScan != null
-                    && item.SerializedPackScan.ExpiryDate >= today
-                    && item.SerializedPackScan.ExpiryDate < new DateTime(today.Year, today.Month, 1).AddMonths(2))
+                    && (item.ExpiryDate ?? item.SerializedPackScan!.ExpiryDate) >= today
+                    && (item.ExpiryDate ?? item.SerializedPackScan!.ExpiryDate) < new DateTime(today.Year, today.Month, 1).AddMonths(2))
                 .SumAsync(item => (int?)item.Quantity) ?? 0;
             customersValue.Text = customerCount.ToString();
             activeValue.Text = activeCount.ToString();
@@ -2843,18 +2845,19 @@ public partial class MainWindow : Window
             var correctedGtin = gtinInput.Text?.Trim() ?? string.Empty;
             var correctedSerial = serialInput.Text?.Trim() ?? string.Empty;
             var correctedLot = lotInput.Text?.Trim() ?? string.Empty;
-            DateTime? correctedExpiry = null;
+            DateTime? correctedExpiry = expiryInput.SelectedDate is DateTimeOffset selectedExpiry
+                ? selectedExpiry.Date
+                : null;
+            if (correctedLot.Length > 20)
+            { status.Text = "Batch / Lot must not exceed 20 characters."; return; }
             if (parsedPack is not null)
             {
                 if (correctedGtin.Length != 14 || correctedGtin.Any(ch => !char.IsDigit(ch)))
                 { status.Text = "GTIN must contain exactly 14 digits."; return; }
                 if (string.IsNullOrWhiteSpace(correctedSerial) || correctedSerial.Length > 20)
                 { status.Text = "Enter a serial number of up to 20 characters."; return; }
-                if (expiryInput.SelectedDate is not DateTimeOffset selectedExpiry)
+                if (correctedExpiry is null)
                 { status.Text = "Select a valid expiry date."; return; }
-                correctedExpiry = selectedExpiry.Date;
-                if (correctedLot.Length > 20)
-                { status.Text = "Batch / Lot must not exceed 20 characters."; return; }
                 if (quantity != 1)
                 { status.Text = "A serialized DataMatrix identifies one physical pack. Quantity must be 1."; return; }
             }
@@ -2949,7 +2952,9 @@ public partial class MainWindow : Window
                 }
                 db.Borrowings.Add(new BorrowingRecord
                 {
-                    CustomerId = selectedCustomerId.Value, PrescriptionNumber = fields["PrescriptionNumber"].Text?.Trim(), MedicineName = name, OriginalBarcode = parsedPack is not null ? correctedGtin : gtinOnlyValue,
+                    CustomerId = selectedCustomerId.Value, PrescriptionNumber = fields["PrescriptionNumber"].Text?.Trim(), MedicineName = name,
+                    OriginalBarcode = parsedPack is not null ? correctedGtin : gtinOnlyValue is not null ? scanInput.Text?.Trim() : null,
+                    ExpiryDate = correctedExpiry, BatchLot = string.IsNullOrWhiteSpace(correctedLot) ? null : correctedLot,
                     SerializedPackScan = serializedPack, Quantity = quantity, InternalBarcode = "BOR-" + Guid.NewGuid().ToString("N"),
                     BorrowedAt = scanCapturedAtUtc ?? DateTime.UtcNow, Notes = fields["Notes"].Text?.Trim()
                 });
@@ -2979,9 +2984,36 @@ public partial class MainWindow : Window
         var scan = borrowing.SerializedPackScan;
         if (scan is null)
         {
-            borrowingSelectionDetails.Text = $"Selected borrowing: {borrowing.MedicineName}\nThis is a legacy borrowing record and has no saved GS1 DataMatrix scan.";
-            borrowingBarcodeImage.Source = null;
-            borrowingBarcodeImage.IsVisible = false;
+            borrowingSelectionDetails.Text =
+                $"MEDICINE DETAILS\n" +
+                $"Medicine: {borrowing.MedicineName}\n" +
+                $"Barcode: {borrowing.OriginalBarcode ?? "—"}\n" +
+                $"Expiry date: {borrowing.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—"}\n" +
+                $"Batch / lot: {borrowing.BatchLot ?? "—"}\n" +
+                $"Quantity: {borrowing.Quantity}\n" +
+                (string.IsNullOrWhiteSpace(borrowing.OriginalBarcode)
+                    ? "No barcode was saved for this borrowing."
+                    : "Standard product barcode (not a serialized GS1 pack).");
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(borrowing.OriginalBarcode)
+                    && borrowing.OriginalBarcode.Length == 13
+                    && borrowing.OriginalBarcode.All(char.IsDigit))
+                {
+                    borrowingBarcodeImage.Source = CreateEan13BarcodeBitmap(borrowing.OriginalBarcode);
+                    borrowingBarcodeImage.IsVisible = true;
+                }
+                else
+                {
+                    borrowingBarcodeImage.Source = null;
+                    borrowingBarcodeImage.IsVisible = false;
+                }
+            }
+            catch
+            {
+                borrowingBarcodeImage.Source = null;
+                borrowingBarcodeImage.IsVisible = false;
+            }
             return;
         }
 
@@ -3029,6 +3061,25 @@ public partial class MainWindow : Window
         }
 
         popup.Topmost = true;
+    }
+
+    private static WriteableBitmap CreateEan13BarcodeBitmap(string value)
+    {
+        var matrix = new MultiFormatWriter().encode(value, BarcodeFormat.EAN_13, 520, 150);
+        var bitmap = new WriteableBitmap(new PixelSize(matrix.Width, matrix.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        using (var framebuffer = bitmap.Lock())
+        {
+            var pixels = new byte[framebuffer.RowBytes * matrix.Height];
+            for (var y = 0; y < matrix.Height; y++)
+            for (var x = 0; x < matrix.Width; x++)
+            {
+                var shade = matrix[x, y] ? (byte)0 : (byte)255;
+                var offset = y * framebuffer.RowBytes + x * 4;
+                pixels[offset] = shade; pixels[offset + 1] = shade; pixels[offset + 2] = shade; pixels[offset + 3] = 255;
+            }
+            Marshal.Copy(pixels, 0, framebuffer.Address, pixels.Length);
+        }
+        return bitmap;
     }
 
     private static WriteableBitmap CreateGs1DataMatrixBitmap(string rawPayload)
