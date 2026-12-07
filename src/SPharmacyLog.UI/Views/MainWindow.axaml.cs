@@ -2672,8 +2672,13 @@ public partial class MainWindow : Window
         }
         AddScanField("GTIN (AI 01)", gtinInput);
         AddScanField("Serial number (AI 21)", serialInput);
-        AddScanField("Expiry date (AI 17)", expiryInput);
-        AddScanField("Batch / Lot (AI 10)", lotInput);
+        // In edit mode the same expiry and lot controls are placed in the
+        // dedicated manual-details section below. Do not parent them here too.
+        if (!isEdit)
+        {
+            AddScanField("Expiry date (AI 17)", expiryInput);
+            AddScanField("Batch / Lot (AI 10)", lotInput);
+        }
         AddScanField("EOF / EAN-13", eofInput);
         parsedPanel.Children.Add(new TextBlock { Text = "Raw barcode (GS separator shown as <GS>):", FontSize = 12, Foreground = ThemeBrush("SecondaryForegroundBrush"), Margin = new Thickness(0, 5, 0, 0) });
         parsedPanel.Children.Add(scanEcho);
