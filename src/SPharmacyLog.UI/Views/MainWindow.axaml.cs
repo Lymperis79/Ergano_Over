@@ -3018,23 +3018,27 @@ public partial class MainWindow : Window
         var scan = borrowing.SerializedPackScan;
         if (scan is null)
         {
+            var displayBarcode = borrowing.OriginalBarcode?.Trim();
+            // Older simple-barcode records stored the normalized GTIN-14 value.
+            if (displayBarcode is { Length: 14 } && displayBarcode.StartsWith('0')
+                && displayBarcode.All(char.IsDigit))
+                displayBarcode = displayBarcode[1..];
+
             borrowingSelectionDetails.Text =
                 $"MEDICINE DETAILS\n" +
                 $"Medicine: {borrowing.MedicineName}\n" +
-                $"Barcode: {borrowing.OriginalBarcode ?? "—"}\n" +
+                $"Barcode: {displayBarcode ?? "—"}\n" +
                 $"Expiry date: {borrowing.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—"}\n" +
                 $"Batch / lot: {borrowing.BatchLot ?? "—"}\n" +
                 $"Quantity: {borrowing.Quantity}\n" +
-                (string.IsNullOrWhiteSpace(borrowing.OriginalBarcode)
+                (string.IsNullOrWhiteSpace(displayBarcode)
                     ? "No barcode was saved for this borrowing."
                     : "Standard product barcode (not a serialized GS1 pack).");
             try
             {
-                if (!string.IsNullOrWhiteSpace(borrowing.OriginalBarcode)
-                    && borrowing.OriginalBarcode.Length == 13
-                    && borrowing.OriginalBarcode.All(char.IsDigit))
+                if (displayBarcode is { Length: 13 } && displayBarcode.All(char.IsDigit))
                 {
-                    borrowingBarcodeImage.Source = CreateEan13BarcodeBitmap(borrowing.OriginalBarcode);
+                    borrowingBarcodeImage.Source = CreateEan13BarcodeBitmap(displayBarcode);
                     borrowingBarcodeImage.IsVisible = true;
                 }
                 else
