@@ -129,6 +129,8 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.Property(borrowing => borrowing.PrescriptionNumber);
             entity.Property(borrowing => borrowing.MedicineName).IsRequired();
             entity.Property(borrowing => borrowing.OriginalBarcode);
+            entity.Property(borrowing => borrowing.ExpiryDate);
+            entity.Property(borrowing => borrowing.BatchLot);
             entity.Property(borrowing => borrowing.SerializedPackScanId);
             entity.Property(borrowing => borrowing.InternalBarcode).IsRequired();
             entity.Property(borrowing => borrowing.Quantity);
