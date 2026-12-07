@@ -2605,6 +2605,25 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Reload the selected borrowing with its optional serialized-pack navigation.
+        // Plain EAN/UPC borrowings intentionally have no SerializedPackScan row;
+        // the editor must still open and use their independently stored barcode,
+        // expiry date and batch/lot fields.
+        if (existing is not null)
+        {
+            await using var reloadDb = new PharmacyDbContext(PharmacyDb.Options());
+            var refreshed = await reloadDb.Borrowings.AsNoTracking()
+                .Include(item => item.SerializedPackScan)
+                .FirstOrDefaultAsync(item => item.Id == existing.Id &&
+                    item.CustomerId == selectedCustomerId.Value);
+            if (refreshed is null)
+            {
+                SetActivityStatus("The borrowing record could not be found. Refresh the customer history.");
+                return;
+            }
+            existing = refreshed;
+        }
+
         var isEdit = existing is not null;
         var fields = new Dictionary<string, TextBox>();
 
@@ -2634,7 +2653,9 @@ public partial class MainWindow : Window
         var serialInput = new TextBox { PlaceholderText = "Serial number (AI 21)", IsEnabled = !isEdit };
         var expiryInput = new DatePicker
         {
-            SelectedDate = existing?.ExpiryDate is DateTime existingExpiry ? new DateTimeOffset(existingExpiry) : null,
+            SelectedDate = existing?.ExpiryDate is DateTime existingExpiry
+                ? new DateTimeOffset(DateTime.SpecifyKind(existingExpiry.Date, DateTimeKind.Unspecified))
+                : null,
             IsEnabled = !isEdit || existing?.SerializedPackScan is null,
             MinWidth = 220
         };
