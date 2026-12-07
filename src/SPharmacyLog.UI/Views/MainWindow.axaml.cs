@@ -2791,8 +2791,10 @@ public partial class MainWindow : Window
             if (existing.SerializedPackScan is null)
             {
                 var manualDetails = new StackPanel { Spacing = 7, Margin = new Thickness(0, 4) };
-                AddScanField("Expiry date", expiryInput);
-                AddScanField("Batch / Lot", lotInput);
+                manualDetails.Children.Add(new TextBlock { Text = "Expiry date", FontSize = 12, Foreground = ThemeBrush("SecondaryForegroundBrush") });
+                manualDetails.Children.Add(expiryInput);
+                manualDetails.Children.Add(new TextBlock { Text = "Batch / Lot", FontSize = 12, Foreground = ThemeBrush("SecondaryForegroundBrush") });
+                manualDetails.Children.Add(lotInput);
                 manualDetails.Children.Add(new TextBlock
                 {
                     Text = "The barcode identifies the product only. Expiry and batch details are stored separately.",
