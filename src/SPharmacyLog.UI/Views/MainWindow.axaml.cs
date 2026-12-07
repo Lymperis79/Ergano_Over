@@ -2632,8 +2632,18 @@ public partial class MainWindow : Window
         string? gtinOnlyValue = null;
         var gtinInput = new TextBox { MaxLength = 14, PlaceholderText = "14-digit GTIN", IsEnabled = !isEdit };
         var serialInput = new TextBox { PlaceholderText = "Serial number (AI 21)", IsEnabled = !isEdit };
-        var expiryInput = new DatePicker { SelectedDate = null, IsEnabled = !isEdit, MinWidth = 220 };
-        var lotInput = new TextBox { PlaceholderText = "Batch / Lot (AI 10)", IsEnabled = !isEdit };
+        var expiryInput = new DatePicker
+        {
+            SelectedDate = existing?.ExpiryDate is DateTime existingExpiry ? new DateTimeOffset(existingExpiry) : null,
+            IsEnabled = !isEdit || existing?.SerializedPackScan is null,
+            MinWidth = 220
+        };
+        var lotInput = new TextBox
+        {
+            Text = existing?.BatchLot ?? string.Empty,
+            PlaceholderText = "Batch / Lot (AI 10)",
+            IsEnabled = !isEdit || existing?.SerializedPackScan is null
+        };
         var eofInput = new TextBox { MaxLength = 13, PlaceholderText = "Optional 13-digit Greek EOF / NTIN barcode", IsEnabled = !isEdit };
         var medicineNameInput = new TextBox { Text = existing?.MedicineName ?? string.Empty, MinHeight = 36, FontSize = 15, PlaceholderText = "Type or confirm the medicine name" };
         fields["MedicineName"] = medicineNameInput;
@@ -2772,31 +2782,48 @@ public partial class MainWindow : Window
             var scanInfo = new TextBlock
             {
                 Text = existing!.SerializedPackScan is null
-                    ? "This is a legacy borrowing. Its original barcode information is preserved."
+                    ? $"Standard barcode: {existing.OriginalBarcode ?? "—"}. You can update the expiry date and batch / lot below."
                     : $"GS1 pack: GTIN {existing.SerializedPackScan.Gtin14} | Serial {existing.SerializedPackScan.SerialNumber}. The original scan is read-only.",
                 TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush")
             };
             form.Children.Add(scanInfo);
 
-            var rawBarcodeGroup = new StackPanel { Spacing = 4, Margin = new Thickness(0, 3) };
-            rawBarcodeGroup.Children.Add(new TextBlock
+            if (existing.SerializedPackScan is null)
             {
-                Text = "Raw barcode",
-                Foreground = ThemeBrush("SecondaryForegroundBrush"),
-                FontSize = 12
-            });
-            rawBarcodeGroup.Children.Add(new TextBox
+                var manualDetails = new StackPanel { Spacing = 7, Margin = new Thickness(0, 4) };
+                AddScanField("Expiry date", expiryInput);
+                AddScanField("Batch / Lot", lotInput);
+                manualDetails.Children.Add(new TextBlock
+                {
+                    Text = "The barcode identifies the product only. Expiry and batch details are stored separately.",
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = ThemeBrush("SecondaryForegroundBrush"),
+                    FontSize = 12
+                });
+                form.Children.Add(manualDetails);
+            }
+            else
             {
-                Text = (existing.SerializedPackScan?.RawGs1String ?? string.Empty)
-                    .Replace(Gs1DataMatrixParser.GroupSeparator.ToString(), "<GS>", StringComparison.Ordinal),
-                IsReadOnly = true,
-                AcceptsReturn = true,
-                TextWrapping = TextWrapping.Wrap,
-                MinHeight = 48,
-                MaxHeight = 75,
-                FontFamily = new FontFamily("Consolas")
-            });
-            form.Children.Add(rawBarcodeGroup);
+                var rawBarcodeGroup = new StackPanel { Spacing = 4, Margin = new Thickness(0, 3) };
+                rawBarcodeGroup.Children.Add(new TextBlock
+                {
+                    Text = "Raw barcode",
+                    Foreground = ThemeBrush("SecondaryForegroundBrush"),
+                    FontSize = 12
+                });
+                rawBarcodeGroup.Children.Add(new TextBox
+                {
+                    Text = existing.SerializedPackScan.RawGs1String
+                        .Replace(Gs1DataMatrixParser.GroupSeparator.ToString(), "<GS>", StringComparison.Ordinal),
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    MinHeight = 48,
+                    MaxHeight = 75,
+                    FontFamily = new FontFamily("Consolas")
+                });
+                form.Children.Add(rawBarcodeGroup);
+            }
         }
 
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Orange };
@@ -2868,7 +2895,12 @@ public partial class MainWindow : Window
                 if (record is null) { status.Text = "The borrowing record could not be found."; return; }
                 record.MedicineName = name;
                 record.Quantity = quantity;
-                                                record.Notes = fields["Notes"].Text?.Trim();
+                if (record.SerializedPackScan is null)
+                {
+                    record.ExpiryDate = correctedExpiry;
+                    record.BatchLot = string.IsNullOrWhiteSpace(correctedLot) ? null : correctedLot;
+                }
+                record.Notes = fields["Notes"].Text?.Trim();
                 record.PrescriptionNumber = fields["PrescriptionNumber"].Text?.Trim();
             }
             else
