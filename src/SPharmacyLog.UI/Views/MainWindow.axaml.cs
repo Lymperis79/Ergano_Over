@@ -2010,17 +2010,47 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var selector = new ComboBox { MinWidth = 320, MinHeight = 36 };
-            foreach (var customer in customers)
-                selector.Items.Add(new ComboBoxItem { Content = $"{customer.FullName} | {customer.CustomerNumber}", Tag = customer.Id });
-            selector.SelectedIndex = 0;
+            var customerSearch = new TextBox
+            {
+                MinWidth = 320,
+                MinHeight = 36,
+                Watermark = Tr.Loc.TranslateText("Search customer...")
+            };
+            var customerResults = new ListBox
+            {
+                MinHeight = 150,
+                MaxHeight = 190,
+                SelectionMode = SelectionMode.Single
+            };
+            var matchingCustomers = customers
+                .Select(customer => new BasketCustomerPickerItem(
+                    customer.Id,
+                    $"{customer.FullName} | {customer.CustomerNumber}",
+                    $"{customer.FullName} {customer.CustomerNumber}"))
+                .ToList();
+
+            void FilterCustomers()
+            {
+                var search = customerSearch.Text?.Trim() ?? string.Empty;
+                var terms = search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var filteredCustomers = matchingCustomers
+                    .Where(customer => terms.Length == 0 ||
+                        terms.All(term => customer.SearchText.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+                customerResults.ItemsSource = filteredCustomers;
+                customerResults.SelectedIndex = -1;
+            }
+
+            customerSearch.TextChanged += (_, _) => FilterCustomers();
+            FilterCustomers();
+
             var dialogStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.OrangeRed };
             var confirm = new Button { Content = Tr.Loc.TranslateText("Assign"), MinWidth = 110, Classes = { "accent" } };
             var cancel = new Button { Content = Tr.Loc.TranslateText("Cancel"), MinWidth = 100 };
             var dialog = new Window
             {
                 Title = Tr.Loc.TranslateText("Assign basket item"),
-                Width = 480, Height = 230, MinWidth = 380, MinHeight = 200,
+                Width = 480, Height = 390, MinWidth = 380, MinHeight = 330,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 CanResize = true,
                 Content = new StackPanel
@@ -2029,7 +2059,7 @@ public partial class MainWindow : Window
                     Children =
                     {
                         new TextBlock { Text = Tr.Loc.TranslateText("Select the customer who will borrow this item."), TextWrapping = TextWrapping.Wrap },
-                        selector, dialogStatus,
+                        customerSearch, customerResults, dialogStatus,
                         new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { confirm, cancel } }
                     }
                 }
@@ -2037,11 +2067,12 @@ public partial class MainWindow : Window
             cancel.Click += (_, _) => dialog.Close();
             confirm.Click += async (_, _) =>
             {
-                if (selector.SelectedItem is not ComboBoxItem selected || selected.Tag is not int customerId)
+                if (customerResults.SelectedItem is not BasketCustomerPickerItem selected)
                 {
                     dialogStatus.Text = Tr.Loc.TranslateText("Select a customer.");
                     return;
                 }
+                var customerId = selected.Id;
                 var record = await db.Borrowings.FirstOrDefaultAsync(x => x.Id == filteredBasket[index].Id && x.CustomerId == null && x.Status == BorrowingStatus.Borrowed);
                 if (record is null)
                 {
@@ -5517,6 +5548,7 @@ public partial class MainWindow : Window
 
     private string GetField(string key) => customerFields.TryGetValue(key, out var field) ? field.Text?.Trim() ?? "" : "";
     private sealed record CustomerListItem(int Id, string Display) { public override string ToString() => Display; }
+    private sealed record BasketCustomerPickerItem(int Id, string Display, string SearchText) { public override string ToString() => Display; }
 
     private async Task ShowUsersAsync()
     {
