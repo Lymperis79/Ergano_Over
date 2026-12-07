@@ -142,6 +142,7 @@ public sealed class PharmacyDbContextModelSnapshot : ModelSnapshot
             entity.Property(borrowing => borrowing.Notes);
             entity.HasIndex(borrowing => borrowing.InternalBarcode).IsUnique();
             entity.HasIndex(borrowing => borrowing.CustomerId);
+            entity.HasIndex(borrowing => borrowing.ExpiryDate);
             entity.HasIndex(borrowing => borrowing.SerializedPackScanId);
             entity.HasOne(borrowing => borrowing.Customer)
                 .WithMany(customer => customer.Borrowings)
