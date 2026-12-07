@@ -256,6 +256,12 @@ public class BorrowingRecord
 
     public string? OriginalBarcode { get; set; }
 
+    /// <summary>Expiry date entered manually when the barcode does not carry GS1 expiry data.</summary>
+    public DateTime? ExpiryDate { get; set; }
+
+    /// <summary>Batch or lot entered manually when available.</summary>
+    public string? BatchLot { get; set; }
+
     /// <summary>Optional link to the exact serialized pack scanned for this borrowing.</summary>
     public int? SerializedPackScanId { get; set; }
 
