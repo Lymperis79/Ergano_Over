@@ -2016,7 +2016,7 @@ public partial class MainWindow : Window
             {
                 MinWidth = 320,
                 MinHeight = 36,
-                Watermark = Tr.Loc.TranslateText("Search customer...")
+                PlaceholderText = Tr.Loc.TranslateText("Search customer...")
             };
             var customerResults = new ListBox
             {
