@@ -2483,7 +2483,14 @@ public partial class MainWindow : Window
         {
             if (borrowingList.SelectedIndex < 0 || borrowingList.SelectedIndex >= displayedBorrowings.Count)
                 return;
-            await OpenBorrowingEditorAsync(displayedBorrowings[borrowingList.SelectedIndex]);
+            try
+            {
+                await OpenBorrowingEditorAsync(displayedBorrowings[borrowingList.SelectedIndex]);
+            }
+            catch (Exception ex)
+            {
+                SetActivityStatus($"Could not open borrowing editor: {ex.GetBaseException().Message}");
+            }
         };
         var returned = new Button { Content = Tr.Loc.TranslateText("Mark as returned"), Classes = { "return-action" }, MinWidth = 135, MinHeight = 38, IsEnabled = false, Margin = new Thickness(0, 0, 6, 6) };
         returned.Click += async (_, _) => await ReturnSelectedBorrowingAsync();
@@ -2605,25 +2612,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Reload the selected borrowing with its optional serialized-pack navigation.
-        // Plain EAN/UPC borrowings intentionally have no SerializedPackScan row;
-        // the editor must still open and use their independently stored barcode,
-        // expiry date and batch/lot fields.
-        if (existing is not null)
-        {
-            await using var reloadDb = new PharmacyDbContext(PharmacyDb.Options());
-            var refreshed = await reloadDb.Borrowings.AsNoTracking()
-                .Include(item => item.SerializedPackScan)
-                .FirstOrDefaultAsync(item => item.Id == existing.Id &&
-                    item.CustomerId == selectedCustomerId.Value);
-            if (refreshed is null)
-            {
-                SetActivityStatus("The borrowing record could not be found. Refresh the customer history.");
-                return;
-            }
-            existing = refreshed;
-        }
-
+        // The customer workspace already loads borrowings with their optional
+        // SerializedPackScan navigation. Use that selected record directly:
+        // standard EAN/UPC borrowings legitimately have no serialized-pack row.
         var isEdit = existing is not null;
         var fields = new Dictionary<string, TextBox>();
 
