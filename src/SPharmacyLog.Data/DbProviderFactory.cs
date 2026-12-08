@@ -72,11 +72,17 @@ public static class DbProviderFactory
                     if (!string.IsNullOrWhiteSpace(folder)) Directory.CreateDirectory(folder);
                     return (true, null);
                 case DatabaseProvider.SqlServer:
-                    var sql = new SqlConnectionStringBuilder(config.ConnectionString) { InitialCatalog = "master" };
+                    var sqlConnectionString = config.ConnectionString;
+                    if (string.IsNullOrWhiteSpace(sqlConnectionString))
+                        return (false, "A SQL Server connection string is required.");
+                    var sql = new SqlConnectionStringBuilder(sqlConnectionString) { InitialCatalog = "master" };
                     await using (var connection = new SqlConnection(sql.ConnectionString)) await connection.OpenAsync();
                     return (true, null);
                 case DatabaseProvider.MariaDb:
-                    var maria = new MySqlConnectionStringBuilder(config.ConnectionString) { Database = string.Empty };
+                    var mariaConnectionString = config.ConnectionString;
+                    if (string.IsNullOrWhiteSpace(mariaConnectionString))
+                        return (false, "A MariaDB connection string is required.");
+                    var maria = new MySqlConnectionStringBuilder(mariaConnectionString) { Database = string.Empty };
                     await using (var connection = new MySqlConnection(maria.ConnectionString)) await connection.OpenAsync();
                     return (true, null);
                 default: return (false, "Unsupported database provider.");
@@ -98,7 +104,10 @@ public static class DbProviderFactory
                     await sqlite.OpenAsync();
                 return;
             case DatabaseProvider.SqlServer:
-                var sql = new SqlConnectionStringBuilder(config.ConnectionString);
+                var sqlConnectionString = config.ConnectionString;
+                if (string.IsNullOrWhiteSpace(sqlConnectionString))
+                    throw new InvalidOperationException("A SQL Server connection string is required.");
+                var sql = new SqlConnectionStringBuilder(sqlConnectionString);
                 var sqlName = sql.InitialCatalog;
                 ValidateDatabaseName(sqlName);
                 sql.InitialCatalog = "master";
@@ -111,7 +120,10 @@ public static class DbProviderFactory
                 }
                 return;
             case DatabaseProvider.MariaDb:
-                var maria = new MySqlConnectionStringBuilder(config.ConnectionString);
+                var mariaConnectionString = config.ConnectionString;
+                if (string.IsNullOrWhiteSpace(mariaConnectionString))
+                    throw new InvalidOperationException("A MariaDB connection string is required.");
+                var maria = new MySqlConnectionStringBuilder(mariaConnectionString);
                 var mariaName = maria.Database;
                 ValidateDatabaseName(mariaName);
                 maria.Database = string.Empty;
