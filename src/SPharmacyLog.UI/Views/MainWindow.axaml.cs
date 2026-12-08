@@ -1952,6 +1952,7 @@ public partial class MainWindow : Window
     private Image basketBarcodeImage = null!;
     private TextBlock basketBarcodeDetails = null!;
     private TextBlock borrowingSelectionDetails = null!;
+    private StackPanel borrowingCopyDetails = null!;
     private Image borrowingBarcodeImage = null!;
     private BarcodeDisplayWindow? barcodePopupWindow;
     private TextBox gs1ScanInput = null!;
@@ -2164,7 +2165,7 @@ public partial class MainWindow : Window
         basketBarcodeDetails.IsVisible = true;
         try
         {
-            basketBarcodeImage.Source = CreateGs1DataMatrixBitmap(scan.RawGs1String);
+            basketBarcodeImage.Source = CreateGs1DataMatrixBitmap(scan);
             basketBarcodeImage.IsVisible = true;
         }
         catch
@@ -2459,6 +2460,7 @@ public partial class MainWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(4, 8, 4, 8)
         };
+        borrowingCopyDetails = new StackPanel { Spacing = 5, Margin = new Thickness(4, 0, 4, 8) };
         borrowingBarcodeImage = new Image
         {
             Width = 200, Height = 200, Stretch = Stretch.Uniform, IsVisible = false,
@@ -2571,7 +2573,8 @@ public partial class MainWindow : Window
             Children =
             {
                 new TextBlock { Text = "SELECTED BORROWING DETAILS", FontWeight = FontWeight.SemiBold },
-                borrowingSelectionDetails
+                borrowingSelectionDetails,
+                borrowingCopyDetails
             }
         };
         Grid.SetColumn(detailsPanel, 1);
@@ -3023,6 +3026,7 @@ public partial class MainWindow : Window
     {
         // Render only from the already-loaded record; do not query or reload data here.
         var index = borrowingList.SelectedIndex;
+        borrowingCopyDetails.Children.Clear();
         if (index < 0 || index >= displayedBorrowings.Count)
         {
             borrowingSelectionDetails.Text = "Select an existing borrowing to view its saved GS1 scan details.";
@@ -3051,6 +3055,10 @@ public partial class MainWindow : Window
                 (string.IsNullOrWhiteSpace(displayBarcode)
                     ? "No barcode was saved for this borrowing."
                     : "Standard product barcode (not a serialized GS1 pack).");
+            if (!string.IsNullOrWhiteSpace(displayBarcode))
+                borrowingCopyDetails.Children.Add(CreateCopyableBarcodeDetailRow("Barcode", displayBarcode));
+            if (!string.IsNullOrWhiteSpace(borrowing.BatchLot))
+                borrowingCopyDetails.Children.Add(CreateCopyableBarcodeDetailRow("Batch / lot", borrowing.BatchLot));
             try
             {
                 if (displayBarcode is { Length: 13 } && displayBarcode.All(char.IsDigit))
@@ -3084,9 +3092,13 @@ public partial class MainWindow : Window
             $"Scanned at: {scan.ScannedAt:dd/MM/yyyy HH:mm:ss} UTC\n" +
             $"Original scanner payload: {scan.RawGs1String}";
 
+        borrowingCopyDetails.Children.Add(CreateCopyableBarcodeDetailRow("GTIN-14", scan.Gtin14));
+        borrowingCopyDetails.Children.Add(CreateCopyableBarcodeDetailRow("Serial number", scan.SerialNumber));
+        borrowingCopyDetails.Children.Add(CreateCopyableBarcodeDetailRow("Batch / lot", scan.BatchLot));
+
         try
         {
-            borrowingBarcodeImage.Source = CreateGs1DataMatrixBitmap(scan.RawGs1String);
+            borrowingBarcodeImage.Source = CreateGs1DataMatrixBitmap(scan);
             borrowingBarcodeImage.IsVisible = true;
         }
         catch (Exception ex)
@@ -3095,6 +3107,53 @@ public partial class MainWindow : Window
             borrowingBarcodeImage.IsVisible = false;
             borrowingSelectionDetails.Text += $"\n\nBarcode preview could not be generated: {ex.Message}";
         }
+    }
+
+    private Control CreateCopyableBarcodeDetailRow(string label, string value)
+    {
+        var valueBox = new TextBox
+        {
+            Text = value,
+            IsReadOnly = true,
+            MinHeight = 32,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+        var copyButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Copy"),
+            MinWidth = 72,
+            MinHeight = 32
+        };
+        copyButton.Click += async (_, _) =>
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is null)
+            {
+                SetActivityStatus("Clipboard is not available.");
+                return;
+            }
+            await clipboard.SetTextAsync(value);
+            SetActivityStatus($"{label} copied.");
+        };
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 8,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var caption = new TextBlock
+        {
+            Text = label + ":",
+            VerticalAlignment = VerticalAlignment.Center,
+            MinWidth = 105
+        };
+        Grid.SetColumn(caption, 0);
+        Grid.SetColumn(valueBox, 1);
+        Grid.SetColumn(copyButton, 2);
+        row.Children.Add(caption);
+        row.Children.Add(valueBox);
+        row.Children.Add(copyButton);
+        return row;
     }
 
     private void ShowBarcodePopup(string medicineName, WriteableBitmap barcodeBitmap)
@@ -3137,15 +3196,19 @@ public partial class MainWindow : Window
         return bitmap;
     }
 
-    private static WriteableBitmap CreateGs1DataMatrixBitmap(string rawPayload)
+    private static WriteableBitmap CreateGs1DataMatrixBitmap(SerializedPackScan scan)
     {
+        // Rebuild a canonical GS1 element string from the validated fields. AI (10)
+        // is variable length, so FNC1/GS must separate it from the following AI (21).
+        var expiry = scan.ExpiryDate.ToString("yyMMdd", CultureInfo.InvariantCulture);
+        var canonicalPayload = $"01{scan.Gtin14}17{expiry}10{scan.BatchLot}{Gs1DataMatrixParser.GroupSeparator}21{scan.SerialNumber}";
         var hints = new Dictionary<EncodeHintType, object>
         {
             [EncodeHintType.DATA_MATRIX_COMPACT] = true,
             [EncodeHintType.GS1_FORMAT] = true,
             [EncodeHintType.MARGIN] = 4
         };
-        var matrix = new DataMatrixWriter().encode(rawPayload, BarcodeFormat.DATA_MATRIX, 0, 0, hints);
+        var matrix = new DataMatrixWriter().encode(canonicalPayload, BarcodeFormat.DATA_MATRIX, 0, 0, hints);
         const int scale = 5;
         var width = matrix.Width * scale;
         var height = matrix.Height * scale;
