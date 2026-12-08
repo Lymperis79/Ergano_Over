@@ -18,8 +18,19 @@ public sealed class MedicineStockWindow : UserControl
     [DllImport("user32.dll")]
     private static extern short GetKeyState(int key);
 
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
+
     private static bool IsCapsLockOn() =>
         OperatingSystem.IsWindows() && (GetKeyState(0x14) & 1) != 0;
+
+    private static void EnsureCapsLockOff()
+    {
+        if (!IsCapsLockOn()) return;
+
+        keybd_event(0x14, 0, 0, UIntPtr.Zero);
+        keybd_event(0x14, 0, 0x0002, UIntPtr.Zero);
+    }
 
     private static readonly CompareInfo GreekSearch = CultureInfo.GetCultureInfo("el-GR").CompareInfo;
     private const CompareOptions GreekSearchOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
@@ -358,12 +369,6 @@ public sealed class MedicineStockWindow : UserControl
         {
             if (e.Key != Key.Enter) return;
             e.Handled = true;
-            if (IsCapsLockOn())
-            {
-                medicineSearch.Text = string.Empty;
-                scanFeedback.Text = Tr.Loc.TranslateText("Caps Lock is on. Turn it off and scan the barcode again.");
-                return;
-            }
             var scanned = medicineSearch.Text?.Trim();
             if (string.IsNullOrWhiteSpace(scanned)) return;
 
@@ -489,7 +494,11 @@ public sealed class MedicineStockWindow : UserControl
         };
         Grid.SetRow(footer, 1);
         dialog.Content = root;
-        dialog.Opened += (_, _) => medicineSearch.Focus();
+        dialog.Opened += (_, _) =>
+        {
+            EnsureCapsLockOff();
+            medicineSearch.Focus();
+        };
         cancel.Click += (_, _) => dialog.Close();
 
         save.Click += async (_, _) =>
