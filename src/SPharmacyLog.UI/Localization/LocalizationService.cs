@@ -561,6 +561,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Password (minimum 8 characters)"] = "Κωδικός (τουλάχιστον 8 χαρακτήρες)",
         ["Role"] = "Ρόλος",
         ["Allow saving login credentials on this computer"] = "Να επιτρέπεται η αποθήκευση στοιχείων σύνδεσης σε αυτόν τον υπολογιστή",
+        ["Allow this user to save username and password on this computer"] = "Να επιτρέπεται σε αυτόν τον χρήστη να αποθηκεύει όνομα χρήστη και κωδικό πρόσβασης σε αυτόν τον υπολογιστή",
         ["Menus this user can see"] = "Μενού στα οποία έχει πρόσβαση ο χρήστης",
         ["Select at least one menu. Users and Administrative are reserved for administrators."] = "Επιλέξτε τουλάχιστον ένα μενού. Οι Χρήστες και η Διαχείριση είναι διαθέσιμα μόνο στους διαχειριστές.",
         ["Select all"] = "Επιλογή όλων",
