@@ -165,13 +165,13 @@
                                   IsChecked="{Binding EditingCanSaveCredentials, Mode=TwoWay}" />
                         <TextBlock Text="{Binding Loc[UsersMenusHint]}" Foreground="#9E9E9E"
                                    FontSize="12" TextWrapping="Wrap"
-                                   IsVisible="{Binding EditingMenusUser.Role, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                   IsVisible="{Binding EditingUserHasMenuPicker}" />
                         <StackPanel Orientation="Horizontal" Spacing="8"
-                                    IsVisible="{Binding EditingMenusUser.Role, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    IsVisible="{Binding EditingUserHasMenuPicker}">
                             <Button Content="{Binding Loc[UsersSelectAll]}" Command="{Binding SelectAllMenusCommand}" />
                             <Button Content="{Binding Loc[UsersClearAll]}" Command="{Binding ClearMenusCommand}" />
                         </StackPanel>
-                        <ItemsControl ItemsSource="{Binding MenuChoices}">
+                        <ItemsControl ItemsSource="{Binding MenuChoices}" IsVisible="{Binding EditingUserHasMenuPicker}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
