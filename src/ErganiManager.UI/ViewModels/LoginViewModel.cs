@@ -123,10 +123,11 @@ public partial class LoginViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            // A credential encrypted on another Windows account/installation must
-            // never prevent the login screen from opening.
-            Serilog.Log.Warning(ex, "Could not load saved login credentials.");
+            // DPAPI credentials are local to the Windows user/profile that created
+            // them. A copied or otherwise undecryptable file must not block a fresh save.
+            Serilog.Log.Warning(ex, "Could not load saved login credentials; removing the unusable local credential file.");
             RememberCredentials = false;
+            DeleteSavedCredentials();
         }
     }
 
@@ -181,14 +182,27 @@ public partial class LoginViewModel : ViewModelBase
 
     private void SaveCredentials(UserSession session)
     {
+        if (!RememberCredentials)
+        {
+            Serilog.Log.Information("Saved login credentials were not updated because 'Remember username and password' is not enabled.");
+            return;
+        }
+
+        if (session.IsOfflineSession)
+        {
+            Serilog.Log.Information("Saved login credentials were not updated because this is an offline session.");
+            return;
+        }
+
+        if (!session.CanSaveCredentials)
+        {
+            Serilog.Log.Information("Saved login credentials were not updated because this account is not permitted to save credentials.");
+            return;
+        }
+
+        var temporaryPath = SavedLoginPath + ".tmp";
         try
         {
-            // If this login did not opt in (or this account is not permitted to save
-            // credentials), leave the previously saved startup account untouched.
-            // The user can replace it by enabling Remember Credentials on this login.
-            if (!session.CanSaveCredentials || !RememberCredentials)
-                return;
-
             var json = JsonSerializer.Serialize(new SavedLogin
             {
                 Username = Username.Trim(),
@@ -196,16 +210,27 @@ public partial class LoginViewModel : ViewModelBase
                 AutoLogin = AutoLoginEnabled
             });
             var plainBytes = Encoding.UTF8.GetBytes(json);
-            var encrypted = Convert.ToBase64String(ProtectedData.Protect(plainBytes, optionalEntropy: null, scope: DataProtectionScope.CurrentUser));
-            var temporaryPath = SavedLoginPath + ".tmp";
+            var encrypted = Convert.ToBase64String(ProtectedData.Protect(
+                plainBytes, optionalEntropy: null, scope: DataProtectionScope.CurrentUser));
+
             File.WriteAllText(temporaryPath, encrypted);
             File.Move(temporaryPath, SavedLoginPath, overwrite: true);
+            Serilog.Log.Information("Saved login credentials successfully for the current Windows user. Auto-login enabled: {AutoLoginEnabled}.", AutoLoginEnabled);
         }
         catch (Exception ex)
         {
             // Authentication has already succeeded; inability to remember the
             // credentials must not turn a successful login into a failed one.
-            Serilog.Log.Warning(ex, "Could not save login credentials.");
+            Serilog.Log.Warning(ex, "Could not save login credentials to {SavedLoginPath}.", SavedLoginPath);
+            try
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+            catch (Exception cleanupException)
+            {
+                Serilog.Log.Warning(cleanupException, "Could not remove temporary saved-login file.");
+            }
         }
     }
 
