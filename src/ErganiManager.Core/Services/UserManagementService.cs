@@ -128,6 +128,16 @@ public class UserManagementService : IUserManagementService
         await db.SaveChangesAsync();
     }
 
+    public async Task UpdateCanSaveCredentialsAsync(int userId, bool canSaveCredentials)
+    {
+        await using var db = OpenDb();
+        var user = await db.Users.FindAsync(userId)
+            ?? throw new InvalidOperationException(ErganiManager.Data.UiText.F("User {0} not found.", userId));
+
+        user.CanSaveCredentials = canSaveCredentials;
+        await db.SaveChangesAsync();
+    }
+
     public async Task SetActiveAsync(int userId, bool isActive)
     {
         await using var db = OpenDb();
