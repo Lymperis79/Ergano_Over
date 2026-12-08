@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -14,6 +15,12 @@ namespace SPharmacyLog.UI.Views;
 
 public sealed class MedicineStockWindow : UserControl
 {
+    [DllImport("user32.dll")]
+    private static extern short GetKeyState(int key);
+
+    private static bool IsCapsLockOn() =>
+        OperatingSystem.IsWindows() && (GetKeyState(0x14) & 1) != 0;
+
     private static readonly CompareInfo GreekSearch = CultureInfo.GetCultureInfo("el-GR").CompareInfo;
     private const CompareOptions GreekSearchOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
 
@@ -351,6 +358,12 @@ public sealed class MedicineStockWindow : UserControl
         {
             if (e.Key != Key.Enter) return;
             e.Handled = true;
+            if (IsCapsLockOn())
+            {
+                medicineSearch.Text = string.Empty;
+                scanFeedback.Text = Tr.Loc.TranslateText("Caps Lock is on. Turn it off and scan the barcode again.");
+                return;
+            }
             var scanned = medicineSearch.Text?.Trim();
             if (string.IsNullOrWhiteSpace(scanned)) return;
 
