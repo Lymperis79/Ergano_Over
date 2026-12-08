@@ -118,8 +118,9 @@ public partial class UsersViewModel : ViewModelBase, IAdminSectionViewModel
     [RelayCommand]
     private async Task SaveMenusAsync()
     {
-        if (EditingMenusUser == null) return;
-        if (EditingMenusUser.Role != AppUserRole.Operator && !MenuChoices.Any(m => m.IsSelected))
+        var editingUser = EditingMenusUser;
+        if (editingUser == null) return;
+        if (editingUser.Role != AppUserRole.Operator && !MenuChoices.Any(m => m.IsSelected))
         {
             StatusMessage = Loc["UsersMenusNeedOne"];
             return;
@@ -127,9 +128,9 @@ public partial class UsersViewModel : ViewModelBase, IAdminSectionViewModel
 
         try
         {
-            if (EditingMenusUser.Role != AppUserRole.Operator)
-                await _userService.UpdateMenusAsync(EditingMenusUser.Id, SelectedMenusOrNull());
-            await _userService.UpdateCanSaveCredentialsAsync(EditingMenusUser.Id, EditingCanSaveCredentials);
+            if (editingUser.Role != AppUserRole.Operator)
+                await _userService.UpdateMenusAsync(editingUser.Id, SelectedMenusOrNull());
+            await _userService.UpdateCanSaveCredentialsAsync(editingUser.Id, EditingCanSaveCredentials);
             EditingMenusUser = null;
             StatusMessage = Loc["UsersMenusSaved"];
             await LoadAsync();
