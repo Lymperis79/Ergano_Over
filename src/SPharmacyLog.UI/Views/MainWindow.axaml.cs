@@ -5874,7 +5874,7 @@ public partial class MainWindow : Window
         role.SelectedIndex = Array.IndexOf(Enum.GetValues<PharmacyRole>(), existing?.Role ?? PharmacyRole.Limited);
         var canSaveCredentials = new CheckBox
         {
-            Content = Tr.Loc.TranslateText("Allow saving login credentials on this computer"),
+            Content = Tr.Loc.TranslateText("Allow this user to save username and password on this computer"),
             IsChecked = existing?.CanSaveCredentials ?? false
         };
 
