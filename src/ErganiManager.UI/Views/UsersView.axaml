@@ -97,7 +97,8 @@
                                 <Button Content="{Binding Loc[UsersSelectAll]}" Command="{Binding SelectAllMenusCommand}" />
                                 <Button Content="{Binding Loc[UsersClearAll]}" Command="{Binding ClearMenusCommand}" />
                             </StackPanel>
-                            <ItemsControl ItemsSource="{Binding MenuChoices}">
+                            <ItemsControl ItemsSource="{Binding MenuChoices}"
+                                      IsVisible="{Binding EditingUserHasMenuPicker}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
@@ -160,9 +161,13 @@
                 <Border Background="{DynamicResource CardBrush}" CornerRadius="8" Padding="20">
                     <StackPanel Spacing="10">
                         <TextBlock Text="{Binding MenusPanelTitle}" FontSize="16" FontWeight="SemiBold" />
+                        <CheckBox Content="{Binding Loc[UsersAllowSaveCredentials]}"
+                                  IsChecked="{Binding EditingCanSaveCredentials, Mode=TwoWay}" />
                         <TextBlock Text="{Binding Loc[UsersMenusHint]}" Foreground="#9E9E9E"
-                                   FontSize="12" TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                   FontSize="12" TextWrapping="Wrap"
+                                   IsVisible="{Binding EditingMenusUser.Role, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                    IsVisible="{Binding EditingMenusUser.Role, Converter={x:Static ObjectConverters.IsNotNull}}">
                             <Button Content="{Binding Loc[UsersSelectAll]}" Command="{Binding SelectAllMenusCommand}" />
                             <Button Content="{Binding Loc[UsersClearAll]}" Command="{Binding ClearMenusCommand}" />
                         </StackPanel>
