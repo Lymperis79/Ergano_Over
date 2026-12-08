@@ -194,6 +194,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Are you sure you want to move this medicine from this customer back to the basket?"] = "Είστε βέβαιοι ότι θέλετε να μεταφέρετε αυτό το φάρμακο από τον πελάτη πίσω στο καλάθι;",
         ["Mark as returned"] = "Σήμανση ως επιστραφέν",
         ["Return to basket"] = "Επιστροφή στο καλάθι",
+        ["Copy"] = "Αντιγραφή",
         // Customer history tab labels that were previously missing.
         ["Search history by medicine, GTIN or prescription number…"] = "Αναζήτηση ιστορικού με φάρμακο, GTIN ή αριθμό συνταγής…",
         ["Return selected borrowing to basket"] = "Επιστροφή επιλεγμένου δανεισμού στο καλάθι",
