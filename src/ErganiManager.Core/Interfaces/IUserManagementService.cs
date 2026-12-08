@@ -43,5 +43,6 @@ public interface IUserManagementService
     Task DeleteAsync(int userId);
     /// <summary>Sets which menus the user may see (null = all menus).</summary>
     Task UpdateMenusAsync(int userId, string? allowedMenus);
+    Task UpdateCanSaveCredentialsAsync(int userId, bool canSaveCredentials);
     Task UpdateRoleAndAssignmentAsync(int userId, AppUserRole role, int? companyId, int? branchId);
 }
