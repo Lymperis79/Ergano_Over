@@ -41,8 +41,20 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern short GetKeyState(int key);
 
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
+
     private static bool IsCapsLockOn() =>
         OperatingSystem.IsWindows() && (GetKeyState(0x14) & 1) != 0;
+
+    private static void EnsureCapsLockOff()
+    {
+        if (!IsCapsLockOn()) return;
+
+        // Toggle Caps Lock off only when it is currently enabled.
+        keybd_event(0x14, 0, 0, UIntPtr.Zero);
+        keybd_event(0x14, 0, 0x0002, UIntPtr.Zero);
+    }
 
     private static void ActivateEnglishBarcodeKeyboard()
     {
@@ -156,7 +168,11 @@ public partial class MainWindow : Window
             else if (activeNavigationKey == "Navigation.Customers" && selectedCustomerId.HasValue)
                 _ = RefreshCustomerWorkspaceAsync();
         };
-        Opened += (_, _) => ApplyTranslations();
+        Opened += (_, _) =>
+        {
+            EnsureCapsLockOff();
+            ApplyTranslations();
+        };
         ApplyTranslations();
         pageHost = PageHost;
 
@@ -2700,13 +2716,6 @@ public partial class MainWindow : Window
         {
             if (e.Key != Key.Enter) return;
             e.Handled = true;
-            if (IsCapsLockOn())
-            {
-                scanInput.Text = string.Empty;
-                scanStatus.Foreground = Brushes.OrangeRed;
-                scanStatus.Text = Tr.Loc.TranslateText("Caps Lock is on. Turn it off and scan the barcode again.");
-                return;
-            }
             var raw = scanInput.Text ?? string.Empty;
             if (!Gs1DataMatrixParser.TryParse(raw, out parsedPack, out var error) || parsedPack is null)
             {
@@ -2884,6 +2893,7 @@ public partial class MainWindow : Window
         Grid.SetRow(((Grid)dialog.Content).Children[1], 1);
         dialog.Opened += (_, _) =>
         {
+            EnsureCapsLockOff();
             if (!isEdit)
             {
                 ActivateEnglishBarcodeKeyboard();
@@ -3273,15 +3283,6 @@ public partial class MainWindow : Window
 
     private async Task PreviewGs1ScanAsync()
     {
-        if (IsCapsLockOn())
-        {
-            gs1ScanInput.Text = string.Empty;
-            currentParsedPack = null;
-            ClearGs1ParsedFields();
-            gs1ScanStatus.Foreground = Brushes.OrangeRed;
-            gs1ScanStatus.Text = Tr.Loc.TranslateText("Caps Lock is on. Turn it off and scan the barcode again.");
-            return;
-        }
         var raw = gs1ScanInput.Text ?? string.Empty;
         UpdateGs1ScanEcho();
         if (!Gs1DataMatrixParser.TryParse(raw, out var parsed, out var error) || parsed is null)
