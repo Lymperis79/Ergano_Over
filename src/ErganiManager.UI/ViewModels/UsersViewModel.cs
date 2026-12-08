@@ -36,6 +36,9 @@ public partial class UsersViewModel : ViewModelBase, IAdminSectionViewModel
 
     /// <summary>The menu checklist applies to administrators and limited users (operators use the terminal).</summary>
     public bool ShowMenuPicker => FormRole is AppUserRole.Admin or AppUserRole.Limited;
+    public bool EditingUserHasMenuPicker => EditingMenusUser?.Role is AppUserRole.Admin or AppUserRole.Limited;
+
+    partial void OnEditingMenusUserChanged(AppUserDto? value) => OnPropertyChanged(nameof(EditingUserHasMenuPicker));
 
     partial void OnFormRoleChanged(AppUserRole value)
     {
@@ -53,6 +56,7 @@ public partial class UsersViewModel : ViewModelBase, IAdminSectionViewModel
     // ── Which menus the user may see (create form and "Menus" editor share the list) ──
     public ObservableCollection<MenuChoiceViewModel> MenuChoices { get; } = new();
     [ObservableProperty] private AppUserDto? _editingMenusUser;
+    [ObservableProperty] private bool _editingCanSaveCredentials;
     [ObservableProperty] private string _menusPanelTitle = string.Empty;
 
     private static string MenuLabelKey(string menuKey) => menuKey switch
@@ -102,13 +106,8 @@ public partial class UsersViewModel : ViewModelBase, IAdminSectionViewModel
     private void StartEditMenus(AppUserDto user)
     {
         StatusMessage = string.Empty;
-        if (user.Role == AppUserRole.Operator)
-        {
-            StatusMessage = Loc["UsersMenusAdminOnly"];
-            return;
-        }
-
         EditingMenusUser = user;
+        EditingCanSaveCredentials = user.CanSaveCredentials;
         MenusPanelTitle = string.Format(Loc["UsersMenusFor"], user.Username);
         BuildMenuChoices(MenuKeys.Parse(user.AllowedMenus), user.Role);
     }
@@ -120,7 +119,7 @@ public partial class UsersViewModel : ViewModelBase, IAdminSectionViewModel
     private async Task SaveMenusAsync()
     {
         if (EditingMenusUser == null) return;
-        if (!MenuChoices.Any(m => m.IsSelected))
+        if (EditingMenusUser.Role != AppUserRole.Operator && !MenuChoices.Any(m => m.IsSelected))
         {
             StatusMessage = Loc["UsersMenusNeedOne"];
             return;
@@ -128,7 +127,9 @@ public partial class UsersViewModel : ViewModelBase, IAdminSectionViewModel
 
         try
         {
-            await _userService.UpdateMenusAsync(EditingMenusUser.Id, SelectedMenusOrNull());
+            if (EditingMenusUser.Role != AppUserRole.Operator)
+                await _userService.UpdateMenusAsync(EditingMenusUser.Id, SelectedMenusOrNull());
+            await _userService.UpdateCanSaveCredentialsAsync(EditingMenusUser.Id, EditingCanSaveCredentials);
             EditingMenusUser = null;
             StatusMessage = Loc["UsersMenusSaved"];
             await LoadAsync();
