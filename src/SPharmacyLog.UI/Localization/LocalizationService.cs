@@ -72,7 +72,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Only returned medicine records can be moved back to Borrowed. Refresh the history and try again."] = "Only returned medicine records can be moved back to Borrowed. Refresh the history and try again.",
         ["This medicine status was changed on another workstation. Refresh the customer history."] = "This medicine status was changed on another workstation. Refresh the customer history.",
         ["Medicine status changed back to Borrowed."] = "Medicine status changed back to Borrowed.",
-        ["Search customer..."] = "Search customer...";
+        ["Search customer by name or AMKA..."] = "Search customer by name or AMKA...";
     };
 
     private static readonly IReadOnlyDictionary<string, string> Greek = new Dictionary<string, string>
@@ -131,7 +131,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Only returned medicine records can be moved back to Borrowed. Refresh the history and try again."] = "Μόνο επιστραμμένα φάρμακα μπορούν να επανέλθουν σε δανεισμό. Ανανεώστε το ιστορικό και δοκιμάστε ξανά.",
         ["This medicine status was changed on another workstation. Refresh the customer history."] = "Η κατάσταση αυτού του φαρμάκου άλλαξε σε άλλο υπολογιστή. Ανανεώστε το ιστορικό πελάτη.",
         ["Medicine status changed back to Borrowed."] = "Η κατάσταση του φαρμάκου άλλαξε ξανά σε Δανεισμένο.",
-        ["Search customer..."] = "Αναζήτηση πελάτη...",
+        ["Search customer by name or AMKA..."] = "Αναζήτηση πελάτη με όνομα ή ΑΜΚΑ...",
         ["Caps Lock is on. Turn it off and scan the barcode again."] = "Το Caps Lock είναι ενεργό. Απενεργοποιήστε το και σαρώστε ξανά τον γραμμωτό κώδικα.",
         ["Dashboard"] = "Πίνακας ελέγχου",
         ["General"] = "Γενικά",
@@ -226,7 +226,6 @@ public sealed class LocalizationService : ILocalizationService
         ["No borrowed medicines expire this month or next month."] = "Δεν λήγουν δανεισμένα φάρμακα αυτόν ή τον επόμενο μήνα.",
         ["Account activity"] = "Κίνηση λογαριασμού",
         ["The customer linked to this borrowing could not be found."] = "Δεν ήταν δυνατή η εύρεση του πελάτη που συνδέεται με αυτόν τον δανεισμό.",
-        ["Search customer..."] = "Αναζήτηση πελάτη...",
         ["Activity date"] = "Ημερομηνία δραστηριότητας",
         ["Review customer accounts, subscriptions and daily activity"] = "Προβολή καρτελών πελατών, συνταγών και ημερήσιας δραστηριότητας",
         ["Report summary"] = "Σύνοψη αναφοράς",
