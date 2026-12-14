@@ -57,12 +57,12 @@ public static class CalendarDisplayPreferencesService
             if (string.IsNullOrWhiteSpace(username) || !File.Exists(SettingsPath))
                 return CalendarDisplayMode.Both;
 
-            var preferences = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, CalendarDisplayMode>>(
+            var storedPreferences = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, CalendarDisplayMode>>(
                 File.ReadAllText(SettingsPath));
-            return preferences is not null &&
-                   preferences.TryGetValue(username.Trim(), out var mode) &&
-                   Enum.IsDefined(mode)
-                ? mode
+            var preference = storedPreferences?.FirstOrDefault(pair =>
+                string.Equals(pair.Key, username.Trim(), StringComparison.OrdinalIgnoreCase));
+            return preference.HasValue && Enum.IsDefined(preference.Value.Value)
+                ? preference.Value.Value
                 : CalendarDisplayMode.Both;
         }
         catch
@@ -79,10 +79,14 @@ public static class CalendarDisplayPreferencesService
         Dictionary<string, CalendarDisplayMode> preferences;
         try
         {
-            preferences = File.Exists(SettingsPath)
+            var storedPreferences = File.Exists(SettingsPath)
                 ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, CalendarDisplayMode>>(
-                    File.ReadAllText(SettingsPath)) ?? new Dictionary<string, CalendarDisplayMode>(StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, CalendarDisplayMode>(StringComparer.OrdinalIgnoreCase);
+                    File.ReadAllText(SettingsPath))
+                : null;
+            preferences = new Dictionary<string, CalendarDisplayMode>(StringComparer.OrdinalIgnoreCase);
+            if (storedPreferences is not null)
+                foreach (var pair in storedPreferences)
+                    preferences[pair.Key] = pair.Value;
         }
         catch
         {
