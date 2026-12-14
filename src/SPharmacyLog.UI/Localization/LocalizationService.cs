@@ -200,6 +200,21 @@ public sealed class LocalizationService : ILocalizationService
 
     private static readonly IReadOnlyDictionary<string, string> UiGreek = new Dictionary<string, string>
     {
+        ["Search customer..."] = "Αναζήτηση πελάτη...",
+        ["Medicine name or GTIN..."] = "Όνομα φαρμάκου ή GTIN...",
+        ["Search customer name or number..."] = "Αναζήτηση ονόματος ή αριθμού πελάτη...",
+        ["Customers with currently borrowed medicines"] = "Πελάτες με φάρμακα σε δανεισμό",
+        ["All medicines currently borrowed by customers"] = "Όλα τα φάρμακα που έχουν δανειστεί οι πελάτες",
+        ["Filter customers"] = "Φιλτράρισμα πελατών",
+        ["Filter borrowed medicines"] = "Φιλτράρισμα δανεισμένων φαρμάκων",
+        ["Currently borrowed quantity"] = "Τρέχουσα ποσότητα δανεισμού",
+        ["No customers match the search or currently have borrowed medicines."] = "Δεν βρέθηκαν πελάτες που να ταιριάζουν στην αναζήτηση ή να έχουν φάρμακα σε δανεισμό.",
+        ["Customers with borrowed medicines"] = "Πελάτες με δανεισμένα φάρμακα",
+        ["Total borrowed quantity"] = "Συνολική ποσότητα δανεισμού",
+        ["Unassigned customer"] = "Χωρίς αντιστοιχισμένο πελάτη",
+        ["Borrowed medicine records"] = "Εγγραφές δανεισμένων φαρμάκων",
+        ["No borrowed medicines match the search."] = "Δεν βρέθηκαν δανεισμένα φάρμακα που να ταιριάζουν στην αναζήτηση.",
+        ["No medicines are currently borrowed by this customer."] = "Ο πελάτης δεν έχει αυτή τη στιγμή δανεισμένα φάρμακα.",
         ["Starting"] = "Έναρξη",
         ["Expiring"] = "Λήξη",
         ["Starting today"] = "Έναρξη σήμερα",
