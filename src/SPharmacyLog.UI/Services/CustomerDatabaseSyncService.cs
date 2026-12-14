@@ -22,6 +22,7 @@ public sealed class CustomerDatabaseSyncSettings
     public string FilterValue { get; set; } = "ΠΕΛ";
     public List<CustomerImportFilter> Filters { get; set; } = new();
     public bool DeactivateWhenAmkaMissing { get; set; }
+    public bool DeactivateWhenFullNameMissing { get; set; }
     public Dictionary<string, string> FieldMappings { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
         ["CustomerNumber"] = "PEL_PRO_CODE",
@@ -241,7 +242,8 @@ public static class CustomerDatabaseSyncService
                     CreatedAt = DateTime.UtcNow
                 };
                 ApplyMappedValues(existing, values, isNew: true);
-                if (ShouldDeactivateForMissingAmka(settings, mappings, values))
+                if (ShouldDeactivateForMissingAmka(settings, mappings, values) ||
+                    ShouldDeactivateForMissingFullName(settings, mappings, values))
                 {
                     existing.IsActive = false;
                     markedInactive++;
@@ -253,7 +255,8 @@ public static class CustomerDatabaseSyncService
             else
             {
                 ApplyMappedValues(existing, values, isNew: false);
-                if (ShouldDeactivateForMissingAmka(settings, mappings, values))
+                if (ShouldDeactivateForMissingAmka(settings, mappings, values) ||
+                    ShouldDeactivateForMissingFullName(settings, mappings, values))
                 {
                     existing.IsActive = false;
                     markedInactive++;
@@ -278,6 +281,16 @@ public static class CustomerDatabaseSyncService
         return settings.DeactivateWhenAmkaMissing
             && mappings.ContainsKey(nameof(Customer.Amka))
             && (!values.TryGetValue(nameof(Customer.Amka), out var amka) || string.IsNullOrWhiteSpace(amka));
+    }
+
+    private static bool ShouldDeactivateForMissingFullName(
+        CustomerDatabaseSyncSettings settings,
+        IReadOnlyDictionary<string, string> mappings,
+        IReadOnlyDictionary<string, string?> values)
+    {
+        return settings.DeactivateWhenFullNameMissing
+            && mappings.ContainsKey(nameof(Customer.FullName))
+            && (!values.TryGetValue(nameof(Customer.FullName), out var fullName) || string.IsNullOrWhiteSpace(fullName));
     }
 
     private static (string Where, List<(string Name, object Value)> Parameters) BuildFilterClause(
