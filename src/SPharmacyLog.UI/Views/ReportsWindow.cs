@@ -32,8 +32,8 @@ public sealed class ReportsWindow : UserControl
     private readonly StackPanel resultsContent = new() { Spacing = 6 };
     private const int ReportPageSize = 100;
     private int currentPageIndex;
-    private readonly Button previousPageButton = new() { Content = Tr.Loc.TranslateText("Previous"), MinWidth = 100, IsEnabled = false };
-    private readonly Button nextPageButton = new() { Content = Tr.Loc.TranslateText("Next"), MinWidth = 100, IsEnabled = false };
+    private readonly Button previousPageButton = new() { Content = Tr.Loc.CurrentLanguage == AppLanguage.Greek ? "Προηγούμενη" : "Previous", MinWidth = 100, IsEnabled = false };
+    private readonly Button nextPageButton = new() { Content = Tr.Loc.CurrentLanguage == AppLanguage.Greek ? "Επόμενη" : "Next", MinWidth = 100, IsEnabled = false };
     private readonly TextBlock pageInfo = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
     private List<string> currentReportLines = new();
     private List<string> customerSummaryLines = new();
@@ -509,7 +509,9 @@ public sealed class ReportsWindow : UserControl
         currentPageIndex = Math.Clamp(currentPageIndex, 0, pageCount - 1);
         var first = total == 0 ? 0 : currentPageIndex * ReportPageSize + 1;
         var last = Math.Min(total, (currentPageIndex + 1) * ReportPageSize);
-        pageInfo.Text = $"{Tr.Loc.TranslateText("Page")} {currentPageIndex + 1}/{pageCount}  |  {first}-{last} {Tr.Loc.TranslateText("of")} {total}";
+        var pageLabel = Tr.Loc.CurrentLanguage == AppLanguage.Greek ? "Σελίδα" : "Page";
+        var ofLabel = Tr.Loc.CurrentLanguage == AppLanguage.Greek ? "από" : "of";
+        pageInfo.Text = $"{pageLabel} {currentPageIndex + 1}/{pageCount}  |  {first}-{last} {ofLabel} {total}";
         previousPageButton.IsEnabled = currentPageIndex > 0;
         nextPageButton.IsEnabled = currentPageIndex + 1 < pageCount;
         pageNavigationVisibility();
