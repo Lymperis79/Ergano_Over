@@ -2091,8 +2091,8 @@ public partial class MainWindow : Window
             var matchingCustomers = customers
                 .Select(customer => new BasketCustomerPickerItem(
                     customer.Id,
-                    $"{customer.FullName} | {customer.CustomerNumber}",
-                    $"{customer.FullName} {customer.CustomerNumber}"))
+                    $"{customer.FullName} | {customer.CustomerNumber} | AMKA: {(string.IsNullOrWhiteSpace(customer.Amka) ? "—" : customer.Amka)}",
+                    $"{customer.FullName} {customer.CustomerNumber} {customer.Amka}"))
                 .ToList();
 
             void FilterCustomers()
@@ -3402,7 +3402,20 @@ public partial class MainWindow : Window
         };
         customerHistorySearch.TextChanged += (_, _) => ApplyCustomerHistoryFilter();
         customerHistoryList = new ListBox { MinHeight = 180 };
-         subscriptionHistoryList = new ListBox { MinHeight = 150 };
+        var restoreBorrowingMenuItem = new MenuItem { Header = Tr.Loc.TranslateText("Move back to Borrowed") };
+        restoreBorrowingMenuItem.Click += async (_, _) => await RestoreHistoryBorrowingToBorrowedAsync();
+        customerHistoryList.ContextMenu = new ContextMenu { Items = { restoreBorrowingMenuItem } };
+        customerHistoryList.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(customerHistoryList).Properties.IsRightButtonPressed)
+                return;
+            Control? hit = e.Source as Control;
+            while (hit is not null && hit is not ListBoxItem)
+                hit = hit.GetVisualParent() as Control;
+            if (hit is ListBoxItem row)
+                customerHistoryList.SelectedItem = row.Content;
+        };
+        subscriptionHistoryList = new ListBox { MinHeight = 150 };
         subscriptionHistoryList.SelectionChanged += async (_, _) =>
         {
             var index = subscriptionHistoryList.SelectedIndex;
@@ -4191,6 +4204,81 @@ public partial class MainWindow : Window
         customerHistoryList.ItemsSource = string.IsNullOrWhiteSpace(query)
             ? customerHistoryRows
             : customerHistoryRows.Where(row => row.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private async Task RestoreHistoryBorrowingToBorrowedAsync()
+    {
+        if (!selectedCustomerId.HasValue || customerHistoryList.SelectedItem is not string selectedRow ||
+            !customerHistoryBorrowingIds.TryGetValue(selectedRow, out var borrowingId))
+        {
+            SetActivityStatus("Right-click a returned medicine record in the history first.");
+            return;
+        }
+
+        await using var db = new PharmacyDbContext(PharmacyDb.Options());
+        var record = await db.Borrowings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == borrowingId && x.CustomerId == selectedCustomerId.Value);
+        if (record is null || record.Status != BorrowingStatus.Returned)
+        {
+            SetActivityStatus("Only returned medicine records can be moved back to Borrowed. Refresh the history and try again.");
+            return;
+        }
+
+        var confirmation = new Window
+        {
+            Title = Tr.Loc.TranslateText("Confirm status change"),
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            MinWidth = 360,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false
+        };
+        var cancel = new Button { Content = Tr.Loc.TranslateText("Cancel"), MinWidth = 100, MinHeight = 36 };
+        var confirm = new Button { Content = Tr.Loc.TranslateText("Move back to Borrowed"), Classes = { "accent" }, MinWidth = 175, MinHeight = 36, IsDefault = true };
+        cancel.Click += (_, _) => confirmation.Close(false);
+        confirm.Click += (_, _) => confirmation.Close(true);
+        confirmation.Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = record.MedicineName, FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = Tr.Loc.TranslateText("Are you sure you want to change this medicine from Returned back to Borrowed for this customer?"), TextWrapping = TextWrapping.Wrap },
+                new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { cancel, confirm } }
+            }
+        };
+        AttachDialogLocalization(confirmation);
+        if (!await confirmation.ShowDialog<bool>(this))
+            return;
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var changed = await db.Borrowings
+            .Where(x => x.Id == borrowingId && x.CustomerId == selectedCustomerId.Value && x.Status == BorrowingStatus.Returned)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(x => x.Status, BorrowingStatus.Borrowed)
+                .SetProperty(x => x.ReturnedAt, (DateTime?)null));
+        if (changed != 1)
+        {
+            await transaction.RollbackAsync();
+            SetActivityStatus("This medicine status was changed on another workstation. Refresh the customer history.");
+            return;
+        }
+
+        var packId = await db.Borrowings.AsNoTracking()
+            .Where(x => x.Id == borrowingId)
+            .Select(x => x.SerializedPackScanId)
+            .FirstOrDefaultAsync();
+        if (packId.HasValue)
+        {
+            await db.SerializedPackScans
+                .Where(x => x.Id == packId.Value && x.HmvoStatus == SerializedPackStatuses.Returned)
+                .ExecuteUpdateAsync(update => update.SetProperty(x => x.HmvoStatus, SerializedPackStatuses.Dispensed));
+        }
+
+        await transaction.CommitAsync();
+        SetActivityStatus("Medicine status changed back to Borrowed.");
+        await RefreshCustomerWorkspaceAsync();
     }
 
     private async Task ReturnSelectedBorrowingToBasketAsync()
