@@ -72,7 +72,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Only returned medicine records can be moved back to Borrowed. Refresh the history and try again."] = "Only returned medicine records can be moved back to Borrowed. Refresh the history and try again.",
         ["This medicine status was changed on another workstation. Refresh the customer history."] = "This medicine status was changed on another workstation. Refresh the customer history.",
         ["Medicine status changed back to Borrowed."] = "Medicine status changed back to Borrowed.",
-        ["Search customer by name or AMKA..."] = "Search customer by name or AMKA...";
+        ["Search customer by name or AMKA..."] = "Search customer by name or AMKA...",
     };
 
     private static readonly IReadOnlyDictionary<string, string> Greek = new Dictionary<string, string>
