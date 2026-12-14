@@ -459,7 +459,6 @@ public partial class MainWindow : Window
         {
             if (!CanAccessMenu(MenuSubscriptions)) { ShowNoMenuAccess(); return; }
             var today = DateTime.Today;
-            var tomorrow = today.AddDays(1);
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
             var activeSubscriptions = await db.Subscriptions.AsNoTracking()
                 .Include(item => item.Customer)
@@ -1011,10 +1010,7 @@ public partial class MainWindow : Window
             borrowedValue.Text = currentlyBorrowed.ToString();
             returnedTodayValue.Text = returnedToday.ToString();
             expiringBorrowedValue.Text = expiringBorrowed.ToString();
-            if (useStartingDate)
-                todaySummary.Text = $"{dueToday} active prescription(s) start today. {activeCount} active prescription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
-            else
-                todaySummary.Text = $"{dueToday} active prescription(s) expire today. {overdue} overdue active prescription(s) remain open. {activeCount} active prescription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
+            todaySummary.Text = $"{startingToday} active prescription(s) start today; {expiringToday} expire today. {overdue} active prescription(s) are already expired. {activeCount} active prescription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
         }
         catch (Exception ex)
         {
