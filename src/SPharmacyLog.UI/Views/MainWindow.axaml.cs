@@ -2080,7 +2080,7 @@ public partial class MainWindow : Window
             {
                 MinWidth = 320,
                 MinHeight = 36,
-                PlaceholderText = Tr.Loc.TranslateText("Search customer...")
+                PlaceholderText = Tr.Loc.TranslateText("Search customer by name or AMKA...")
             };
             var customerResults = new ListBox
             {
