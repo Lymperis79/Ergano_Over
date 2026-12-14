@@ -17,13 +17,14 @@ public sealed class BarcodeDisplayWindow : Window
         Title = Tr.Loc.TranslateText("Medicine barcode");
         Tr.Loc.LanguageChanged += OnLanguageChanged;
         Closed += (_, _) => Tr.Loc.LanguageChanged -= OnLanguageChanged;
-        Width = 340;
-        Height = 380;
-        MinWidth = 260;
-        MinHeight = 300;
-        MaxWidth = 600;
-        MaxHeight = 700;
-        CanResize = true;
+        // Keep the scanner popup compact and close to the size used in the borrowing form.
+        Width = 300;
+        Height = 340;
+        MinWidth = 280;
+        MinHeight = 320;
+        MaxWidth = 360;
+        MaxHeight = 420;
+        CanResize = false;
         ShowInTaskbar = false;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -43,15 +44,17 @@ public sealed class BarcodeDisplayWindow : Window
         {
             Source = barcodeBitmap,
             Stretch = Stretch.Uniform,
-            MaxWidth = 320,
-            MaxHeight = 320,
+            Width = 180,
+            Height = 180,
+            MaxWidth = 180,
+            MaxHeight = 180,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
 
         Content = new Border
         {
-            Padding = new Thickness(16),
+            Padding = new Thickness(12),
             Background = new SolidColorBrush(Color.Parse("#172536")),
             Child = new StackPanel
             {
