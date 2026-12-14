@@ -5,9 +5,6 @@ public sealed class ApplicationSettings
     // Preserve the existing calendar behaviour for installations that do not yet have this setting.
     public bool ShowOfficialHolidays { get; set; } = true;
 
-    // Determines which subscription date drives the prescription calendar and due/overdue dashboard reminders.
-    // Keep expiry as the default for existing installations.
-    public string PrescriptionCalendarDateField { get; set; } = "ExpiryDate";
 }
 
 public static class ApplicationSettingsService
