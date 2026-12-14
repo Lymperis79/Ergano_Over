@@ -460,18 +460,24 @@ public partial class MainWindow : Window
             if (!CanAccessMenu(MenuSubscriptions)) { ShowNoMenuAccess(); return; }
             var today = DateTime.Today;
             var tomorrow = today.AddDays(1);
+            var useStartingDate = string.Equals(
+                ApplicationSettingsService.Load().PrescriptionCalendarDateField, "StartDate",
+                StringComparison.OrdinalIgnoreCase);
+            DateTime ReminderDate(Subscription item) => (useStartingDate ? item.StartDate : item.ExpiryDate).Date;
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
-            var subscriptions = await db.Subscriptions.AsNoTracking()
+            var activeSubscriptions = await db.Subscriptions.AsNoTracking()
                 .Include(item => item.Customer)
-                .Where(item => item.Status == SubscriptionStatus.Active &&
-                    (!dueTodayOnly.HasValue ||
-                        (dueTodayOnly.Value
-                            ? item.ExpiryDate >= today && item.ExpiryDate < tomorrow
-                            : item.ExpiryDate < today)))
-                .OrderBy(item => item.ExpiryDate)
+                .Where(item => item.Status == SubscriptionStatus.Active)
+                .ToListAsync();
+            var subscriptions = activeSubscriptions
+                .Where(item => !dueTodayOnly.HasValue ||
+                    (dueTodayOnly.Value
+                        ? ReminderDate(item) >= today && ReminderDate(item) < tomorrow
+                        : ReminderDate(item) < today))
+                .OrderBy(ReminderDate)
                 .ThenBy(item => item.Customer!.Surname)
                 .ThenBy(item => item.Customer!.FirstName)
-                .ToListAsync();
+                .ToList();
 
             var dialog = new Window
             {
@@ -513,7 +519,7 @@ public partial class MainWindow : Window
                         new TextBlock { Text = customerName, Foreground = ThemeBrush("SecondaryForegroundBrush") },
                         new TextBlock
                         {
-                            Text = $"{Tr.Loc.TranslateText("Expiry date")}: {subscription.ExpiryDate:dd/MM/yyyy}",
+                            Text = $"{Tr.Loc.TranslateText(useStartingDate ? "Starting date" : "Expiration date")}: {ReminderDate(subscription):dd/MM/yyyy}",
                             Foreground = new SolidColorBrush(Color.Parse(dueTodayOnly.HasValue
                                 ? (dueTodayOnly.Value ? "#D39A35" : "#E07878")
                                 : "#397DA5")),
@@ -929,8 +935,15 @@ public partial class MainWindow : Window
             var tomorrow = today.AddDays(1);
             var customerCount = await db.Customers.CountAsync();
             var activeCount = await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active);
-            var dueToday = await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate >= today && item.ExpiryDate < tomorrow);
-            var overdue = await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate < today);
+            var useStartingDate = string.Equals(
+                ApplicationSettingsService.Load().PrescriptionCalendarDateField, "StartDate",
+                StringComparison.OrdinalIgnoreCase);
+            var dueToday = useStartingDate
+                ? await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.StartDate >= today && item.StartDate < tomorrow)
+                : await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate >= today && item.ExpiryDate < tomorrow);
+            var overdue = useStartingDate
+                ? await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.StartDate < today)
+                : await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate < today);
             var currentlyBorrowed = await db.Borrowings
                 .Where(item => item.Status == BorrowingStatus.Borrowed)
                 .SumAsync(item => (int?)item.Quantity) ?? 0;
@@ -949,7 +962,8 @@ public partial class MainWindow : Window
             borrowedValue.Text = currentlyBorrowed.ToString();
             returnedTodayValue.Text = returnedToday.ToString();
             expiringBorrowedValue.Text = expiringBorrowed.ToString();
-            todaySummary.Text = $"{dueToday} subscription(s) due today. {overdue} overdue active subscription(s) remain open. {activeCount} active subscription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
+            var reminderDateLabel = Tr.Loc.TranslateText(useStartingDate ? "Starting date" : "Expiration date");
+            todaySummary.Text = $"{dueToday} active prescription(s) on their selected {reminderDateLabel.ToLowerInvariant()} today. {overdue} active prescription(s) have a selected date in the past. {activeCount} active prescription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
         }
         catch (Exception ex)
         {
@@ -1298,15 +1312,24 @@ public partial class MainWindow : Window
             .GroupBy(p => p.ExpiryDate.Date)
             .Select(g => new { Date = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Date, x => x.Count);
-        var dueSubscriptions = await db.Subscriptions.AsNoTracking()
+        var useStartingDate = string.Equals(
+            ApplicationSettingsService.Load().PrescriptionCalendarDateField, "StartDate",
+            StringComparison.OrdinalIgnoreCase);
+        var activeSubscriptions = await db.Subscriptions.AsNoTracking()
             .Include(subscription => subscription.Customer)
-            .Where(subscription => subscription.Status == SubscriptionStatus.Active &&
-                subscription.ExpiryDate >= start && subscription.ExpiryDate < end)
+            .Where(subscription => subscription.Status == SubscriptionStatus.Active)
+            .ToListAsync();
+        var dueSubscriptions = activeSubscriptions
+            .Where(subscription =>
+            {
+                var calendarDate = (useStartingDate ? subscription.StartDate : subscription.ExpiryDate).Date;
+                return calendarDate >= start.Date && calendarDate < end.Date;
+            })
             .OrderBy(subscription => subscription.Customer!.Surname)
             .ThenBy(subscription => subscription.Customer!.FirstName)
-            .ToListAsync();
+            .ToList();
         var subscriptionsByDate = dueSubscriptions
-            .GroupBy(subscription => subscription.ExpiryDate.Date)
+            .GroupBy(subscription => (useStartingDate ? subscription.StartDate : subscription.ExpiryDate).Date)
             .ToDictionary(group => group.Key, group => group.ToList());
         var currentUsername = viewModel.User.Username?.Trim() ?? string.Empty;
         var notesForMonth = await db.CalendarNotes.AsNoTracking()
@@ -1342,6 +1365,8 @@ public partial class MainWindow : Window
             {
                 var date = new DateTime(displayedMonth.Year, displayedMonth.Month, dayNumber);
                 var expiryCount = expiryCounts.GetValueOrDefault(date);
+                var subscriptionCount = subscriptionsByDate.GetValueOrDefault(date)?.Count ?? 0;
+                var totalPrescriptionCount = expiryCount + subscriptionCount;
                 var dayContent = new StackPanel { Spacing = 3 };
                 var dayHeader = new Button
                 {
@@ -1356,9 +1381,9 @@ public partial class MainWindow : Window
                             new TextBlock { Text = dayNumber.ToString(), FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center },
                             new TextBlock
                             {
-                                Text = expiryCount > 0 ? $"{expiryCount} {Tr.Loc["Calendar.Expiring"]}" : Tr.Loc["Calendar.None"],
+                                Text = totalPrescriptionCount > 0 ? $"{totalPrescriptionCount} {Tr.Loc["Calendar.Expiring"]}" : Tr.Loc["Calendar.None"],
                                 FontSize = 10,
-                                Foreground = expiryCount > 0 ? Brushes.Orange : Brushes.Gray,
+                                Foreground = totalPrescriptionCount > 0 ? Brushes.Orange : Brushes.Gray,
                                 HorizontalAlignment = HorizontalAlignment.Center
                             }
                         }
@@ -1585,10 +1610,21 @@ public partial class MainWindow : Window
         var records = await db.Prescriptions.Include(p => p.Customer)
             .Where(p => p.Status == PrescriptionStatus.Active && p.ExpiryDate >= dayStart && p.ExpiryDate < dayEnd)
             .OrderBy(p => p.Customer!.FullName).ToListAsync();
-        var subscriptions = await db.Subscriptions.AsNoTracking().Include(subscription => subscription.Customer)
-            .Where(subscription => subscription.Status == SubscriptionStatus.Active &&
-                subscription.ExpiryDate >= dayStart && subscription.ExpiryDate < dayEnd)
-            .OrderBy(subscription => subscription.Customer!.FullName).ToListAsync();
+        var useStartingDate = string.Equals(
+            ApplicationSettingsService.Load().PrescriptionCalendarDateField, "StartDate",
+            StringComparison.OrdinalIgnoreCase);
+        var activeSubscriptions = await db.Subscriptions.AsNoTracking()
+            .Include(subscription => subscription.Customer)
+            .Where(subscription => subscription.Status == SubscriptionStatus.Active)
+            .ToListAsync();
+        var subscriptions = activeSubscriptions
+            .Where(subscription =>
+            {
+                var calendarDate = (useStartingDate ? subscription.StartDate : subscription.ExpiryDate).Date;
+                return calendarDate >= dayStart && calendarDate < dayEnd;
+            })
+            .OrderBy(subscription => subscription.Customer!.FullName)
+            .ToList();
         var username = viewModel.User.Username?.Trim() ?? string.Empty;
         // Load notes for the selected day first, then apply ownership filtering in memory.
         // This avoids provider-specific case-sensitivity differences in username comparisons.
@@ -5092,8 +5128,7 @@ public partial class MainWindow : Window
         var start = new DatePicker
         {
             SelectedDate = new DateTimeOffset(existing?.StartDate ?? DateTime.Today),
-            MinWidth = 220,
-            IsEnabled = false
+            MinWidth = 220
         };
         var expiry = new DatePicker { SelectedDate = existing?.ExpiryDate is DateTime expiryDate ? new DateTimeOffset(expiryDate) : null, MinWidth = 220 };
         var frequencyOptions = new[] { "None", "Two months", "Three months" };
