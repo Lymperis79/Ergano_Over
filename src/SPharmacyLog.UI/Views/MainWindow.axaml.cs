@@ -478,6 +478,20 @@ public partial class MainWindow : Window
                 .ThenBy(item => item.Customer!.Surname)
                 .ThenBy(item => item.Customer!.FirstName)
                 .ToList();
+            var activePrescriptions = await db.Prescriptions.AsNoTracking()
+                .Include(item => item.Customer)
+                .Where(item => item.Status == PrescriptionStatus.Active)
+                .ToListAsync();
+            DateTime PrescriptionDate(Prescription item) => (useStartingDate ? item.StartDate : item.ExpiryDate).Date;
+            var prescriptions = activePrescriptions
+                .Where(item => !dueTodayOnly.HasValue ||
+                    (dueTodayOnly.Value
+                        ? PrescriptionDate(item) >= today && PrescriptionDate(item) < tomorrow
+                        : !useStartingDate && PrescriptionDate(item) < today))
+                .OrderBy(PrescriptionDate)
+                .ThenBy(item => item.Customer!.Surname)
+                .ThenBy(item => item.Customer!.FirstName)
+                .ToList();
 
             var dialog = new Window
             {
@@ -491,7 +505,7 @@ public partial class MainWindow : Window
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
             var list = new StackPanel { Spacing = 7 };
-            if (subscriptions.Count == 0)
+            if (subscriptions.Count == 0 && prescriptions.Count == 0)
             {
                 list.Children.Add(new TextBlock
                 {
@@ -554,6 +568,38 @@ public partial class MainWindow : Window
                     Child = row
                 });
             }
+            foreach (var prescription in prescriptions)
+            {
+                var customerName = prescription.Customer?.FullName;
+                if (string.IsNullOrWhiteSpace(customerName))
+                    customerName = $"{prescription.Customer?.FirstName} {prescription.Customer?.Surname}".Trim();
+                list.Children.Add(new Border
+                {
+                    Background = ThemeBrush("CardBrush"),
+                    BorderBrush = ThemeBrush("LineBrush"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12),
+                    Child = new StackPanel
+                    {
+                        Spacing = 3,
+                        Children =
+                        {
+                            new TextBlock { Text = prescription.MedicineName, FontWeight = FontWeight.SemiBold },
+                            new TextBlock { Text = customerName, Foreground = ThemeBrush("SecondaryForegroundBrush") },
+                            new TextBlock
+                            {
+                                Text = $"{Tr.Loc.TranslateText(useStartingDate ? "Starting date" : "Expiration date")}: {PrescriptionDate(prescription):dd/MM/yyyy}",
+                                Foreground = new SolidColorBrush(Color.Parse(dueTodayOnly.HasValue
+                                    ? (dueTodayOnly.Value ? "#D39A35" : "#E07878")
+                                    : "#397DA5")),
+                                FontSize = 12
+                            }
+                        }
+                    }
+                });
+            }
+
             var close = new Button { Content = Tr.Loc.TranslateText("Close"), MinWidth = 100 };
             close.Click += (_, _) => dialog.Close();
             dialog.Content = new Grid
@@ -797,9 +843,9 @@ public partial class MainWindow : Window
         var overdueValue = new TextBlock { Text = "—", FontSize = 30, FontWeight = FontWeight.Bold };
         AddGroupHeader("Prescriptions", "📋", "#D39A35");
         var subscriptionCards = new Grid { ColumnDefinitions = CreateColumns(GridLength.Star, GridLength.Star, GridLength.Star) };
-        AddCard(subscriptionCards, "Active subscriptions", activeValue, 0, "#397DA5", () => _ = ShowSubscriptionExpiryListAsync(null));
-        AddCard(subscriptionCards, "Subscriptions due today", dueValue, 1, "#D39A35", () => _ = ShowSubscriptionExpiryListAsync(true));
-        AddCard(subscriptionCards, "Overdue open subscriptions", overdueValue, 2, "#C65D5D", () => _ = ShowSubscriptionExpiryListAsync(false));
+        AddCard(subscriptionCards, "Active prescriptions", activeValue, 0, "#397DA5", () => _ = ShowSubscriptionExpiryListAsync(null));
+        AddCard(subscriptionCards, "Prescriptions due today", dueValue, 1, "#D39A35", () => _ = ShowSubscriptionExpiryListAsync(true));
+        AddCard(subscriptionCards, "Overdue prescriptions", overdueValue, 2, "#C65D5D", () => _ = ShowSubscriptionExpiryListAsync(false));
         root.Children.Add(subscriptionCards);
 
         var borrowedValue = new TextBlock { Text = "—", FontSize = 30, FontWeight = FontWeight.Bold };
