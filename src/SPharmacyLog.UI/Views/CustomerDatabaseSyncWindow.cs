@@ -21,6 +21,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
     private readonly List<(ComboBox Column, ComboBox Operator, TextBox Value)> filterRows = new();
     private readonly Button addFilterButton = new() { Content = T("+ Add filter"), MinWidth = 105 };
     private readonly CheckBox deactivateMissingAmka = new() { Content = T("Set customer inactive when the source AMKA is NULL or empty") };
+    private readonly CheckBox deactivateMissingFullName = new() { Content = T("Set customer inactive when the source full name is NULL or empty") };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock savedConfigurationInfo = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button loadSavedSettingsButton = new() { Content = T("Load saved settings"), MinWidth = 150 };
@@ -107,6 +108,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         sourcePanel.Children.Add(filtersPanel);
         sourcePanel.Children.Add(addFilterButton);
         sourcePanel.Children.Add(deactivateMissingAmka);
+        sourcePanel.Children.Add(deactivateMissingFullName);
         sourcePanel.Children.Add(new TextBlock { Text = T("Add as many filters as needed. Leave a filter value empty or remove the row to ignore it."), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap });
         root.Children.Add(Card(sourcePanel));
 
@@ -379,6 +381,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
         username.Text = settings.Username;
         password.Text = settings.Password;
         deactivateMissingAmka.IsChecked = settings.DeactivateWhenAmkaMissing;
+        deactivateMissingFullName.IsChecked = settings.DeactivateWhenFullNameMissing;
         savedTable = settings.Table;
         savedFilterColumn = settings.FilterColumn;
         savedFilters = settings.Filters ?? new List<CustomerImportFilter>();
@@ -490,6 +493,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
             Username = username.Text ?? string.Empty,
             Password = password.Text ?? string.Empty,
             DeactivateWhenAmkaMissing = deactivateMissingAmka.IsChecked == true,
+            DeactivateWhenFullNameMissing = deactivateMissingFullName.IsChecked == true,
             Table = table.SelectedItem?.ToString() ?? string.Empty,
             FilterColumn = string.Empty,
             FilterValue = string.Empty,
@@ -528,6 +532,22 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
             throw new InvalidOperationException("Map and save the Customer number field first.");
         if (settings.DeactivateWhenAmkaMissing && !settings.FieldMappings.ContainsKey("Amka"))
             throw new InvalidOperationException("The inactive-on-missing-AMKA option requires an AMKA source column mapping.");
+        if (settings.DeactivateWhenFullNameMissing && !settings.FieldMappings.ContainsKey("FullName"))
+            throw new InvalidOperationException("The inactive-on-missing-full-name option requires a Full name source column mapping.");
+    }
+
+    private static string BuildConfirmationText(CustomerDatabaseSyncSettings settings)
+    {
+        var conditions = new List<string>();
+        if (settings.DeactivateWhenAmkaMissing)
+            conditions.Add("source AMKA is NULL or empty");
+        if (settings.DeactivateWhenFullNameMissing)
+            conditions.Add("source full name is NULL or empty");
+        var action = conditions.Count == 0
+            ? "No missing-field deactivation rules are enabled."
+            : "Customers whose " + string.Join(" or ", conditions) + " will be marked inactive.";
+        return "Synchronize customers using the selected source and filters? " + action +
+               " Existing inactive customers remain unchanged.";
     }
 
     private async Task ExecuteImportAsync(CustomerDatabaseSyncSettings settings, bool requireConfirmation)
@@ -553,9 +573,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
                 {
                     new TextBlock
                     {
-                        Text = settings.DeactivateWhenAmkaMissing
-                            ? "Synchronize customers using the saved selection? Customers whose source AMKA is NULL or empty will be marked inactive. Existing inactive customers remain unchanged."
-                            : "Synchronize customers using the selected source and filters? Existing active customers will be updated; existing inactive customers remain unchanged.",
+                        Text = BuildConfirmationText(settings),
                         TextWrapping = TextWrapping.Wrap
                     },
                     new StackPanel
@@ -573,7 +591,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var result = await CustomerDatabaseSyncService.ImportAsync(settings, db);
-        status.Text = string.Format(T("Synchronization completed. Added: {0}. Updated: {1}. Marked inactive (missing AMKA): {2}. Previously inactive skipped: {3}. Invalid rows skipped: {4}."), result.Added, result.Updated, result.MarkedInactive, result.InactiveSkipped, result.InvalidSkipped);
+        status.Text = string.Format(T("Synchronization completed. Added: {0}. Updated: {1}. Marked inactive (missing AMKA or full name): {2}. Previously inactive skipped: {3}. Invalid rows skipped: {4}."), result.Added, result.Updated, result.MarkedInactive, result.InactiveSkipped, result.InvalidSkipped);
     }
 
     private async Task RunAsync(Func<CustomerDatabaseSyncSettings, Task> action)
