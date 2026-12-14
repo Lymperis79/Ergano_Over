@@ -1435,7 +1435,6 @@ public partial class MainWindow : Window
                     + (subscriptionsByDate.GetValueOrDefault(date)?.Count(item => item.StartDate.Date == date) ?? 0);
                 var expiringCount = prescriptionExpiryDateCounts.GetValueOrDefault(date)
                     + (subscriptionsByDate.GetValueOrDefault(date)?.Count(item => item.ExpiryDate.Date == date) ?? 0);
-                var totalPrescriptionCount = startingCount + expiringCount;
                 var dayContent = new StackPanel { Spacing = 3 };
                 var dayHeader = new Button
                 {
@@ -1550,16 +1549,15 @@ public partial class MainWindow : Window
                 {
                     foreach (var prescription in dayPrescriptions.DistinctBy(item => item.Id))
                     {
-                        var prescriptionBox = new Button
+                        var prescriptionBox = new Border
                         {
                             MinHeight = 38,
                             Padding = new Thickness(4, 3),
-                            HorizontalContentAlignment = HorizontalAlignment.Stretch,
                             HorizontalAlignment = HorizontalAlignment.Stretch,
                             Background = AppearanceService.Theme == "Light" ? ThemeBrush("PanelBrush") : new SolidColorBrush(Color.Parse("#34465B")),
                             BorderBrush = AppearanceService.Theme == "Light" ? ThemeBrush("LineBrush") : new SolidColorBrush(Color.Parse("#526A82")),
                             BorderThickness = new Thickness(1),
-                            Content = new StackPanel
+                            Child = new StackPanel
                             {
                                 Spacing = 1,
                                 Children =
@@ -1570,7 +1568,6 @@ public partial class MainWindow : Window
                                 }
                             }
                         };
-                        prescriptionBox.Click += async (_, _) => await OpenPrescriptionDetailsSafelyAsync(prescription.Id);
                         dayContent.Children.Add(prescriptionBox);
                     }
                 }
