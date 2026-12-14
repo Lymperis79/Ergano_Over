@@ -1434,7 +1434,7 @@ public partial class MainWindow : Window
         var subscriptionsByDate = new Dictionary<DateTime, List<Subscription>>();
         foreach (var subscription in activeSubscriptions)
         {
-            var calendarDates = calendarDisplayMode switch
+            IEnumerable<DateTime> calendarDates = calendarDisplayMode switch
             {
                 CalendarDisplayMode.StartingOnly => new[] { subscription.StartDate.Date },
                 CalendarDisplayMode.ExpiringOnly => new[] { subscription.ExpiryDate.Date },
