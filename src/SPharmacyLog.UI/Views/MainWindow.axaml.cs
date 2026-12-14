@@ -1545,22 +1545,34 @@ public partial class MainWindow : Window
                 {
                     foreach (var prescription in dayPrescriptions.DistinctBy(item => item.Id))
                     {
+                        var startsOnThisDay = prescription.StartDate.Date == date;
+                        var expiresOnThisDay = prescription.ExpiryDate.Date == date;
+                        var isDarkTheme = AppearanceService.Theme != "Light";
                         var prescriptionBox = new Border
                         {
                             MinHeight = 38,
                             Padding = new Thickness(4, 3),
                             HorizontalAlignment = HorizontalAlignment.Stretch,
-                            Background = AppearanceService.Theme == "Light" ? ThemeBrush("PanelBrush") : new SolidColorBrush(Color.Parse("#34465B")),
-                            BorderBrush = AppearanceService.Theme == "Light" ? ThemeBrush("LineBrush") : new SolidColorBrush(Color.Parse("#526A82")),
-                            BorderThickness = new Thickness(1),
+                            Background = new SolidColorBrush(Color.Parse(startsOnThisDay && expiresOnThisDay
+                                ? (isDarkTheme ? "#3D3158" : "#EEE5FA")
+                                : startsOnThisDay
+                                    ? (isDarkTheme ? "#183F31" : "#E2F4E8")
+                                    : (isDarkTheme ? "#4A2929" : "#FCE8E6"))),
+                            BorderBrush = new SolidColorBrush(Color.Parse(startsOnThisDay && expiresOnThisDay
+                                ? (isDarkTheme ? "#B99AE8" : "#8A63B8")
+                                : startsOnThisDay
+                                    ? (isDarkTheme ? "#55C98A" : "#29965A")
+                                    : (isDarkTheme ? "#FF7770" : "#D94B45"))),
+                            BorderThickness = new Thickness(1.5),
+                            CornerRadius = new CornerRadius(5),
                             Child = new StackPanel
                             {
                                 Spacing = 1,
                                 Children =
                                 {
-                                    new TextBlock { Text = $"{prescription.Customer?.CustomerNumber} | {prescription.MedicineName}", FontSize = 10, FontWeight = FontWeight.Bold, TextTrimming = TextTrimming.CharacterEllipsis },
-                                    new TextBlock { Text = $"{Tr.Loc.TranslateText("Starting date")}: {prescription.StartDate:dd/MM/yyyy}", FontSize = 9 },
-                                    new TextBlock { Text = $"{Tr.Loc.TranslateText("Expiration date")}: {prescription.ExpiryDate:dd/MM/yyyy}", FontSize = 9 }
+                                    new TextBlock { Text = $"{prescription.Customer?.CustomerNumber} | {prescription.MedicineName}", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = new SolidColorBrush(Color.Parse(isDarkTheme ? "#FFFFFF" : "#202A33")), TextTrimming = TextTrimming.CharacterEllipsis },
+                                    new TextBlock { Text = $"{Tr.Loc.TranslateText("Starting date")}: {prescription.StartDate:dd/MM/yyyy}", FontSize = 9, Foreground = new SolidColorBrush(Color.Parse(isDarkTheme ? "#D5F5E3" : "#246B43")) },
+                                    new TextBlock { Text = $"{Tr.Loc.TranslateText("Expiration date")}: {prescription.ExpiryDate:dd/MM/yyyy}", FontSize = 9, Foreground = new SolidColorBrush(Color.Parse(isDarkTheme ? "#FFD9D6" : "#A83232")) }
                                 }
                             }
                         };
@@ -1573,21 +1585,27 @@ public partial class MainWindow : Window
                     foreach (var subscription in daySubscriptions.DistinctBy(item => item.Id))
                     {
                         var customer = subscription.Customer;
+                        var subscriptionStartsToday = subscription.StartDate.Date == date;
+                        var subscriptionExpiresToday = subscription.ExpiryDate.Date == date;
+                        var subscriptionIsDarkTheme = AppearanceService.Theme != "Light";
                         var subscriptionBox = new Button
                         {
                             MinHeight = 34,
                             Padding = new Thickness(4, 3),
                             HorizontalContentAlignment = HorizontalAlignment.Stretch,
                             HorizontalAlignment = HorizontalAlignment.Stretch,
-                            // Use a clearer blue-slate surface for prescriptions in dark
-                            // palettes while preserving the existing light appearance.
-                            Background = AppearanceService.Theme == "Light"
-                                ? ThemeBrush("PanelBrush")
-                                : new SolidColorBrush(Color.Parse("#34465B")),
-                            BorderBrush = AppearanceService.Theme == "Light"
-                                ? ThemeBrush("LineBrush")
-                                : new SolidColorBrush(Color.Parse("#526A82")),
-                            BorderThickness = new Thickness(1),
+                            Background = new SolidColorBrush(Color.Parse(subscriptionStartsToday && subscriptionExpiresToday
+                                ? (subscriptionIsDarkTheme ? "#3D3158" : "#EEE5FA")
+                                : subscriptionStartsToday
+                                    ? (subscriptionIsDarkTheme ? "#183F31" : "#E2F4E8")
+                                    : (subscriptionIsDarkTheme ? "#4A2929" : "#FCE8E6"))),
+                            BorderBrush = new SolidColorBrush(Color.Parse(subscriptionStartsToday && subscriptionExpiresToday
+                                ? (subscriptionIsDarkTheme ? "#B99AE8" : "#8A63B8")
+                                : subscriptionStartsToday
+                                    ? (subscriptionIsDarkTheme ? "#55C98A" : "#29965A")
+                                    : (subscriptionIsDarkTheme ? "#FF7770" : "#D94B45"))),
+                            BorderThickness = new Thickness(1.5),
+                            CornerRadius = new CornerRadius(5),
                             Content = new StackPanel
                             {
                                 Spacing = 1,
