@@ -984,7 +984,7 @@ public sealed class LocalizationService : ILocalizationService
         ["The inactive-on-missing-full-name option requires a Full name source column mapping."] = "Η επιλογή απενεργοποίησης όταν λείπει το ονοματεπώνυμο απαιτεί αντιστοίχιση του πεδίου Ονοματεπώνυμο στην πηγή.",
         ["Confirm customer synchronization"] = "Επιβεβαίωση συγχρονισμού πελατών",
         ["Sync"] = "Συγχρονισμός",
-        ["Synchronization completed. Added: {0}. Updated: {1}. Marked inactive (missing AMKA or full name): {2}. Previously inactive skipped: {3}. Invalid rows skipped: {4}."] = "Ο συγχρονισμός ολοκληρώθηκε. Προστέθηκαν: {0}. Ενημερώθηκαν: {1}. Απενεργοποιήθηκαν (χωρίς ΑΜΚΑ ή ονοματεπώνυμο): {2}. Ήδη ανενεργοί που παραλείφθηκαν: {3}. Μη έγκυρες εγγραφές που παραλείφθηκαν: {4}.",
+        ["Synchronization completed. Added: {0}. Updated: {1}. Marked inactive by missing-field rules: {2}. Previously inactive skipped: {3}. Invalid rows skipped: {4}."] = "Ο συγχρονισμός ολοκληρώθηκε. Προστέθηκαν: {0}. Ενημερώθηκαν: {1}. Απενεργοποιήθηκαν λόγω ελλιπών πεδίων: {2}. Ήδη ανενεργοί που παραλείφθηκαν: {3}. Μη έγκυρες εγγραφές που παραλείφθηκαν: {4}.",
         ["Working…"] = "Εκτελείται…",
         ["Operation failed: "] = "Η ενέργεια απέτυχε: ",
         ["Equals"] = "Ίσο με",
