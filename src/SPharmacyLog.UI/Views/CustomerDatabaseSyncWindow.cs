@@ -591,7 +591,7 @@ public sealed class CustomerDatabaseSyncWindow : UserControl
 
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var result = await CustomerDatabaseSyncService.ImportAsync(settings, db);
-        status.Text = string.Format(T("Synchronization completed. Added: {0}. Updated: {1}. Marked inactive (missing AMKA or full name): {2}. Previously inactive skipped: {3}. Invalid rows skipped: {4}."), result.Added, result.Updated, result.MarkedInactive, result.InactiveSkipped, result.InvalidSkipped);
+        status.Text = string.Format(T("Synchronization completed. Added: {0}. Updated: {1}. Marked inactive by missing-field rules: {2}. Previously inactive skipped: {3}. Invalid rows skipped: {4}."), result.Added, result.Updated, result.MarkedInactive, result.InactiveSkipped, result.InvalidSkipped);
     }
 
     private async Task RunAsync(Func<CustomerDatabaseSyncSettings, Task> action)
