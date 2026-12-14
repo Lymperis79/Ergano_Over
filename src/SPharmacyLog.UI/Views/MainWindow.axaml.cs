@@ -89,6 +89,7 @@ public partial class MainWindow : Window
     private StackPanel calendarNotesPanel = new();
     private readonly Dictionary<DateTime, Border> calendarDateCells = new();
     private bool showingExpiryCalendar;
+    private CalendarDisplayMode calendarDisplayMode = CalendarDisplayMode.Both;
     private bool suppressCustomerSelectionChanged;
     private bool suppressCustomerFilterChanged;
     private const string MenuDashboard = "Dashboard";
@@ -164,7 +165,7 @@ public partial class MainWindow : Window
         {
             BuildNavigation();
             ApplyTranslations();
-            if (showingExpiryCalendar) _ = LoadSelectedDayAsync();
+            if (showingExpiryCalendar) ShowExpiryCalendar();
             else if (activeNavigationKey == "Navigation.Customers" && selectedCustomerId.HasValue)
                 _ = RefreshCustomerWorkspaceAsync();
         };
@@ -1306,11 +1307,52 @@ public partial class MainWindow : Window
     {
         if (!CanAccessMenu(MenuCalendar)) { ShowNoMenuAccess(); return; }
         showingExpiryCalendar = true;
+        calendarDisplayMode = CalendarDisplayPreferencesService.Load(viewModel.User.Username);
         calendarPanel = new StackPanel();
         dailySummary = new TextBlock();
         var content = new StackPanel { Margin = new Thickness(22), Spacing = 12 };
         content.Children.Add(new TextBlock { Text = Tr.Loc["Calendar.Title"], FontSize = 24, FontWeight = FontWeight.Bold });
         content.Children.Add(new TextBlock { Text = Tr.Loc["Calendar.Description"] });
+
+        var displayFilter = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        displayFilter.Children.Add(new TextBlock
+        {
+            Text = Tr.Loc.TranslateText("Calendar display"),
+            VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = FontWeight.SemiBold
+        });
+        var displayModeBox = new ComboBox { MinWidth = 250, VerticalAlignment = VerticalAlignment.Center };
+        displayModeBox.Items.Add(Tr.Loc.TranslateText("Starting dates only"));
+        displayModeBox.Items.Add(Tr.Loc.TranslateText("Expiring dates only"));
+        displayModeBox.Items.Add(Tr.Loc.TranslateText("Both starting and expiring dates"));
+        displayModeBox.SelectedIndex = calendarDisplayMode switch
+        {
+            CalendarDisplayMode.StartingOnly => 0,
+            CalendarDisplayMode.ExpiringOnly => 1,
+            _ => 2
+        };
+        displayModeBox.SelectionChanged += async (_, _) =>
+        {
+            var selectedMode = displayModeBox.SelectedIndex switch
+            {
+                0 => CalendarDisplayMode.StartingOnly,
+                1 => CalendarDisplayMode.ExpiringOnly,
+                _ => CalendarDisplayMode.Both
+            };
+            if (selectedMode == calendarDisplayMode) return;
+            calendarDisplayMode = selectedMode;
+            CalendarDisplayPreferencesService.Save(viewModel.User.Username, calendarDisplayMode);
+            if (calendarMonthTitle is not null)
+                await RenderCalendarAsync(calendarMonthTitle);
+        };
+        displayFilter.Children.Add(displayModeBox);
+        content.Children.Add(displayFilter);
+
         var monthBar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 10 };
         var previous = new Button { Content = "‹" };
         var monthTitle = new TextBlock { FontSize = 18, MinWidth = 160, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
@@ -1371,7 +1413,13 @@ public partial class MainWindow : Window
         var prescriptionsByDate = new Dictionary<DateTime, List<Prescription>>();
         foreach (var prescription in activePrescriptions)
         {
-            foreach (var calendarDate in new[] { prescription.StartDate.Date, prescription.ExpiryDate.Date }.Distinct())
+            var calendarDates = calendarDisplayMode switch
+            {
+                CalendarDisplayMode.StartingOnly => new[] { prescription.StartDate.Date },
+                CalendarDisplayMode.ExpiringOnly => new[] { prescription.ExpiryDate.Date },
+                _ => new[] { prescription.StartDate.Date, prescription.ExpiryDate.Date }.Distinct()
+            };
+            foreach (var calendarDate in calendarDates)
             {
                 if (calendarDate < start.Date || calendarDate >= end.Date) continue;
                 if (!prescriptionsByDate.TryGetValue(calendarDate, out var dayPrescriptions))
@@ -1386,7 +1434,13 @@ public partial class MainWindow : Window
         var subscriptionsByDate = new Dictionary<DateTime, List<Subscription>>();
         foreach (var subscription in activeSubscriptions)
         {
-            foreach (var calendarDate in new[] { subscription.StartDate.Date, subscription.ExpiryDate.Date }.Distinct())
+            var calendarDates = calendarDisplayMode switch
+            {
+                CalendarDisplayMode.StartingOnly => new[] { subscription.StartDate.Date },
+                CalendarDisplayMode.ExpiringOnly => new[] { subscription.ExpiryDate.Date },
+                _ => new[] { subscription.StartDate.Date, subscription.ExpiryDate.Date }.Distinct()
+            };
+            foreach (var calendarDate in calendarDates)
             {
                 if (calendarDate < start.Date || calendarDate >= end.Date) continue;
                 if (!subscriptionsByDate.TryGetValue(calendarDate, out var daySubscriptions))
@@ -1432,6 +1486,22 @@ public partial class MainWindow : Window
                 var expiringCount = prescriptionExpiryDateCounts.GetValueOrDefault(date)
                     + (subscriptionsByDate.GetValueOrDefault(date)?.Count(item => item.ExpiryDate.Date == date) ?? 0);
                 var dayContent = new StackPanel { Spacing = 3 };
+                var startingCountText = new TextBlock
+                {
+                    Text = startingCount > 0 ? $"{Tr.Loc.TranslateText("Starting")}: {startingCount}" : $"{Tr.Loc.TranslateText("Starting")}: 0",
+                    FontSize = 9,
+                    Foreground = startingCount > 0 ? new SolidColorBrush(Color.Parse("#4A9B72")) : Brushes.Gray,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    IsVisible = calendarDisplayMode != CalendarDisplayMode.ExpiringOnly
+                };
+                var expiringCountText = new TextBlock
+                {
+                    Text = expiringCount > 0 ? $"{Tr.Loc.TranslateText("Expiring")}: {expiringCount}" : $"{Tr.Loc.TranslateText("Expiring")}: 0",
+                    FontSize = 9,
+                    Foreground = expiringCount > 0 ? new SolidColorBrush(Color.Parse("#D39A35")) : Brushes.Gray,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    IsVisible = calendarDisplayMode != CalendarDisplayMode.StartingOnly
+                };
                 var dayHeader = new Button
                 {
                     Padding = new Thickness(3),
@@ -1443,20 +1513,8 @@ public partial class MainWindow : Window
                         Children =
                         {
                             new TextBlock { Text = dayNumber.ToString(), FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center },
-                            new TextBlock
-                            {
-                                Text = startingCount > 0 ? $"{Tr.Loc.TranslateText("Starting")}: {startingCount}" : $"{Tr.Loc.TranslateText("Starting")}: 0",
-                                FontSize = 9,
-                                Foreground = startingCount > 0 ? new SolidColorBrush(Color.Parse("#4A9B72")) : Brushes.Gray,
-                                HorizontalAlignment = HorizontalAlignment.Center
-                            },
-                            new TextBlock
-                            {
-                                Text = expiringCount > 0 ? $"{Tr.Loc.TranslateText("Expiring")}: {expiringCount}" : $"{Tr.Loc.TranslateText("Expiring")}: 0",
-                                FontSize = 9,
-                                Foreground = expiringCount > 0 ? new SolidColorBrush(Color.Parse("#D39A35")) : Brushes.Gray,
-                                HorizontalAlignment = HorizontalAlignment.Center
-                            }
+                            startingCountText,
+                            expiringCountText
                         }
                     }
                 };
@@ -1725,18 +1783,29 @@ public partial class MainWindow : Window
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var dayStart = SelectedCalendarDate.Date;
         var dayEnd = dayStart.AddDays(1);
-        var records = await db.Prescriptions.AsNoTracking().Include(p => p.Customer)
-            .Where(p => p.Status == PrescriptionStatus.Active &&
-                ((p.StartDate >= dayStart && p.StartDate < dayEnd) || (p.ExpiryDate >= dayStart && p.ExpiryDate < dayEnd)))
-            .OrderBy(p => p.Customer!.FullName).ToListAsync();
+        var prescriptionQuery = db.Prescriptions.AsNoTracking().Include(p => p.Customer)
+            .Where(p => p.Status == PrescriptionStatus.Active);
+        prescriptionQuery = calendarDisplayMode switch
+        {
+            CalendarDisplayMode.StartingOnly => prescriptionQuery.Where(p => p.StartDate >= dayStart && p.StartDate < dayEnd),
+            CalendarDisplayMode.ExpiringOnly => prescriptionQuery.Where(p => p.ExpiryDate >= dayStart && p.ExpiryDate < dayEnd),
+            _ => prescriptionQuery.Where(p =>
+                (p.StartDate >= dayStart && p.StartDate < dayEnd) ||
+                (p.ExpiryDate >= dayStart && p.ExpiryDate < dayEnd))
+        };
+        var records = await prescriptionQuery.OrderBy(p => p.Customer!.FullName).ToListAsync();
         var activeSubscriptions = await db.Subscriptions.AsNoTracking()
             .Include(subscription => subscription.Customer)
             .Where(subscription => subscription.Status == SubscriptionStatus.Active)
             .ToListAsync();
         var subscriptions = activeSubscriptions
-            .Where(subscription =>
-                (subscription.StartDate >= dayStart && subscription.StartDate < dayEnd) ||
-                (subscription.ExpiryDate >= dayStart && subscription.ExpiryDate < dayEnd))
+            .Where(subscription => calendarDisplayMode switch
+            {
+                CalendarDisplayMode.StartingOnly => subscription.StartDate >= dayStart && subscription.StartDate < dayEnd,
+                CalendarDisplayMode.ExpiringOnly => subscription.ExpiryDate >= dayStart && subscription.ExpiryDate < dayEnd,
+                _ => (subscription.StartDate >= dayStart && subscription.StartDate < dayEnd) ||
+                     (subscription.ExpiryDate >= dayStart && subscription.ExpiryDate < dayEnd)
+            })
             .OrderBy(subscription => subscription.Customer!.FullName)
             .ToList();
         var username = viewModel.User.Username?.Trim() ?? string.Empty;
@@ -1895,7 +1964,12 @@ public partial class MainWindow : Window
             + subscriptions.Count(item => item.StartDate.Date == dayStart);
         var expiringCount = records.Count(item => item.ExpiryDate.Date == dayStart)
             + subscriptions.Count(item => item.ExpiryDate.Date == dayStart);
-        dailySummary.Text = $"{SelectedCalendarDate:dddd, dd MMM yyyy} — {Tr.Loc.TranslateText("Starting")}: {startingCount}  |  {Tr.Loc.TranslateText("Expiring")}: {expiringCount}";
+        var summaryParts = new List<string>();
+        if (calendarDisplayMode != CalendarDisplayMode.ExpiringOnly)
+            summaryParts.Add($"{Tr.Loc.TranslateText("Starting")}: {startingCount}");
+        if (calendarDisplayMode != CalendarDisplayMode.StartingOnly)
+            summaryParts.Add($"{Tr.Loc.TranslateText("Expiring")}: {expiringCount}");
+        dailySummary.Text = $"{SelectedCalendarDate:dddd, dd MMM yyyy} — {string.Join("  |  ", summaryParts)}";
         dailySummary.FontWeight = FontWeight.SemiBold;
         ApplyTranslations();
     }
