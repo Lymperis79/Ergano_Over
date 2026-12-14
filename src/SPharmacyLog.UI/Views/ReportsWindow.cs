@@ -30,6 +30,11 @@ public sealed class ReportsWindow : UserControl
     private readonly DatePicker reportDate = new() { MinWidth = 190, MinHeight = 36, SelectedDate = new DateTimeOffset(DateTime.Today) };
     private readonly TextBlock summary = new() { FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel resultsContent = new() { Spacing = 6 };
+    private const int ReportPageSize = 100;
+    private int currentPageIndex;
+    private readonly Button previousPageButton = new() { Content = Tr.Loc.TranslateText("Previous"), MinWidth = 100, IsEnabled = false };
+    private readonly Button nextPageButton = new() { Content = Tr.Loc.TranslateText("Next"), MinWidth = 100, IsEnabled = false };
+    private readonly TextBlock pageInfo = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
     private List<string> currentReportLines = new();
     private List<string> customerSummaryLines = new();
     private List<string> customerDetailLines = new();
@@ -210,6 +215,31 @@ public sealed class ReportsWindow : UserControl
             FontWeight = FontWeight.Bold,
             Margin = new Thickness(2, 0, 2, 6)
         };
+        var pageNavigation = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 12,
+            Children = { previousPageButton, pageInfo, nextPageButton }
+        };
+        previousPageButton.Click += (_, _) =>
+        {
+            if (currentPageIndex > 0)
+            {
+                currentPageIndex--;
+                RenderCurrentReportPage();
+            }
+        };
+        nextPageButton.Click += (_, _) =>
+        {
+            var pageCount = Math.Max(1, (int)Math.Ceiling(currentReportLines.Count / (double)ReportPageSize));
+            if (currentPageIndex + 1 < pageCount)
+            {
+                currentPageIndex++;
+                RenderCurrentReportPage();
+            }
+        };
+
         var resultsCard = new Border
         {
             Padding = new Thickness(14),
@@ -230,7 +260,8 @@ public sealed class ReportsWindow : UserControl
                         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                         Content = resultsContent
-                    }
+                    },
+                    pageNavigation
                 }
             }
         };
@@ -292,6 +323,8 @@ public sealed class ReportsWindow : UserControl
         summary.Text = string.Empty;
         resultsContent.Children.Clear();
         currentReportLines.Clear();
+        currentPageIndex = 0;
+        UpdatePageNavigation();
         customerSummaryLines.Clear();
         customerDetailLines.Clear();
         borrowedCustomerLineIds.Clear();
@@ -379,9 +412,19 @@ public sealed class ReportsWindow : UserControl
     private void RenderResults(IEnumerable<string> sourceLines)
     {
         currentReportLines = sourceLines.ToList();
-        resultsContent.Children.Clear();
+        currentPageIndex = 0;
+        RenderCurrentReportPage();
+    }
 
-        foreach (var rawLine in currentReportLines)
+    private void RenderCurrentReportPage()
+    {
+        resultsContent.Children.Clear();
+        var pageLines = currentReportLines
+            .Skip(currentPageIndex * ReportPageSize)
+            .Take(ReportPageSize)
+            .ToList();
+
+        foreach (var rawLine in pageLines)
         {
             if (string.IsNullOrWhiteSpace(rawLine))
             {
@@ -455,6 +498,29 @@ public sealed class ReportsWindow : UserControl
                 Margin = new Thickness(8)
             });
         }
+
+        UpdatePageNavigation();
+    }
+
+    private void UpdatePageNavigation()
+    {
+        var total = currentReportLines.Count;
+        var pageCount = Math.Max(1, (int)Math.Ceiling(total / (double)ReportPageSize));
+        currentPageIndex = Math.Clamp(currentPageIndex, 0, pageCount - 1);
+        var first = total == 0 ? 0 : currentPageIndex * ReportPageSize + 1;
+        var last = Math.Min(total, (currentPageIndex + 1) * ReportPageSize);
+        pageInfo.Text = $"{Tr.Loc.TranslateText("Page")} {currentPageIndex + 1}/{pageCount}  |  {first}-{last} {Tr.Loc.TranslateText("of")} {total}";
+        previousPageButton.IsEnabled = currentPageIndex > 0;
+        nextPageButton.IsEnabled = currentPageIndex + 1 < pageCount;
+        pageNavigationVisibility();
+    }
+
+    private void pageNavigationVisibility()
+    {
+        var hasMultiplePages = currentReportLines.Count > ReportPageSize;
+        previousPageButton.IsVisible = hasMultiplePages;
+        nextPageButton.IsVisible = hasMultiplePages;
+        pageInfo.IsVisible = hasMultiplePages;
     }
 
     private async Task GenerateReportAsync()
