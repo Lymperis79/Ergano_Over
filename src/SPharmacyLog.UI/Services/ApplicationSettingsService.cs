@@ -32,3 +32,67 @@ public static class ApplicationSettingsService
             new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 }
+
+public enum CalendarDisplayMode
+{
+    StartingOnly,
+    ExpiringOnly,
+    Both
+}
+
+/// <summary>
+/// Stores the calendar date filter separately for each signed-in PharmaPoint user
+/// on this Windows profile. The default remains Both for existing users.
+/// </summary>
+public static class CalendarDisplayPreferencesService
+{
+    private static readonly string Folder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SPharmacyLog");
+    private static readonly string SettingsPath = Path.Combine(Folder, "calendar-display.json");
+
+    public static CalendarDisplayMode Load(string? username)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(username) || !File.Exists(SettingsPath))
+                return CalendarDisplayMode.Both;
+
+            var preferences = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, CalendarDisplayMode>>(
+                File.ReadAllText(SettingsPath));
+            return preferences is not null &&
+                   preferences.TryGetValue(username.Trim(), out var mode) &&
+                   Enum.IsDefined(mode)
+                ? mode
+                : CalendarDisplayMode.Both;
+        }
+        catch
+        {
+            return CalendarDisplayMode.Both;
+        }
+    }
+
+    public static void Save(string? username, CalendarDisplayMode mode)
+    {
+        if (string.IsNullOrWhiteSpace(username)) return;
+
+        Directory.CreateDirectory(Folder);
+        Dictionary<string, CalendarDisplayMode> preferences;
+        try
+        {
+            preferences = File.Exists(SettingsPath)
+                ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, CalendarDisplayMode>>(
+                    File.ReadAllText(SettingsPath)) ?? new Dictionary<string, CalendarDisplayMode>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, CalendarDisplayMode>(StringComparer.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            preferences = new Dictionary<string, CalendarDisplayMode>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        preferences[username.Trim()] = mode;
+        var temporaryPath = SettingsPath + ".tmp";
+        File.WriteAllText(temporaryPath, System.Text.Json.JsonSerializer.Serialize(preferences,
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temporaryPath, SettingsPath, overwrite: true);
+    }
+}
