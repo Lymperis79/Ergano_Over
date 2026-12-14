@@ -64,7 +64,15 @@ public sealed class LocalizationService : ILocalizationService
         ["Item moved to the basket."] = "Item moved to the basket.",
         ["Select a borrowing record in the customer history first."] = "Select a borrowing record in the customer history first.",
         ["The selected active borrowing could not be found."] = "The selected active borrowing could not be found.",
-        ["Items returned from customers and waiting to be assigned again."] = "Items returned from customers and waiting to be assigned again."
+        ["Items returned from customers and waiting to be assigned again."] = "Items returned from customers and waiting to be assigned again.",
+        ["Move back to Borrowed"] = "Move back to Borrowed",
+        ["Confirm status change"] = "Confirm status change",
+        ["Are you sure you want to change this medicine from Returned back to Borrowed for this customer?"] = "Are you sure you want to change this medicine from Returned back to Borrowed for this customer?",
+        ["Right-click a returned medicine record in the history first."] = "Right-click a returned medicine record in the history first.",
+        ["Only returned medicine records can be moved back to Borrowed. Refresh the history and try again."] = "Only returned medicine records can be moved back to Borrowed. Refresh the history and try again.",
+        ["This medicine status was changed on another workstation. Refresh the customer history."] = "This medicine status was changed on another workstation. Refresh the customer history.",
+        ["Medicine status changed back to Borrowed."] = "Medicine status changed back to Borrowed.",
+        ["Search customer..."] = "Search customer...";
     };
 
     private static readonly IReadOnlyDictionary<string, string> Greek = new Dictionary<string, string>
@@ -116,6 +124,14 @@ public sealed class LocalizationService : ILocalizationService
         ["Select a borrowing record in the customer history first."] = "Επιλέξτε πρώτα μια εγγραφή δανεισμού από το ιστορικό πελάτη.",
         ["The selected active borrowing could not be found."] = "Δεν ήταν δυνατή η εύρεση του επιλεγμένου ενεργού δανεισμού.",
         ["Items returned from customers and waiting to be assigned again."] = "Είδη που επιστράφηκαν από πελάτες και περιμένουν νέα ανάθεση.",
+        ["Move back to Borrowed"] = "Επαναφορά σε δανεισμό",
+        ["Confirm status change"] = "Επιβεβαίωση αλλαγής κατάστασης",
+        ["Are you sure you want to change this medicine from Returned back to Borrowed for this customer?"] = "Θέλετε σίγουρα να αλλάξετε την κατάσταση του φαρμάκου από Επιστράφηκε σε Δανεισμένο για αυτόν τον πελάτη;",
+        ["Right-click a returned medicine record in the history first."] = "Κάντε δεξί κλικ πρώτα σε μια εγγραφή επιστραμμένου φαρμάκου στο ιστορικό.",
+        ["Only returned medicine records can be moved back to Borrowed. Refresh the history and try again."] = "Μόνο επιστραμμένα φάρμακα μπορούν να επανέλθουν σε δανεισμό. Ανανεώστε το ιστορικό και δοκιμάστε ξανά.",
+        ["This medicine status was changed on another workstation. Refresh the customer history."] = "Η κατάσταση αυτού του φαρμάκου άλλαξε σε άλλο υπολογιστή. Ανανεώστε το ιστορικό πελάτη.",
+        ["Medicine status changed back to Borrowed."] = "Η κατάσταση του φαρμάκου άλλαξε ξανά σε Δανεισμένο.",
+        ["Search customer..."] = "Αναζήτηση πελάτη...",
         ["Caps Lock is on. Turn it off and scan the barcode again."] = "Το Caps Lock είναι ενεργό. Απενεργοποιήστε το και σαρώστε ξανά τον γραμμωτό κώδικα.",
         ["Dashboard"] = "Πίνακας ελέγχου",
         ["General"] = "Γενικά",
