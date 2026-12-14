@@ -934,18 +934,26 @@ public partial class MainWindow : Window
             var today = DateTime.Today;
             var tomorrow = today.AddDays(1);
             var customerCount = await db.Customers.CountAsync();
-            var activeCount = await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active);
             var useStartingDate = string.Equals(
                 ApplicationSettingsService.Load().PrescriptionCalendarDateField, "StartDate",
                 StringComparison.OrdinalIgnoreCase);
-            var dueToday = useStartingDate
+            var activeSubscriptionsCount = await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active);
+            var activePrescriptionsCount = await db.Prescriptions.CountAsync(item => item.Status == PrescriptionStatus.Active);
+            var activeCount = activeSubscriptionsCount + activePrescriptionsCount;
+            var subscriptionDueToday = useStartingDate
                 ? await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.StartDate >= today && item.StartDate < tomorrow)
                 : await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate >= today && item.ExpiryDate < tomorrow);
+            var prescriptionDueToday = useStartingDate
+                ? await db.Prescriptions.CountAsync(item => item.Status == PrescriptionStatus.Active && item.StartDate >= today && item.StartDate < tomorrow)
+                : await db.Prescriptions.CountAsync(item => item.Status == PrescriptionStatus.Active && item.ExpiryDate >= today && item.ExpiryDate < tomorrow);
+            var dueToday = subscriptionDueToday + prescriptionDueToday;
             // A past start date means the prescription has already started, not that it is overdue.
             // Overdue reminders only make sense when the selected date is the expiration date.
-            var overdue = useStartingDate
-                ? 0
-                : await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate < today);
+            var overdueSubscriptions = useStartingDate ? 0 :
+                await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate < today);
+            var overduePrescriptions = useStartingDate ? 0 :
+                await db.Prescriptions.CountAsync(item => item.Status == PrescriptionStatus.Active && item.ExpiryDate < today);
+            var overdue = overdueSubscriptions + overduePrescriptions;
             var currentlyBorrowed = await db.Borrowings
                 .Where(item => item.Status == BorrowingStatus.Borrowed)
                 .SumAsync(item => (int?)item.Quantity) ?? 0;
@@ -1311,14 +1319,20 @@ public partial class MainWindow : Window
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var start = displayedMonth;
         var end = displayedMonth.AddMonths(1);
-        var expiryCounts = await db.Prescriptions
-            .Where(p => p.Status == PrescriptionStatus.Active && p.ExpiryDate >= start && p.ExpiryDate < end)
-            .GroupBy(p => p.ExpiryDate.Date)
-            .Select(g => new { Date = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.Date, x => x.Count);
         var useStartingDate = string.Equals(
             ApplicationSettingsService.Load().PrescriptionCalendarDateField, "StartDate",
             StringComparison.OrdinalIgnoreCase);
+        var prescriptionDateCounts = useStartingDate
+            ? await db.Prescriptions
+                .Where(p => p.Status == PrescriptionStatus.Active && p.StartDate >= start && p.StartDate < end)
+                .GroupBy(p => p.StartDate.Date)
+                .Select(g => new { Date = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Date, x => x.Count)
+            : await db.Prescriptions
+                .Where(p => p.Status == PrescriptionStatus.Active && p.ExpiryDate >= start && p.ExpiryDate < end)
+                .GroupBy(p => p.ExpiryDate.Date)
+                .Select(g => new { Date = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Date, x => x.Count);
         var activeSubscriptions = await db.Subscriptions.AsNoTracking()
             .Include(subscription => subscription.Customer)
             .Where(subscription => subscription.Status == SubscriptionStatus.Active)
@@ -1368,7 +1382,7 @@ public partial class MainWindow : Window
             if (dayNumber >= 1 && dayNumber <= daysInMonth)
             {
                 var date = new DateTime(displayedMonth.Year, displayedMonth.Month, dayNumber);
-                var expiryCount = expiryCounts.GetValueOrDefault(date);
+                var expiryCount = prescriptionDateCounts.GetValueOrDefault(date);
                 var subscriptionCount = subscriptionsByDate.GetValueOrDefault(date)?.Count ?? 0;
                 var totalPrescriptionCount = expiryCount + subscriptionCount;
                 var dayContent = new StackPanel { Spacing = 3 };
@@ -1611,12 +1625,16 @@ public partial class MainWindow : Window
         await using var db = new PharmacyDbContext(PharmacyDb.Options());
         var dayStart = SelectedCalendarDate.Date;
         var dayEnd = dayStart.AddDays(1);
-        var records = await db.Prescriptions.Include(p => p.Customer)
-            .Where(p => p.Status == PrescriptionStatus.Active && p.ExpiryDate >= dayStart && p.ExpiryDate < dayEnd)
-            .OrderBy(p => p.Customer!.FullName).ToListAsync();
         var useStartingDate = string.Equals(
             ApplicationSettingsService.Load().PrescriptionCalendarDateField, "StartDate",
             StringComparison.OrdinalIgnoreCase);
+        var records = useStartingDate
+            ? await db.Prescriptions.Include(p => p.Customer)
+                .Where(p => p.Status == PrescriptionStatus.Active && p.StartDate >= dayStart && p.StartDate < dayEnd)
+                .OrderBy(p => p.Customer!.FullName).ToListAsync()
+            : await db.Prescriptions.Include(p => p.Customer)
+                .Where(p => p.Status == PrescriptionStatus.Active && p.ExpiryDate >= dayStart && p.ExpiryDate < dayEnd)
+                .OrderBy(p => p.Customer!.FullName).ToListAsync();
         var activeSubscriptions = await db.Subscriptions.AsNoTracking()
             .Include(subscription => subscription.Customer)
             .Where(subscription => subscription.Status == SubscriptionStatus.Active)
