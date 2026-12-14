@@ -473,7 +473,7 @@ public partial class MainWindow : Window
                 .Where(item => !dueTodayOnly.HasValue ||
                     (dueTodayOnly.Value
                         ? ReminderDate(item) >= today && ReminderDate(item) < tomorrow
-                        : ReminderDate(item) < today))
+                        : !useStartingDate && ReminderDate(item) < today))
                 .OrderBy(ReminderDate)
                 .ThenBy(item => item.Customer!.Surname)
                 .ThenBy(item => item.Customer!.FirstName)
@@ -941,8 +941,10 @@ public partial class MainWindow : Window
             var dueToday = useStartingDate
                 ? await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.StartDate >= today && item.StartDate < tomorrow)
                 : await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate >= today && item.ExpiryDate < tomorrow);
+            // A past start date means the prescription has already started, not that it is overdue.
+            // Overdue reminders only make sense when the selected date is the expiration date.
             var overdue = useStartingDate
-                ? await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.StartDate < today)
+                ? 0
                 : await db.Subscriptions.CountAsync(item => item.Status == SubscriptionStatus.Active && item.ExpiryDate < today);
             var currentlyBorrowed = await db.Borrowings
                 .Where(item => item.Status == BorrowingStatus.Borrowed)
@@ -962,8 +964,10 @@ public partial class MainWindow : Window
             borrowedValue.Text = currentlyBorrowed.ToString();
             returnedTodayValue.Text = returnedToday.ToString();
             expiringBorrowedValue.Text = expiringBorrowed.ToString();
-            var reminderDateLabel = Tr.Loc.TranslateText(useStartingDate ? "Starting date" : "Expiration date");
-            todaySummary.Text = $"{dueToday} active prescription(s) on their selected {reminderDateLabel.ToLowerInvariant()} today. {overdue} active prescription(s) have a selected date in the past. {activeCount} active prescription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
+            if (useStartingDate)
+                todaySummary.Text = $"{dueToday} active prescription(s) start today. {activeCount} active prescription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
+            else
+                todaySummary.Text = $"{dueToday} active prescription(s) expire today. {overdue} overdue active prescription(s) remain open. {activeCount} active prescription(s) in total. {currentlyBorrowed} medicine item(s) currently borrowed; {returnedToday} returned today.";
         }
         catch (Exception ex)
         {
