@@ -1413,7 +1413,7 @@ public partial class MainWindow : Window
         var prescriptionsByDate = new Dictionary<DateTime, List<Prescription>>();
         foreach (var prescription in activePrescriptions)
         {
-            var calendarDates = calendarDisplayMode switch
+            IEnumerable<DateTime> calendarDates = calendarDisplayMode switch
             {
                 CalendarDisplayMode.StartingOnly => new[] { prescription.StartDate.Date },
                 CalendarDisplayMode.ExpiringOnly => new[] { prescription.ExpiryDate.Date },
@@ -1603,8 +1603,8 @@ public partial class MainWindow : Window
                 {
                     foreach (var prescription in dayPrescriptions.DistinctBy(item => item.Id))
                     {
-                        var startsOnThisDay = prescription.StartDate.Date == date;
-                        var expiresOnThisDay = prescription.ExpiryDate.Date == date;
+                        var startsOnThisDay = calendarDisplayMode != CalendarDisplayMode.ExpiringOnly && prescription.StartDate.Date == date;
+                        var expiresOnThisDay = calendarDisplayMode != CalendarDisplayMode.StartingOnly && prescription.ExpiryDate.Date == date;
                         var isDarkTheme = AppearanceService.Theme != "Light";
                         var prescriptionBox = new Border
                         {
@@ -1643,8 +1643,8 @@ public partial class MainWindow : Window
                     foreach (var subscription in daySubscriptions.DistinctBy(item => item.Id))
                     {
                         var customer = subscription.Customer;
-                        var subscriptionStartsToday = subscription.StartDate.Date == date;
-                        var subscriptionExpiresToday = subscription.ExpiryDate.Date == date;
+                        var subscriptionStartsToday = calendarDisplayMode != CalendarDisplayMode.ExpiringOnly && subscription.StartDate.Date == date;
+                        var subscriptionExpiresToday = calendarDisplayMode != CalendarDisplayMode.StartingOnly && subscription.ExpiryDate.Date == date;
                         var subscriptionIsDarkTheme = AppearanceService.Theme != "Light";
                         var subscriptionBox = new Button
                         {
