@@ -79,6 +79,7 @@ public sealed class LocalizationService : ILocalizationService
         ["This medicine status was changed on another workstation. Refresh the customer history."] = "This medicine status was changed on another workstation. Refresh the customer history.",
         ["Medicine status changed back to Borrowed."] = "Medicine status changed back to Borrowed.",
         ["Search customer by name or AMKA..."] = "Search customer by name or AMKA...",
+        ["Preview scanned PDF"] = "Preview scanned PDF",
     };
 
     private static readonly IReadOnlyDictionary<string, string> Greek = new Dictionary<string, string>
@@ -142,6 +143,7 @@ public sealed class LocalizationService : ILocalizationService
         ["This medicine status was changed on another workstation. Refresh the customer history."] = "Η κατάσταση αυτού του φαρμάκου άλλαξε σε άλλο υπολογιστή. Ανανεώστε το ιστορικό πελάτη.",
         ["Medicine status changed back to Borrowed."] = "Η κατάσταση του φαρμάκου άλλαξε ξανά σε Δανεισμένο.",
         ["Search customer by name or AMKA..."] = "Αναζήτηση πελάτη με όνομα ή ΑΜΚΑ...",
+        ["Preview scanned PDF"] = "Προεπισκόπηση σαρωμένου PDF",
         ["Caps Lock is on. Turn it off and scan the barcode again."] = "Το Caps Lock είναι ενεργό. Απενεργοποιήστε το και σαρώστε ξανά τον γραμμωτό κώδικα.",
         ["Dashboard"] = "Πίνακας ελέγχου",
         ["General"] = "Γενικά",
