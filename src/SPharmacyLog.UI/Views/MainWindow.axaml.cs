@@ -5428,11 +5428,6 @@ public partial class MainWindow : Window
             MinHeight = 36,
             HorizontalAlignment = HorizontalAlignment.Left
         };
-        previewPdf.Click += async (_, _) =>
-        {
-            var scanner = new PrescriptionPdfScannerWindow();
-            await scanner.ShowDialog(this);
-        };
         var form = new StackPanel { Spacing = 7, Margin = new Thickness(16), Children =
         {
             new TextBlock { Text = isEdit ? "EDIT PRESCRIPTION" : "ADD PRESCRIPTION", FontSize = 19, FontWeight = FontWeight.Bold },
@@ -5448,6 +5443,11 @@ public partial class MainWindow : Window
         var save = new Button { Content = "Save", Classes = { "accent" }, MinWidth = 110 };
         var cancel = new Button { Content = "Cancel", MinWidth = 100 };
         var dialog = CreateActivityEditorWindow(isEdit ? "Edit prescription" : "Add prescription", form, status, save, cancel, 540, 620);
+        previewPdf.Click += async (_, _) =>
+        {
+            var scanner = new PrescriptionPdfScannerWindow();
+            await scanner.ShowDialog(dialog);
+        };
         cancel.Click += (_, _) => dialog.Close();
         save.Click += async (_, _) =>
         {
