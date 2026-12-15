@@ -4,6 +4,8 @@ using Serilog;
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using System.Diagnostics;
+using System.Threading;
 using System.Runtime.InteropServices;
 using SPharmacyLog.UI.Services;
 
@@ -11,10 +13,21 @@ namespace SPharmacyLog.UI;
 
 internal static class Program
 {
+    private const string SingleInstanceMutexName = @"Local\\PharmaPoint.SPharmacyLog.SingleInstance";
+    private static Mutex? _singleInstanceMutex;
+
     [STAThread]
     public static void Main(string[] args)
     {
         ConfigureLogging();
+        if (!TryAcquireSingleInstance())
+        {
+            Log.Information("A second launch was detected. Activating the existing {ApplicationName} window.", ApplicationBranding.Name);
+            ActivateExistingWindow();
+            Log.CloseAndFlush();
+            return;
+        }
+
         if (args.Contains("--scheduled-db-backup", StringComparer.OrdinalIgnoreCase))
         {
             try
@@ -45,8 +58,84 @@ internal static class Program
         {
             Log.Information("{ApplicationName} shutdown.", ApplicationBranding.Name);
             Log.CloseAndFlush();
+            _singleInstanceMutex?.ReleaseMutex();
+            _singleInstanceMutex?.Dispose();
+            _singleInstanceMutex = null;
         }
     }
+
+    private static bool TryAcquireSingleInstance()
+    {
+        try
+        {
+            _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
+            if (createdNew)
+                return true;
+
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+            return false;
+        }
+        catch (Exception exception)
+        {
+            Log.Error(exception, "Could not establish the single-instance application lock.");
+            // Fail open so a mutex/permission problem does not prevent the user
+            // from starting the application.
+            return true;
+        }
+    }
+
+    private static void ActivateExistingWindow()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var processPath = Environment.ProcessPath;
+        var processName = string.IsNullOrWhiteSpace(processPath)
+            ? "SPharmacyLog.UI"
+            : Path.GetFileNameWithoutExtension(processPath);
+
+        // The first instance may still be displaying its startup window.
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            foreach (var process in Process.GetProcessesByName(processName))
+            {
+                try
+                {
+                    if (process.Id == Environment.ProcessId)
+                        continue;
+
+                    var handle = process.MainWindowHandle;
+                    if (handle == IntPtr.Zero)
+                        continue;
+
+                    ShowWindowAsync(handle, 9); // SW_RESTORE also restores minimized windows.
+                    SetForegroundWindow(handle);
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    Log.Debug(exception, "Could not activate existing application process {ProcessId}.", process.Id);
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+
+            Thread.Sleep(100);
+        }
+
+        Log.Warning("A second launch was blocked, but the existing application window could not be located.");
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     private static void ConfigureLogging()
     {
