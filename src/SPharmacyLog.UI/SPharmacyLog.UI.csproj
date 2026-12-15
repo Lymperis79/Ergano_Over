@@ -28,6 +28,7 @@
   <ItemGroup>
     <PackageReference Include="ZXing.Net" />
     <PackageReference Include="ClosedXML" />
+    <PackageReference Include="PDFtoImage" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>
 
