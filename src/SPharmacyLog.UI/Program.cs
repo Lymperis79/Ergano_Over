@@ -13,7 +13,7 @@ namespace SPharmacyLog.UI;
 
 internal static class Program
 {
-    private const string SingleInstanceMutexName = @"Local\\PharmaPoint.SPharmacyLog.SingleInstance";
+    private const string SingleInstanceMutexName = @"Local\PharmaPoint.SPharmacyLog.SingleInstance";
     private static Mutex? _singleInstanceMutex;
 
     [STAThread]
