@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using PDFtoImage;
 
 namespace SPharmacyLog.UI.Views;
@@ -115,6 +116,9 @@ public sealed class PrescriptionPdfScannerWindow : Window
             if (candidate.Length == 0)
                 throw new InvalidDataException("The selected PDF is empty.");
 
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException("PDF preview is currently supported on Windows only.");
+
             var count = await Task.Run(() => Conversion.GetPageCount(candidate));
             if (count < 1)
                 throw new InvalidDataException("The selected PDF does not contain any pages.");
@@ -141,6 +145,9 @@ public sealed class PrescriptionPdfScannerWindow : Window
         statusLabel.Text = "Rendering page…";
         try
         {
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException("PDF preview is currently supported on Windows only.");
+
             var png = await Task.Run(() =>
             {
                 using var output = new MemoryStream();
