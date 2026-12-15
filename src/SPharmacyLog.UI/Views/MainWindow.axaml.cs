@@ -5422,9 +5422,21 @@ public partial class MainWindow : Window
         };
         var notes = new TextBox { Text = existing?.Notes ?? "", PlaceholderText = "Notes", MinHeight = 70, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
         var subscriptionStatus = CreateSubscriptionStatusSelector(existing?.Status ?? SubscriptionStatus.Active);
+        var previewPdf = new Button
+        {
+            Content = Tr.Loc.TranslateText("Preview scanned PDF"),
+            MinHeight = 36,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        previewPdf.Click += async (_, _) =>
+        {
+            var scanner = new PrescriptionPdfScannerWindow();
+            await scanner.ShowDialog(this);
+        };
         var form = new StackPanel { Spacing = 7, Margin = new Thickness(16), Children =
         {
             new TextBlock { Text = isEdit ? "EDIT PRESCRIPTION" : "ADD PRESCRIPTION", FontSize = 19, FontWeight = FontWeight.Bold },
+            previewPdf,
             new TextBlock { Text = "Prescription No" }, title,
             new TextBlock { Text = "Start date" }, start,
             new TextBlock { Text = "Expiry date" }, expiry,
