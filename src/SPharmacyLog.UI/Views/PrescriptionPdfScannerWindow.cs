@@ -4,7 +4,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using PDFtoImage;
-using SkiaSharp;
 
 namespace SPharmacyLog.UI.Views;
 
@@ -144,9 +143,9 @@ public sealed class PrescriptionPdfScannerWindow : Window
         {
             var png = await Task.Run(() =>
             {
-                using var rendered = Conversion.ToImage(pdfBytes, page: index, options: new(Dpi: 144));
-                using var encoded = rendered.Encode(SKEncodedImageFormat.Png, 90);
-                return encoded.ToArray();
+                using var output = new MemoryStream();
+                Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 144));
+                return output.ToArray();
             });
 
             using var imageStream = new MemoryStream(png);
