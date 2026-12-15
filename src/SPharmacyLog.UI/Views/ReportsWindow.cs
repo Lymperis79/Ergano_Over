@@ -815,14 +815,21 @@ public sealed class ReportsWindow : UserControl
             .Where(item => item.Status == BorrowingStatus.Borrowed && item.CustomerId != null && item.Quantity > 0)
             .ToListAsync();
 
+        // AsNoTracking does not guarantee shared Customer object instances across
+        // borrowing rows. Group by the foreign key so every borrowing for the same
+        // customer contributes to one accurate total.
         borrowedCustomerRows = borrowings
-            .Where(item => item.Customer is not null)
-            .GroupBy(item => item.Customer!)
-            .Select(group => new BorrowedCustomerReportRow(
-                group.Key.Id,
-                group.Key.CustomerNumber ?? string.Empty,
-                group.Key.FullName ?? string.Empty,
-                group.Sum(item => item.Quantity)))
+            .Where(item => item.CustomerId.HasValue && item.Customer is not null)
+            .GroupBy(item => item.CustomerId!.Value)
+            .Select(group =>
+            {
+                var customer = group.First().Customer!;
+                return new BorrowedCustomerReportRow(
+                    group.Key,
+                    customer.CustomerNumber ?? string.Empty,
+                    customer.FullName ?? string.Empty,
+                    group.Sum(item => item.Quantity));
+            })
             .Where(item => item.Quantity > 0)
             .OrderBy(item => item.CustomerName)
             .ThenBy(item => item.CustomerNumber)
