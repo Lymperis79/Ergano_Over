@@ -69,17 +69,25 @@ public sealed class PrescriptionPdfScannerWindow : Window
             Children = { previousButton, pageLabel, nextButton }
         };
 
+        // Keep navigation above the document preview so it remains visible
+        // even when the preview fills most of the window.
+        pageLabel.FontWeight = FontWeight.Bold;
+        pageLabel.MinWidth = 105;
+        pageLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        previousButton.MinHeight = 40;
+        nextButton.MinHeight = 40;
+
         var root = new Grid
         {
-            RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"),
             RowSpacing = 12,
             Margin = new Thickness(18)
         };
         root.Children.Add(header);
-        Grid.SetRow(previewBorder, 1);
-        root.Children.Add(previewBorder);
-        Grid.SetRow(navigation, 2);
+        Grid.SetRow(navigation, 1);
         root.Children.Add(navigation);
+        Grid.SetRow(previewBorder, 2);
+        root.Children.Add(previewBorder);
         Grid.SetRow(statusLabel, 3);
         root.Children.Add(statusLabel);
         Content = root;
