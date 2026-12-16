@@ -12,9 +12,11 @@ public sealed record PrescriptionBarcodeResult(string RawValue, string? Prescrip
 
 public static class PrescriptionBarcodeLocator
 {
-    // Prescription barcode is consistently near the top. Restricting detection
-    // to this band avoids decoding the full page and keeps this step lightweight.
+    // The barcode is in the upper part of the prescription. A quick, reduced-size
+    // pass keeps the common case cheap; the original-resolution fallback preserves
+    // reliability for faint or unusually small barcodes.
     private const double SearchHeightRatio = 0.65;
+    private const int FastPassMaxWidth = 1600;
 
     public static OcrBarcodeAnchor? Detect(byte[] png) => Read(png)?.Anchor;
 
@@ -25,31 +27,61 @@ public static class PrescriptionBarcodeLocator
         if (bitmap is null || bitmap.Width < 32 || bitmap.Height < 32) return null;
 
         var searchHeight = Math.Clamp((int)Math.Round(bitmap.Height * SearchHeightRatio), 1, bitmap.Height);
-        var luminance = new byte[bitmap.Width * searchHeight];
-        for (var y = 0; y < searchHeight; y++)
+        var fastScale = Math.Min(1d, FastPassMaxWidth / (double)bitmap.Width);
+        var fastWidth = Math.Max(1, (int)Math.Round(bitmap.Width * fastScale));
+        var fastHeight = Math.Max(1, (int)Math.Round(searchHeight * fastScale));
+
+        using var fastBitmap = new SKBitmap(fastWidth, fastHeight, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(fastBitmap))
         {
-            for (var x = 0; x < bitmap.Width; x++)
-            {
-                var pixel = bitmap.GetPixel(x, y);
-                luminance[(y * bitmap.Width) + x] = (byte)Math.Clamp(
-                    (299 * pixel.Red + 587 * pixel.Green + 114 * pixel.Blue) / 1000, 0, 255);
-            }
+            canvas.Clear(SKColors.White);
+            canvas.DrawBitmap(bitmap, new SKRect(0, 0, fastWidth, fastHeight),
+                new SKRect(0, 0, bitmap.Width, searchHeight));
+            canvas.Flush();
+        }
+
+        // Most pages decode successfully here. TryHarder is deliberately disabled
+        // on this pass because it adds substantial work to every page.
+        var quick = TryDecode(fastBitmap, bitmap.Width, bitmap.Height, searchHeight,
+            fastScale, tryHarder: false);
+        if (quick is not null) return quick;
+
+        // Only difficult pages pay for the slower full-resolution search.
+        using var fullBand = new SKBitmap(bitmap.Width, searchHeight, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(fullBand))
+        {
+            canvas.Clear(SKColors.White);
+            canvas.DrawBitmap(bitmap, new SKRect(0, 0, bitmap.Width, searchHeight),
+                new SKRect(0, 0, bitmap.Width, searchHeight));
+            canvas.Flush();
+        }
+        return TryDecode(fullBand, bitmap.Width, bitmap.Height, searchHeight,
+            1d, tryHarder: true);
+    }
+
+    private static PrescriptionBarcodeResult? TryDecode(SKBitmap image, int pageWidth, int pageHeight,
+        int searchHeight, double scale, bool tryHarder)
+    {
+        var pixels = image.Pixels;
+        var luminance = new byte[pixels.Length];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var pixel = pixels[i];
+            luminance[i] = (byte)((299 * pixel.Red + 587 * pixel.Green + 114 * pixel.Blue) / 1000);
         }
 
         try
         {
             var source = new RGBLuminanceSource(
-                luminance, bitmap.Width, searchHeight, RGBLuminanceSource.BitmapFormat.Gray8);
+                luminance, image.Width, image.Height, RGBLuminanceSource.BitmapFormat.Gray8);
             var reader = new BarcodeReaderGeneric
             {
                 AutoRotate = false,
-                Options = new DecodingOptions
-                {
-                    TryHarder = true
-                }
+                Options = new DecodingOptions { TryHarder = tryHarder }
             };
             var result = reader.Decode(source);
             if (result is null) return null;
+
             var points = result.ResultPoints;
             OcrBarcodeAnchor? anchor = null;
             if (points is { Length: > 0 })
@@ -58,10 +90,13 @@ public static class PrescriptionBarcodeLocator
                 var maxX = points.Max(point => point.X);
                 var minY = points.Min(point => point.Y);
                 var maxY = points.Max(point => point.Y);
+                var centerX = (minX + maxX) / 2d;
+                var centerY = (minY + maxY) / 2d;
                 anchor = new OcrBarcodeAnchor(
-                    Math.Clamp(((minX + maxX) / 2d) / bitmap.Width, 0d, 1d),
-                    Math.Clamp(((minY + maxY) / 2d) / bitmap.Height, 0d, 1d));
+                    Math.Clamp(centerX / (image.Width * scale), 0d, 1d),
+                    Math.Clamp((centerY / scale) / pageHeight, 0d, 1d));
             }
+
             var rawValue = result.Text?.Trim() ?? "";
             var digits = System.Text.RegularExpressions.Regex.Matches(rawValue, @"\d{12,20}")
                 .Select(match => match.Value)
