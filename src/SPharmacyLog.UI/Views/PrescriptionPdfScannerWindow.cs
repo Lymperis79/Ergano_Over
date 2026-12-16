@@ -20,6 +20,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
     private readonly Button previousButton;
     private readonly Button nextButton;
     private readonly Button ocrButton;
+    private readonly Button zonesButton;
     private readonly TextBlock ocrResults = new()
     {
         TextWrapping = TextWrapping.Wrap
@@ -60,6 +61,13 @@ public sealed class PrescriptionPdfScannerWindow : Window
             MinHeight = 38,
             IsEnabled = false
         };
+        zonesButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Configure OCR zones"),
+            MinWidth = 160,
+            MinHeight = 38,
+            IsEnabled = false
+        };
         previousButton = new Button
         {
             Content = Tr.Loc.TranslateText("Previous page"),
@@ -78,7 +86,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
             Orientation = Orientation.Horizontal,
             Spacing = 10,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { openButton, ocrButton, fileLabel }
+            Children = { openButton, ocrButton, zonesButton, fileLabel }
         };
 
         var navigation = new StackPanel
@@ -153,6 +161,12 @@ public sealed class PrescriptionPdfScannerWindow : Window
 
         openButton.Click += async (_, _) => await OpenPdfAsync();
         ocrButton.Click += async (_, _) => await RunOcrAsync();
+        zonesButton.Click += async (_, _) =>
+        {
+            if (currentPreview is null) return;
+            var editor = new PrescriptionOcrZoneEditorWindow(currentPreview);
+            await editor.ShowDialog(this);
+        };
         previousButton.Click += async (_, _) => await ShowPageAsync(pageIndex - 1);
         nextButton.Click += async (_, _) => await ShowPageAsync(pageIndex + 1);
         UpdateNavigation();
@@ -196,6 +210,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
             fileLabel.Text = file.Name;
             ocrResults.Text = "";
             ocrButton.IsEnabled = true;
+            zonesButton.IsEnabled = false;
             statusLabel.Text = Tr.Loc.TranslateText("PDF loaded locally. You can navigate all pages or run OCR on the complete document.");
             await ShowPageAsync(0);
         }
@@ -228,6 +243,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
             var previous = currentPreview;
             currentPreview = replacement;
             pageImage.Source = replacement;
+            zonesButton.IsEnabled = true;
             previous?.Dispose();
             pageIndex = index;
             statusLabel.Text = Tr.Loc.TranslateText("Preview only — no prescription data has been saved.");
@@ -268,6 +284,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
     {
         previousButton.IsEnabled = pdfBytes is not null && pageIndex > 0;
         nextButton.IsEnabled = pdfBytes is not null && pageIndex < pageCount - 1;
+        zonesButton.IsEnabled = currentPreview is not null;
         pageLabel.Text = pageCount > 0 ? $"{Tr.Loc.TranslateText("Page")} {pageIndex + 1} {Tr.Loc.TranslateText("of")} {pageCount}" : Tr.Loc.TranslateText("No PDF loaded");
     }
 }
