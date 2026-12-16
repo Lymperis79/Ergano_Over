@@ -83,7 +83,7 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
 
         var addInstructions = new TextBlock
         {
-            Text = Tr.Loc.TranslateText("Draw three generous rectangles: the prescription number below the barcode; customer name, surname and AMKA together; and both validity dates together. Leave some margin because scans may be shifted. Coordinates are saved as page percentages."),
+            Text = Tr.Loc.TranslateText("Draw three generous rectangles: the prescription number below the barcode; customer name, surname and AMKA together; and both validity dates together. Leave some margin because scans may be shifted. Coordinates are saved as page percentages. When the barcode is detected, its position is saved as an anchor so the same boxes can automatically follow it on later pages."),
             TextWrapping = TextWrapping.Wrap,
             Foreground = ResourceBrush("SecondaryForegroundBrush", Brushes.Gray)
         };
