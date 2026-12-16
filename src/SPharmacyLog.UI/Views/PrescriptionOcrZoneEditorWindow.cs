@@ -28,7 +28,7 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
 
     private static readonly string[] Fields =
     {
-        "Prescription number", "Starting date", "Expiration date", "Customer name", "AMKA"
+        "Prescription number area", "Customer details area", "Validity dates area"
     };
 
     public PrescriptionOcrZoneEditorWindow(Bitmap? preview)
@@ -74,14 +74,14 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         _templateName = new TextBox { Width = 220, Watermark = Tr.Loc.TranslateText("Template name") };
         _status = new TextBlock
         {
-            Text = Tr.Loc.TranslateText("Choose a field, then drag a rectangle over that field on the page."),
+            Text = Tr.Loc.TranslateText("Choose one of the three large areas, then drag a rectangle around all its contents."),
             TextWrapping = TextWrapping.Wrap,
             Foreground = ResourceBrush("SecondaryForegroundBrush", Brushes.Gray)
         };
 
         var addInstructions = new TextBlock
         {
-            Text = Tr.Loc.TranslateText("Draw a separate rectangle for each field. Coordinates are saved as page percentages and can be reused with different scan resolutions."),
+            Text = Tr.Loc.TranslateText("Draw three generous rectangles: the prescription number below the barcode; customer name, surname and AMKA together; and both validity dates together. Leave some margin because scans may be shifted. Coordinates are saved as page percentages."),
             TextWrapping = TextWrapping.Wrap,
             Foreground = ResourceBrush("SecondaryForegroundBrush", Brushes.Gray)
         };
@@ -233,9 +233,8 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         var page = GetPageRectangle();
         foreach (var zone in _zones)
         {
-            var color = zone.Field == "AMKA" ? Colors.OrangeRed :
-                zone.Field.Contains("date", StringComparison.OrdinalIgnoreCase) ? Colors.SeaGreen :
-                zone.Field.Contains("name", StringComparison.OrdinalIgnoreCase) ? Colors.MediumPurple : Colors.DodgerBlue;
+            var color = zone.Field.Contains("Customer", StringComparison.OrdinalIgnoreCase) ? Colors.SeaGreen :
+                zone.Field.Contains("Validity", StringComparison.OrdinalIgnoreCase) ? Colors.MediumPurple : Colors.DodgerBlue;
             var visual = new Border
             {
                 BorderBrush = new SolidColorBrush(color),
@@ -301,9 +300,9 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
             _status.Text = Tr.Loc.TranslateText("Enter a name for this OCR template.");
             return;
         }
-        if (_zones.Count == 0)
+        if (_zones.Count != 3 || Fields.Any(field => !_zones.Any(zone => string.Equals(zone.Field, field, StringComparison.OrdinalIgnoreCase))))
         {
-            _status.Text = Tr.Loc.TranslateText("Draw at least one OCR zone before saving.");
+            _status.Text = Tr.Loc.TranslateText("Draw all three areas before saving: prescription number, customer details, and validity dates.");
             return;
         }
         try
