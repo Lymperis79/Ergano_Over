@@ -65,7 +65,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
         templateBox = new ComboBox
         {
             Width = 190,
-            PlaceholderText = Tr.Loc.TranslateText("OCR template")
+            ToolTip = Tr.Loc.TranslateText("Choose a saved OCR template")
         };
         zonesButton = new Button
         {
