@@ -378,7 +378,7 @@ public static class LocalPrescriptionOcrService
         foreach (var page in pages)
         {
             output.AppendLine($"PAGE {page.PageNumber}");
-            output.AppendLine($"Barcode alignment: {(page.BarcodeAligned ? "DETECTED — zones adjusted" : "NOT APPLIED — using saved box positions")}");
+            output.AppendLine($"{Tr.Loc.TranslateText("Barcode alignment")}: {Tr.Loc.TranslateText(page.BarcodeAligned ? "Barcode anchor detected; OCR zones adjusted." : "Barcode anchor not applied; saved zone positions used.")}");
             output.AppendLine($"AMKA: {page.Amka ?? "NOT DETECTED"}");
             output.AppendLine($"Prescription number: {page.PrescriptionNumber ?? "NOT DETECTED"}");
             output.AppendLine($"Validity start: {page.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
