@@ -41,7 +41,7 @@ public static class LocalPrescriptionOcrService
     }
 
     public static async Task<IReadOnlyList<PageResult>> ReadPdfAsync(byte[] pdfBytes, int pageCount,
-        IProgress<string>? progress = null, CancellationToken cancellationToken = default, OcrTemplate? template = null)
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default, OcrTemplate? template = null, IReadOnlyDictionary<int, int>? manualRotations = null)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Local PDF OCR is currently supported on Windows only.");
@@ -66,6 +66,15 @@ public static class LocalPrescriptionOcrService
                     Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 300));
                     return output.ToArray();
                 }, cancellationToken);
+                var manualRotation = manualRotations?.GetValueOrDefault(index + 1) ?? 0;
+                if (manualRotation != 0)
+                    png = RotatePng(png, manualRotation);
+                var detectedRotation = await DetectOrientationAsync(png, cancellationToken);
+                if (detectedRotation != 0)
+                {
+                    png = RotatePng(png, detectedRotation);
+                    progress?.Report($"Page {index + 1}: automatically corrected orientation by {detectedRotation} degrees.");
+                }
                 await File.WriteAllBytesAsync(imagePath, png, cancellationToken);
 
                 var startInfo = new ProcessStartInfo
@@ -115,6 +124,83 @@ public static class LocalPrescriptionOcrService
             try { Directory.Delete(tempFolder, true); } catch { }
         }
         return results;
+    }
+
+    /// <summary>Returns the Tesseract OSD correction angle (0, 90, 180 or 270). Missing OSD data is treated as unknown.</summary>
+    public static async Task<int> DetectOrientationAsync(byte[] png, CancellationToken cancellationToken = default)
+    {
+        if (!OperatingSystem.IsWindows()) return 0;
+        var executable = FindTesseractExecutable();
+        if (executable is null) return 0;
+        var tempPath = Path.Combine(Path.GetTempPath(), "PharmaPoint-OSD-" + Guid.NewGuid().ToString("N") + ".png");
+        try
+        {
+            await File.WriteAllBytesAsync(tempPath, png, cancellationToken);
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = executable,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add(tempPath);
+            startInfo.ArgumentList.Add("stdout");
+            startInfo.ArgumentList.Add("-l");
+            startInfo.ArgumentList.Add("osd");
+            startInfo.ArgumentList.Add("--psm");
+            startInfo.ArgumentList.Add("0");
+            using var process = new Process { StartInfo = startInfo };
+            if (!process.Start()) return 0;
+            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                try { process.Kill(true); } catch { }
+                return 0;
+            }
+            var output = await outputTask;
+            _ = await errorTask;
+            if (process.ExitCode != 0) return 0;
+            var match = Regex.Match(output, @"Rotate:\s*(0|90|180|270)", RegexOptions.IgnoreCase);
+            return match.Success && int.TryParse(match.Groups[1].Value, out var degrees) ? degrees : 0;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return 0; }
+        finally
+        {
+            try { File.Delete(tempPath); } catch { }
+        }
+    }
+
+    /// <summary>Rotates a rendered page clockwise by a right-angle amount and returns PNG bytes.</summary>
+    public static byte[] RotatePng(byte[] png, int degrees)
+    {
+        var normalized = ((degrees % 360) + 360) % 360;
+        if (normalized == 0) return png;
+        if (normalized is not (90 or 180 or 270))
+            throw new ArgumentOutOfRangeException(nameof(degrees), "Only 90-degree rotation increments are supported.");
+
+        using var source = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode page image for rotation.");
+        var width = normalized is 90 or 270 ? source.Height : source.Width;
+        var height = normalized is 90 or 270 ? source.Width : source.Height;
+        using var destination = new SKBitmap(width, height);
+        using (var canvas = new SKCanvas(destination))
+        {
+            canvas.Clear(SKColors.White);
+            canvas.Translate(width / 2f, height / 2f);
+            canvas.RotateDegrees(normalized);
+            canvas.DrawBitmap(source, -source.Width / 2f, -source.Height / 2f);
+            canvas.Flush();
+        }
+        using var image = SKImage.FromBitmap(destination);
+        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        return encoded?.ToArray() ?? throw new InvalidOperationException("Could not encode rotated page image.");
     }
 
     private static async Task<string> ReadZonesAsync(string executable, byte[] pagePng, OcrTemplate template,
