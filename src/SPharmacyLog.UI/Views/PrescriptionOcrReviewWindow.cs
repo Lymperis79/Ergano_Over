@@ -56,7 +56,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
         customerBox.SelectionChanged += (_, _) =>
         {
             if (!updatingCustomerChoices && customerBox.SelectedItem is CustomerChoice choice)
-                status.Text = $"Selected customer: {choice.Customer.FullName} | {choice.Customer.CustomerNumber}";
+                status.Text = $"{Tr.Loc.TranslateText("Selected customer:")} {choice.Customer.FullName} | {choice.Customer.CustomerNumber}";
         };
         importButton.Click += async (_, _) => await ImportSelectedAsync();
 
