@@ -245,55 +245,64 @@ public static class LocalPrescriptionOcrService
 
     private static PageResult Extract(int pageNumber, string text)
     {
-        var normalized = text.Replace('\u00A0', ' ');
-        var customerArea = ReadZone(normalized, "Customer details area");
-        var datesArea = ReadZone(normalized, "Validity dates area");
-        var numberArea = ReadZone(normalized, "Prescription number area");
+        var normalized = text.Replace('\\u00A0', ' ');
+        var customerArea = ReadZone(normalized, "Customer details area") ?? "";
+        var datesArea = ReadZone(normalized, "Validity dates area") ?? "";
+        var numberArea = ReadZone(normalized, "Prescription number area") ?? "";
 
-        var amkaSource = customerArea ?? "";
-        var amka = Regex.Matches(amkaSource, @"(?<!\d)(\d[\s-]?){10}\d(?!\d)")
-            .Select(m => Regex.Replace(m.Value, @"\D", ""))
-            .FirstOrDefault(v => v.Length == 11);
+        // The printed prescription number is numeric. Join OCR-separated digit
+        // groups and ignore stray Greek characters (for example a trailing beta).
+        var numberCandidates = Regex.Matches(numberArea, @"(?<!\\d)(?:\\d[ \\t]*){12,20}(?!\\d)")
+            .Select(match => Regex.Replace(match.Value, @"\\D", ""))
+            .Where(value => value.Length >= 12 && value.Length <= 20)
+            .OrderByDescending(value => value.Length)
+            .ToArray();
+        var prescriptionNumber = numberCandidates.FirstOrDefault();
 
-        var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
-        // When a dates area is configured, read only its first two dates, in visual
-        // order. This prevents unrelated issue dates elsewhere on the page being used.
-        var dateSource = datesArea ?? "";
-        var zoneDates = Regex.Matches(dateSource, datePattern)
+        // Extract the two explicitly labelled fields instead of guessing from
+        // arbitrary text near the top of the customer box.
+        var surname = ReadGreekLabeledValue(customerArea, "ΕΠΩΝΥΜΟ");
+        var givenName = ReadGreekLabeledValue(customerArea, "ΟΝΟΜΑ");
+        var customerName = !string.IsNullOrWhiteSpace(surname) && !string.IsNullOrWhiteSpace(givenName)
+            ? $"{surname} {givenName}"
+            : !string.IsNullOrWhiteSpace(surname) ? surname : givenName;
+
+        // AMKA is read only from the customer box. Preserve the strict 11-digit
+        // check so uncertain OCR is not silently converted into a wrong identity.
+        var amka = Regex.Matches(customerArea, @"(?<!\\d)(\\d[ \\-]?){10}\\d(?!\\d)")
+            .Select(match => Regex.Replace(match.Value, @"\\D", ""))
+            .FirstOrDefault(value => value.Length == 11);
+
+        var datePattern = @"(?<!\\d)(\\d{1,2})[./-](\\d{1,2})[./-](\\d{2,4})(?!\\d)";
+        var zoneDates = Regex.Matches(datesArea, datePattern)
             .Select(match => ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value))
             .Where(date => date.HasValue).Select(date => date!.Value).Distinct().ToArray();
         DateOnly? start = zoneDates.Length >= 1 ? zoneDates[0] : null;
         DateOnly? expiry = zoneDates.Length >= 2 ? zoneDates[1] : null;
 
-        var lines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => Regex.Replace(line.Trim(), @"\s{2,}", " "))
+        var lines = normalized.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => Regex.Replace(line.Trim(), @"\\s{2,}", " "))
             .Where(line => line.Length > 2).ToArray();
-        var prescriptionNumber = numberArea?
-            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => Regex.Replace(line.Trim(), @"[^A-ZΑ-Ωa-zα-ω0-9/-]", ""))
-            .Where(line => line.Length >= 4)
-            .OrderByDescending(line => line.Length)
-            .FirstOrDefault();
-
-        var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})(?!\d)"))
+        var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\\d)(\\d{1,2})\\s*/\\s*(\\d{1,2})(?!\\d)"))
             .Where(match => match.Success)
             .Select(match => $"{match.Groups[1].Value}/{match.Groups[2].Value}")
             .FirstOrDefault();
 
-        var nameLines = (customerArea ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => Regex.Replace(line.Trim(), @"\b(?:ΑΜΚΑ|AMKA)\b", "", RegexOptions.IgnoreCase))
-            .Select(line => Regex.Replace(line, @"(?<!\d)(\d[\s-]?){10}\d(?!\d)", " "))
-            .Select(line => Regex.Replace(line, @"\s{2,}", " ").Trim())
-            .Where(line => line.Length > 2).ToArray();
-        var labeledName = nameLines.FirstOrDefault(line => line.StartsWith("Customer name:", StringComparison.OrdinalIgnoreCase));
-        var customerName = labeledName is not null
-            ? Regex.Replace(labeledName, @"^Customer name:\s*", "", RegexOptions.IgnoreCase)
-            : nameLines.FirstOrDefault(line =>
-                line.Any(char.IsLetter) &&
-                !Regex.IsMatch(line, @"(ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\d{2}[./-]\d{2,4})", RegexOptions.IgnoreCase) &&
-                line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2);
-
         return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence);
+    }
+
+    private static string? ReadGreekLabeledValue(string text, string label)
+    {
+        // Accept common OCR punctuation variants, but require the Greek field
+        // label so headings, addresses and other nearby text cannot become a name.
+        var pattern = $@"(?im)^\\s*{Regex.Escape(label)}\\s*[:：;.-]?\\s*(?<value>[^\\r\\n]+)";
+        var match = Regex.Match(text, pattern);
+        if (!match.Success) return null;
+
+        var value = match.Groups["value"].Value.Trim();
+        value = Regex.Replace(value, @"\\s{2,}", " ");
+        value = Regex.Replace(value, @"\\s*[|]\\s*.*$", "").Trim();
+        return value.Length > 1 ? value : null;
     }
 
     private static string? ReadZone(string text, string field)
