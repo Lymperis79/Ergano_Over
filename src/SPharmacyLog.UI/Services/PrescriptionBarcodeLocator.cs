@@ -8,13 +8,17 @@ namespace SPharmacyLog.UI.Services;
 /// Locates the stable prescription barcode without OCR. Its normalized centre is
 /// used as an image anchor to compensate for small page shifts between scans.
 /// </summary>
+public sealed record PrescriptionBarcodeResult(string RawValue, string? PrescriptionNumber, OcrBarcodeAnchor Anchor);
+
 public static class PrescriptionBarcodeLocator
 {
     // Prescription barcode is consistently near the top. Restricting detection
     // to this band avoids decoding the full page and keeps this step lightweight.
     private const double SearchHeightRatio = 0.65;
 
-    public static OcrBarcodeAnchor? Detect(byte[] png)
+    public static OcrBarcodeAnchor? Detect(byte[] png) => Read(png)?.Anchor;
+
+    public static PrescriptionBarcodeResult? Read(byte[] png)
     {
         if (png is null || png.Length == 0) return null;
         using var bitmap = SKBitmap.Decode(png);
@@ -46,15 +50,26 @@ public static class PrescriptionBarcodeLocator
             };
             var result = reader.Decode(source);
             var points = result?.ResultPoints;
-            if (points is null || points.Length == 0) return null;
+            if (result is null || points is null || points.Length == 0) return null;
 
             var minX = points.Min(point => point.X);
             var maxX = points.Max(point => point.X);
             var minY = points.Min(point => point.Y);
             var maxY = points.Max(point => point.Y);
-            return new OcrBarcodeAnchor(
+            var anchor = new OcrBarcodeAnchor(
                 Math.Clamp(((minX + maxX) / 2d) / bitmap.Width, 0d, 1d),
                 Math.Clamp(((minY + maxY) / 2d) / bitmap.Height, 0d, 1d));
+            var rawValue = result.Text?.Trim() ?? "";
+            var digits = System.Text.RegularExpressions.Regex.Matches(rawValue, @"\d{12,20}")
+                .Select(match => match.Value)
+                .OrderByDescending(value => value.Length)
+                .FirstOrDefault();
+            if (digits is null)
+            {
+                var compact = new string(rawValue.Where(char.IsDigit).ToArray());
+                if (compact.Length is >= 12 and <= 20) digits = compact;
+            }
+            return new PrescriptionBarcodeResult(rawValue, digits, anchor);
         }
         catch
         {
