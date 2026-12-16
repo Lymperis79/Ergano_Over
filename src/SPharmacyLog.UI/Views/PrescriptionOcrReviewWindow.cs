@@ -48,6 +48,11 @@ public sealed class PrescriptionOcrReviewWindow : Window
 
         pageList.SelectionChanged += (_, _) => ShowSelectedPage();
         customerSearch.TextChanged += (_, _) => RefreshCustomerChoices();
+        customerName.TextChanged += (_, _) =>
+        {
+            if (!string.Equals(customerSearch.Text, customerName.Text, StringComparison.Ordinal))
+                customerSearch.Text = customerName.Text;
+        };
         customerBox.SelectionChanged += (_, _) =>
         {
             if (!updatingCustomerChoices && customerBox.SelectedItem is CustomerChoice choice)
@@ -195,6 +200,11 @@ public sealed class PrescriptionOcrReviewWindow : Window
         customerSearch.Text = page.CustomerName ?? "";
         RefreshCustomerChoices();
         var match = FindCustomer(page);
+        if (match is not null && visibleChoices.All(choice => choice.Customer.Id != match.Id))
+        {
+            visibleChoices.Add(new CustomerChoice(match));
+            customerBox.ItemsSource = visibleChoices;
+        }
         updatingCustomerChoices = true;
         customerBox.SelectedItem = match is null ? null : visibleChoices.FirstOrDefault(choice => choice.Customer.Id == match.Id);
         updatingCustomerChoices = false;
@@ -250,6 +260,8 @@ public sealed class PrescriptionOcrReviewWindow : Window
             ? customers
             : customers.Where(customer =>
                 NormalizeName(customer.FullName).Contains(query, StringComparison.Ordinal) ||
+                NormalizeName(string.Concat(customer.FirstName, " ", customer.Surname)).Contains(query, StringComparison.Ordinal) ||
+                NormalizeName(string.Concat(customer.Surname, " ", customer.FirstName)).Contains(query, StringComparison.Ordinal) ||
                 NormalizeName(customer.CustomerNumber).Contains(query, StringComparison.Ordinal) ||
                 (queryDigits.Length > 0 && Digits(customer.Amka ?? "").Contains(queryDigits, StringComparison.Ordinal))).ToList();
         var selectedId = (customerBox.SelectedItem as CustomerChoice)?.Customer.Id;
