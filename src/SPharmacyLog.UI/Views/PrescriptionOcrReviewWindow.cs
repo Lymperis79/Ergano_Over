@@ -233,10 +233,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
             var amkaMatches = customers.Where(customer => Digits(customer.Amka ?? "") == digits && digits.Length == 11).ToList();
             if (amkaMatches.Count == 1) return amkaMatches[0];
             if (amkaMatches.Count > 1)
-            {
-                var tieBreak = MatchByName(page.CustomerName, amkaMatches);
-                if (tieBreak is not null) return tieBreak;
-            }
+                return MatchByName(page.CustomerName, amkaMatches);
         }
         return MatchByName(page.CustomerName, customers);
     }
