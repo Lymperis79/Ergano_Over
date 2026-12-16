@@ -6756,14 +6756,17 @@ public partial class MainWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Foreground = ThemeBrush("SecondaryForegroundBrush")
         });
-        var manageAccess = new Button
+        if (CanAccessMenu(MenuUsers))
         {
-            Content = Tr.Loc.TranslateText("Automation.ManageAccess"),
-            MinWidth = 190,
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
-        manageAccess.Click += async (_, _) => await ShowUsersAsync();
-        permissions.Children.Add(manageAccess);
+            var manageAccess = new Button
+            {
+                Content = Tr.Loc.TranslateText("Automation.ManageAccess"),
+                MinWidth = 190,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            manageAccess.Click += async (_, _) => await ShowUsersAsync();
+            permissions.Children.Add(manageAccess);
+        }
         content.Children.Add(CreateAutomationSection("Automation.PermissionsTitle", "Automation.PermissionsSummary"));
         content.Children.Add(permissions);
 
