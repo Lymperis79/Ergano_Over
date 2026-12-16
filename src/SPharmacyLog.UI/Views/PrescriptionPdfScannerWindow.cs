@@ -329,6 +329,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
         previousButton.IsEnabled = false;
         nextButton.IsEnabled = false;
         ocrResults.Text = "";
+        ocrPages = Array.Empty<LocalPrescriptionOcrService.PageResult>();
+        reviewButton.IsEnabled = false;
         try
         {
             // Show the first-page status before starting any rendering or OCR work.
