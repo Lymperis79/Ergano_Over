@@ -20,6 +20,9 @@ public sealed class PrescriptionPdfScannerWindow : Window
     private readonly Button previousButton;
     private readonly Button nextButton;
     private readonly Button ocrButton;
+    private readonly Button reviewButton;
+    private readonly string actor;
+    private IReadOnlyList<LocalPrescriptionOcrService.PageResult> ocrPages = Array.Empty<LocalPrescriptionOcrService.PageResult>();
     private readonly Button zonesButton;
     private readonly ComboBox templateBox;
     private readonly Button rotateLeftButton;
@@ -43,8 +46,9 @@ public sealed class PrescriptionPdfScannerWindow : Window
     private static IBrush ResourceBrush(string key, IBrush fallback) =>
         Application.Current?.Resources[key] as IBrush ?? fallback;
 
-    public PrescriptionPdfScannerWindow()
+    public PrescriptionPdfScannerWindow(string actor = "system")
     {
+        this.actor = string.IsNullOrWhiteSpace(actor) ? "system" : actor;
         Title = Tr.Loc.TranslateText("Prescription PDF scanner");
         Width = 1120;
         Height = 850;
@@ -68,6 +72,13 @@ public sealed class PrescriptionPdfScannerWindow : Window
         {
             Content = Tr.Loc.TranslateText("Run local OCR on all pages"),
             MinWidth = 220,
+            MinHeight = 38,
+            IsEnabled = false
+        };
+        reviewButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Review and import records"),
+            MinWidth = 190,
             MinHeight = 38,
             IsEnabled = false
         };
@@ -117,7 +128,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
                 {
                     Orientation = Orientation.Horizontal,
                     Spacing = 10,
-                    Children = { openButton, ocrButton, templateBox }
+                    Children = { openButton, ocrButton, reviewButton, templateBox }
                 },
                 new StackPanel
                 {
@@ -200,6 +211,12 @@ public sealed class PrescriptionPdfScannerWindow : Window
 
         openButton.Click += async (_, _) => await OpenPdfAsync();
         ocrButton.Click += async (_, _) => await RunOcrAsync();
+        reviewButton.Click += async (_, _) =>
+        {
+            if (ocrPages.Count == 0) return;
+            var review = new PrescriptionOcrReviewWindow(ocrPages, actor);
+            await review.ShowDialog(this);
+        };
         zonesButton.Click += async (_, _) =>
         {
             if (currentPreview is null) return;
@@ -252,6 +269,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
             manualRotations.Clear();
             fileLabel.Text = file.Name;
             ocrResults.Text = "";
+            ocrPages = Array.Empty<LocalPrescriptionOcrService.PageResult>();
+            reviewButton.IsEnabled = false;
             RefreshTemplates();
             ocrButton.IsEnabled = true;
             zonesButton.IsEnabled = false;
@@ -324,8 +343,10 @@ public sealed class PrescriptionPdfScannerWindow : Window
                 ? OcrTemplateStore.LoadAll().FirstOrDefault(item => string.Equals(item.Name, templateName, StringComparison.OrdinalIgnoreCase))
                 : null;
             var pages = await LocalPrescriptionOcrService.ReadPdfAsync(pdfBytes, pageCount, progress, template: selectedTemplate, manualRotations: manualRotations);
+            ocrPages = pages;
             ocrResults.Text = LocalPrescriptionOcrService.FormatReview(pages);
-            statusLabel.Text = Tr.Loc.TranslateText("Local OCR completed. Check every detected value; nothing has been saved to the database.");
+            reviewButton.IsEnabled = pages.Count > 0;
+            statusLabel.Text = Tr.Loc.TranslateText("Local OCR completed. Review each page, match its customer, and import verified records.");
         }
         catch (Exception ex)
         {
