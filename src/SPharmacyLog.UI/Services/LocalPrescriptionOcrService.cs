@@ -1,0 +1,175 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using PDFtoImage;
+
+namespace SPharmacyLog.UI.Services;
+
+/// <summary>
+/// Runs Tesseract locally against rendered PDF pages. No document content is sent
+/// to a network service. The user must install Tesseract with ell and eng language data.
+/// </summary>
+public static class LocalPrescriptionOcrService
+{
+    public sealed record PageResult(int PageNumber, string Text, string? Amka, string? PrescriptionNumber,
+        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName);
+
+    public static string? FindTesseractExecutable()
+    {
+        var configured = Environment.GetEnvironmentVariable("PHARMAPOINT_TESSERACT_PATH");
+        if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured)) return configured;
+
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var folder in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(folder.Trim('"'), OperatingSystem.IsWindows() ? "tesseract.exe" : "tesseract");
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var candidates = new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tesseract-OCR", "tesseract.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Tesseract-OCR", "tesseract.exe")
+            };
+            return candidates.FirstOrDefault(File.Exists);
+        }
+        return null;
+    }
+
+    public static async Task<IReadOnlyList<PageResult>> ReadPdfAsync(byte[] pdfBytes, int pageCount,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Local PDF OCR is currently supported on Windows only.");
+
+        var executable = FindTesseractExecutable();
+        if (executable is null)
+            throw new FileNotFoundException("Tesseract OCR was not found. Install Tesseract OCR with Greek (ell) and English (eng) language data, then restart PharmaPoint. You can also set PHARMAPOINT_TESSERACT_PATH to tesseract.exe.");
+
+        var results = new List<PageResult>(pageCount);
+        var tempFolder = Path.Combine(Path.GetTempPath(), "PharmaPoint-OCR-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempFolder);
+        try
+        {
+            for (var index = 0; index < pageCount; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report($"Recognizing page {index + 1} of {pageCount} locally…");
+                var imagePath = Path.Combine(tempFolder, $"page-{index + 1:0000}.png");
+                var png = await Task.Run(() =>
+                {
+                    using var output = new MemoryStream();
+                    Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 300));
+                    return output.ToArray();
+                }, cancellationToken);
+                await File.WriteAllBytesAsync(imagePath, png, cancellationToken);
+
+                var startInfo = new ProcessStartInfo
+                {
+                    FileName = executable,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                startInfo.ArgumentList.Add(imagePath);
+                startInfo.ArgumentList.Add("stdout");
+                startInfo.ArgumentList.Add("-l");
+                startInfo.ArgumentList.Add("ell+eng");
+                startInfo.ArgumentList.Add("--psm");
+                startInfo.ArgumentList.Add("6");
+
+                using var process = new Process { StartInfo = startInfo };
+                if (!process.Start()) throw new InvalidOperationException("Tesseract OCR could not be started.");
+                var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+                var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromMinutes(2));
+                try { await process.WaitForExitAsync(timeout.Token); }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    try { process.Kill(true); } catch { }
+                    throw new TimeoutException($"OCR timed out on page {index + 1}.");
+                }
+                var text = await outputTask;
+                var error = await errorTask;
+                if (process.ExitCode != 0)
+                    throw new InvalidOperationException($"Tesseract failed on page {index + 1}: {error.Trim()}");
+
+                results.Add(Extract(index + 1, text));
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempFolder, true); } catch { }
+        }
+        return results;
+    }
+
+    private static PageResult Extract(int pageNumber, string text)
+    {
+        var normalized = text.Replace('\u00A0', ' ');
+        var amka = Regex.Matches(normalized, @"(?<!\d)(\d[\s-]?){10}\d(?!\d)")
+            .Select(m => Regex.Replace(m.Value, @"\D", ""))
+            .FirstOrDefault(v => v.Length == 11);
+
+        var dateMatches = Regex.Matches(normalized,
+            @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)")
+            .Select(m => ParseDate(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value))
+            .Where(d => d.HasValue).Select(d => d!.Value).Distinct().OrderBy(d => d).ToArray();
+
+        // On the supplied prescription layout the validity dates are printed together
+        // near the top; the issue date lower on the page must not be used as the start date.
+        DateOnly? start = null;
+        DateOnly? expiry = null;
+        if (dateMatches.Length >= 2)
+        {
+            start = dateMatches[0];
+            expiry = dateMatches[1];
+        }
+
+        var lines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => Regex.Replace(line.Trim(), @"\s{2,}", " "))
+            .Where(line => line.Length > 2).ToArray();
+        var prescriptionNumber = lines.Select(line =>
+        {
+            var match = Regex.Match(line, @"(?:Αρ(?:ιθμός)?\.?\s*(?:συνταγής)?|Prescription\s*(?:No|Number)?|Rx)\s*[:#-]?\s*([A-ZΑ-Ω0-9/-]{4,})", RegexOptions.IgnoreCase);
+            return match.Success ? match.Groups[1].Value : null;
+        }).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+
+        var customerName = lines.FirstOrDefault(line =>
+            line.Any(char.IsLetter) &&
+            !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\d{2}[./-]\d{2,4})", RegexOptions.IgnoreCase) &&
+            line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2);
+
+        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName);
+    }
+
+    private static DateOnly? ParseDate(string day, string month, string year)
+    {
+        if (!int.TryParse(day, out var d) || !int.TryParse(month, out var m) || !int.TryParse(year, out var y)) return null;
+        if (y < 100) y += y < 50 ? 2000 : 1900;
+        try { return new DateOnly(y, m, d); } catch { return null; }
+    }
+
+    public static string FormatReview(IReadOnlyList<PageResult> pages)
+    {
+        var output = new StringBuilder();
+        foreach (var page in pages)
+        {
+            output.AppendLine($"PAGE {page.PageNumber}");
+            output.AppendLine($"AMKA: {page.Amka ?? "NOT DETECTED"}");
+            output.AppendLine($"Prescription number: {page.PrescriptionNumber ?? "NOT DETECTED"}");
+            output.AppendLine($"Validity start: {page.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
+            output.AppendLine($"Validity expiry: {page.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
+            output.AppendLine($"Possible customer name: {page.CustomerName ?? "NOT DETECTED"}");
+            output.AppendLine("Recognized text:");
+            output.AppendLine(page.Text);
+            output.AppendLine(new string('-', 56));
+        }
+        return output.ToString();
+    }
+}
