@@ -316,6 +316,11 @@ public sealed class LocalizationService : ILocalizationService
     private static readonly IReadOnlyDictionary<string, string> UiGreek = new Dictionary<string, string>
     {
         ["Review scanned prescriptions"] = "Έλεγχος σαρωμένων συνταγών",
+        ["Local OCR completed. Review each page, match its customer, and import verified records."] = "Η τοπική αναγνώριση OCR ολοκληρώθηκε. Ελέγξτε κάθε σελίδα, αντιστοιχίστε τον πελάτη και εισαγάγετε τις επιβεβαιωμένες εγγραφές.",
+        ["No number"] = "Χωρίς αριθμό",
+        ["Customer not detected"] = "Δεν αναγνωρίστηκε πελάτης",
+        ["A customer was matched. Please verify the selection before importing."] = "Βρέθηκε αντιστοίχιση πελάτη. Επιβεβαιώστε την επιλογή πριν από την εισαγωγή.",
+        ["Selected customer:"] = "Επιλεγμένος πελάτης:",
         ["Review each detected prescription"] = "Έλεγχος κάθε αναγνωρισμένης συνταγής",
         ["Each PDF page is a separate prescription. Select a page, verify the OCR values, choose the correct customer, and import it. Nothing is saved until you press Import prescription."] = "Κάθε σελίδα PDF είναι ξεχωριστή συνταγή. Επιλέξτε σελίδα, ελέγξτε τα δεδομένα OCR, επιλέξτε τον σωστό πελάτη και εισαγάγετε τη συνταγή. Δεν αποθηκεύεται τίποτα πριν πατήσετε «Εισαγωγή συνταγής».",
         ["Detected prescriptions"] = "Εντοπισμένες συνταγές",
