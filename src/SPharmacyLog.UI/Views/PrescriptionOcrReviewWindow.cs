@@ -329,8 +329,8 @@ public sealed class PrescriptionOcrReviewWindow : Window
             {
                 CustomerId = selectedCustomer.Customer.Id,
                 Title = number,
-                StartDate = selectedStart.Date.DateTime,
-                ExpiryDate = selectedExpiry.Date.DateTime,
+                StartDate = selectedStart.Date,
+                ExpiryDate = selectedExpiry.Date,
                 Frequency = "None",
                 Status = SubscriptionStatus.Active,
                 CreatedAt = now,
