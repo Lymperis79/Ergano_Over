@@ -19,6 +19,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private readonly string actor;
     private readonly ListBox pageList = new();
     private readonly TextBox prescriptionNumber = new() { MinHeight = 34 };
+    private readonly TextBlock barcodeVerification = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox customerName = new() { MinHeight = 34 };
     private readonly TextBox amka = new() { MinHeight = 34, IsReadOnly = true };
     private readonly TextBox customerSearch = new() { MinHeight = 34, Watermark = "Search customer by name, number or AMKA…" };
@@ -95,7 +96,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
 
         var fields = new StackPanel { Spacing = 7, Children =
         {
-            new TextBlock { Text = Tr.Loc.TranslateText("Prescription number") }, prescriptionNumber,
+            new TextBlock { Text = Tr.Loc.TranslateText("Prescription number (barcode takes priority)") }, prescriptionNumber, barcodeVerification,
             new TextBlock { Text = Tr.Loc.TranslateText("Detected customer name (editable)") }, customerName,
             new TextBlock { Text = Tr.Loc.TranslateText("Detected AMKA") }, amka,
             new TextBlock { Text = Tr.Loc.TranslateText("Find customer in database") }, customerSearch,
@@ -171,6 +172,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
         var number = string.IsNullOrWhiteSpace(page.PrescriptionNumber)
             ? Tr.Loc.TranslateText("No number")
             : page.PrescriptionNumber;
+        if (page.PrescriptionNumberMatchesBarcode is false) number += " ⚠";
         var name = string.IsNullOrWhiteSpace(page.CustomerName)
             ? Tr.Loc.TranslateText("Customer not detected")
             : page.CustomerName;
@@ -203,6 +205,16 @@ public sealed class PrescriptionOcrReviewWindow : Window
         if (selectedPageIndex < 0 || selectedPageIndex >= pages.Count) return;
         var page = pages[selectedPageIndex];
         prescriptionNumber.Text = page.PrescriptionNumber ?? "";
+        barcodeVerification.Text = page.BarcodePrescriptionNumber is null
+            ? Tr.Loc.TranslateText("Barcode not read. Printed OCR number is used when available.")
+            : page.PrescriptionNumberMatchesBarcode is true
+                ? Tr.Loc.TranslateText("Barcode and printed prescription number match.")
+                : page.PrescriptionNumberMatchesBarcode is false
+                    ? $"{Tr.Loc.TranslateText("WARNING: Barcode and printed number differ. The barcode value is selected.")} {Tr.Loc.TranslateText("Printed OCR value:")} {page.PrintedPrescriptionNumber}"
+                    : Tr.Loc.TranslateText("Barcode read successfully. Printed OCR number was not detected; barcode value is selected.");
+        barcodeVerification.Foreground = page.PrescriptionNumberMatchesBarcode is false
+            ? Brushes.OrangeRed
+            : Brush("SecondaryForegroundBrush");
         customerName.Text = page.CustomerName ?? "";
         amka.Text = page.Amka ?? "";
         startDate.SelectedDate = page.StartDate is DateOnly start
