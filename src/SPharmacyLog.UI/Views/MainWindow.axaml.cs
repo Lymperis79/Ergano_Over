@@ -6743,10 +6743,10 @@ public partial class MainWindow : Window
 
         content.Children.Add(CreateAutomationSection("Automation.FormsTitle", "Automation.FormsDescription"));
         var forms = new StackPanel { Spacing = 8 };
-        forms.Children.Add(CreateAutomationFormRow("Automation.CustomerForm", "Automation.CustomerFormDescription"));
-        forms.Children.Add(CreateAutomationFormRow("Automation.PrescriptionForm", "Automation.PrescriptionFormDescription"));
-        forms.Children.Add(CreateAutomationFormRow("Automation.MedicineForm", "Automation.MedicineFormDescription"));
-        forms.Children.Add(CreateAutomationFormRow("Automation.BorrowingForm", "Automation.BorrowingFormDescription"));
+        forms.Children.Add(CreateAutomationFormRow("Automation.CustomerForm", "Automation.CustomerFormDescription", "Automation.OpenForm", ShowCustomers));
+        forms.Children.Add(CreateAutomationFormRow("Automation.PrescriptionForm", "Automation.PrescriptionFormDescription", "Automation.OpenForm", ShowCustomers));
+        forms.Children.Add(CreateAutomationFormRow("Automation.MedicineForm", "Automation.MedicineFormDescription", "Automation.OpenForm", OpenMedicineManagement));
+        forms.Children.Add(CreateAutomationFormRow("Automation.BorrowingForm", "Automation.BorrowingFormDescription", "Automation.OpenForm", ShowBasket));
         content.Children.Add(forms);
 
         var permissions = new StackPanel { Spacing = 10 };
@@ -6771,14 +6771,36 @@ public partial class MainWindow : Window
         content.Children.Add(permissions);
 
         content.Children.Add(CreateAutomationSection("Automation.BatchTitle", "Automation.BatchDescription"));
+        var selectPdf = new Button
+        {
+            Content = Tr.Loc.TranslateText("Automation.SelectPdf"),
+            Classes = { "accent" },
+            MinWidth = 190,
+            MinHeight = 40,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        selectPdf.Click += async (_, _) =>
+        {
+            var scanner = new PrescriptionPdfScannerWindow();
+            await scanner.ShowDialog(this);
+        };
+        content.Children.Add(selectPdf);
         content.Children.Add(CreateAutomationSection("Automation.TestTitle", "Automation.TestDescription"));
         content.Children.Add(CreateAutomationSection("Automation.SafeTestingTitle", "Automation.SafeTestingDescription"));
 
         pageHost.Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    private Control CreateAutomationFormRow(string titleKey, string descriptionKey)
+    private Control CreateAutomationFormRow(string titleKey, string descriptionKey, string actionKey, Action openAction)
     {
+        var openButton = new Button
+        {
+            Content = Tr.Loc.TranslateText(actionKey),
+            MinWidth = 120,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        openButton.Click += (_, _) => openAction();
+
         return new Border
         {
             Background = ThemeBrush("PanelBrush"),
@@ -6788,7 +6810,7 @@ public partial class MainWindow : Window
             Padding = new Thickness(12),
             Child = new StackPanel
             {
-                Spacing = 4,
+                Spacing = 8,
                 Children =
                 {
                     new TextBlock { Text = Tr.Loc.TranslateText(titleKey), FontWeight = FontWeight.SemiBold },
@@ -6797,7 +6819,8 @@ public partial class MainWindow : Window
                         Text = Tr.Loc.TranslateText(descriptionKey),
                         TextWrapping = TextWrapping.Wrap,
                         Foreground = ThemeBrush("SecondaryForegroundBrush")
-                    }
+                    },
+                    openButton
                 }
             }
         };
