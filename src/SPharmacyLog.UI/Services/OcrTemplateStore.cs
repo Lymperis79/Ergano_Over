@@ -28,6 +28,17 @@ public static class OcrTemplateStore
         }
     }
 
+    public static void Delete(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var templates = LoadAll().Where(item =>
+            !string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        var temporary = FilePath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(templates, JsonOptions));
+        File.Move(temporary, FilePath, true);
+    }
+
     public static void Save(OcrTemplate template)
     {
         if (string.IsNullOrWhiteSpace(template.Name))
