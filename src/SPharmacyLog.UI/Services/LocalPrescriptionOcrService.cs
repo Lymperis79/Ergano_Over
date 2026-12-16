@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using PDFtoImage;
+using SkiaSharp;
 
 namespace SPharmacyLog.UI.Services;
 
@@ -40,7 +41,7 @@ public static class LocalPrescriptionOcrService
     }
 
     public static async Task<IReadOnlyList<PageResult>> ReadPdfAsync(byte[] pdfBytes, int pageCount,
-        IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default, OcrTemplate? template = null)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Local PDF OCR is currently supported on Windows only.");
@@ -101,6 +102,11 @@ public static class LocalPrescriptionOcrService
                 if (process.ExitCode != 0)
                     throw new InvalidOperationException($"Tesseract failed on page {index + 1}: {error.Trim()}");
 
+                if (template is not null && template.Zones.Count > 0)
+                {
+                    var zoneText = await ReadZonesAsync(executable, png, template, tempFolder, index + 1, cancellationToken);
+                    text = zoneText + Environment.NewLine + text;
+                }
                 results.Add(Extract(index + 1, text));
             }
         }
@@ -109,6 +115,67 @@ public static class LocalPrescriptionOcrService
             try { Directory.Delete(tempFolder, true); } catch { }
         }
         return results;
+    }
+
+    private static async Task<string> ReadZonesAsync(string executable, byte[] pagePng, OcrTemplate template,
+        string tempFolder, int pageNumber, CancellationToken cancellationToken)
+    {
+        using var page = SKBitmap.Decode(pagePng) ?? throw new InvalidDataException("Could not decode rendered PDF page for OCR zones.");
+        var output = new StringBuilder();
+        var zoneIndex = 0;
+        foreach (var zone in template.Zones)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var left = Math.Clamp((int)Math.Floor(zone.X * page.Width), 0, page.Width - 1);
+            var top = Math.Clamp((int)Math.Floor(zone.Y * page.Height), 0, page.Height - 1);
+            var right = Math.Clamp((int)Math.Ceiling((zone.X + zone.Width) * page.Width), left + 1, page.Width);
+            var bottom = Math.Clamp((int)Math.Ceiling((zone.Y + zone.Height) * page.Height), top + 1, page.Height);
+            var cropRect = new SKRectI(left, top, right, bottom);
+            using var crop = new SKBitmap(cropRect.Width, cropRect.Height);
+            if (!page.ExtractSubset(crop, cropRect))
+                throw new InvalidOperationException($"Could not crop OCR zone '{zone.Field}' on page {pageNumber}.");
+            using var image = SKImage.FromBitmap(crop);
+            using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+            if (encoded is null) throw new InvalidOperationException($"Could not encode OCR zone '{zone.Field}'.");
+            var imagePath = Path.Combine(tempFolder, $"zone-{pageNumber:0000}-{++zoneIndex:00}.png");
+            await File.WriteAllBytesAsync(imagePath, encoded.ToArray(), cancellationToken);
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = executable,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add(imagePath);
+            startInfo.ArgumentList.Add("stdout");
+            startInfo.ArgumentList.Add("-l");
+            startInfo.ArgumentList.Add("ell+eng");
+            startInfo.ArgumentList.Add("--psm");
+            startInfo.ArgumentList.Add(zone.Field.Contains("name", StringComparison.OrdinalIgnoreCase) ? "6" : "7");
+
+            using var process = new Process { StartInfo = startInfo };
+            if (!process.Start()) throw new InvalidOperationException($"Tesseract could not read OCR zone '{zone.Field}'.");
+            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                try { process.Kill(true); } catch { }
+                throw new TimeoutException($"OCR timed out in zone '{zone.Field}' on page {pageNumber}.");
+            }
+            var recognized = await outputTask;
+            var error = await errorTask;
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException($"Tesseract failed in zone '{zone.Field}': {error.Trim()}");
+            output.AppendLine($"{zone.Field}: {recognized.Trim()}");
+        }
+        return output.ToString();
     }
 
     private static PageResult Extract(int pageNumber, string text)
@@ -127,8 +194,8 @@ public static class LocalPrescriptionOcrService
             .SelectMany(line => Regex.Matches(line, datePattern).Select(match =>
                 ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value)))
             .Where(date => date.HasValue).Select(date => date!.Value).Distinct().ToArray();
-        DateOnly? start = topDates.Length >= 2 ? topDates[0] : null;
-        DateOnly? expiry = topDates.Length >= 2 ? topDates[1] : null;
+        DateOnly? start = ReadLabeledDate(normalized, "Starting date") ?? (topDates.Length >= 2 ? topDates[0] : null);
+        DateOnly? expiry = ReadLabeledDate(normalized, "Expiration date") ?? (topDates.Length >= 2 ? topDates[1] : null);
 
         var lines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => Regex.Replace(line.Trim(), @"\s{2,}", " "))
@@ -144,12 +211,24 @@ public static class LocalPrescriptionOcrService
             .Select(match => $"{match.Groups[1].Value}/{match.Groups[2].Value}")
             .FirstOrDefault();
 
-        var customerName = lines.FirstOrDefault(line =>
-            line.Any(char.IsLetter) &&
-            !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\d{2}[./-]\d{2,4})", RegexOptions.IgnoreCase) &&
-            line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2);
+        var labeledName = lines.FirstOrDefault(line => line.StartsWith("Customer name:", StringComparison.OrdinalIgnoreCase));
+        var customerName = labeledName is not null
+            ? Regex.Replace(labeledName, @"^Customer name:\\s*", "", RegexOptions.IgnoreCase)
+            : lines.FirstOrDefault(line =>
+                line.Any(char.IsLetter) &&
+                !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\\d{2}[./-]\\d{2}[./-]\\d{2,4})", RegexOptions.IgnoreCase) &&
+                line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2);
 
         return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence);
+    }
+
+    private static DateOnly? ReadLabeledDate(string text, string label)
+    {
+        var line = text.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(value => value.StartsWith(label + ":", StringComparison.OrdinalIgnoreCase));
+        if (line is null) return null;
+        var match = Regex.Match(line, @"(?<!\\d)(\\d{1,2})[./-](\\d{1,2})[./-](\\d{2,4})(?!\\d)");
+        return match.Success ? ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value) : null;
     }
 
     private static DateOnly? ParseDate(string day, string month, string year)
