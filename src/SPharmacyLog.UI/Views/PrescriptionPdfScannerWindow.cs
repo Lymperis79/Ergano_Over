@@ -20,13 +20,9 @@ public sealed class PrescriptionPdfScannerWindow : Window
     private readonly Button previousButton;
     private readonly Button nextButton;
     private readonly Button ocrButton;
-    private readonly TextBox ocrResults = new()
+    private readonly TextBlock ocrResults = new()
     {
-        AcceptsReturn = true,
-        TextWrapping = TextWrapping.Wrap,
-        IsReadOnly = true,
-        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        MinHeight = 120
+        TextWrapping = TextWrapping.Wrap
     };
     private byte[]? pdfBytes;
     private int pageIndex;
@@ -119,7 +115,12 @@ public sealed class PrescriptionPdfScannerWindow : Window
                 Children =
                 {
                     new TextBlock { Text = Tr.Loc.TranslateText("OCR results — review before saving"), FontWeight = FontWeight.SemiBold },
-                    ocrResults
+                    new ScrollViewer
+                    {
+                        VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                        Content = ocrResults,
+                        MinHeight = 120
+                    }
                 }
             }
         };
@@ -172,7 +173,12 @@ public sealed class PrescriptionPdfScannerWindow : Window
             if (!OperatingSystem.IsWindows())
                 throw new PlatformNotSupportedException("PDF preview is currently supported on Windows only.");
 
-            var count = await Task.Run(() => Conversion.GetPageCount(candidate));
+            var count = await Task.Run(() =>
+            {
+                if (!OperatingSystem.IsWindows())
+                    throw new PlatformNotSupportedException("PDF preview is currently supported on Windows only.");
+                return Conversion.GetPageCount(candidate);
+            });
             if (count < 1) throw new InvalidDataException("The selected PDF does not contain any pages.");
 
             pdfBytes = candidate;
@@ -202,6 +208,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
                 throw new PlatformNotSupportedException("PDF preview is currently supported on Windows only.");
             var png = await Task.Run(() =>
             {
+                if (!OperatingSystem.IsWindows())
+                    throw new PlatformNotSupportedException("PDF preview is currently supported on Windows only.");
                 using var output = new MemoryStream();
                 Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 144));
                 return output.ToArray();
