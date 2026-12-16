@@ -18,6 +18,8 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
     private readonly ComboBox _templateBox;
     private readonly TextBox _templateName;
     private readonly TextBlock _status;
+    private readonly ListBox _zoneList;
+    private int _selectedZoneIndex = -1;
     private readonly Bitmap? _preview;
     private readonly List<OcrZone> _zones = new();
     private Point? _drawStart;
@@ -102,6 +104,35 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
             }
         };
 
+        _zoneList = new ListBox { Width = 310, Height = 76, SelectionMode = SelectionMode.Single };
+        var newZoneButton = new Button { Content = Tr.Loc.TranslateText("Add new zone"), Margin = new Thickness(6,0,0,0) };
+        var deleteZoneButton = new Button { Content = Tr.Loc.TranslateText("Delete selected zone"), Margin = new Thickness(6,0,0,0) };
+        var zoneManagement = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = Tr.Loc.TranslateText("Existing OCR zones"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,8,0) },
+                _zoneList, newZoneButton, deleteZoneButton
+            }
+        };
+        _zoneList.SelectionChanged += (_, _) =>
+        {
+            _selectedZoneIndex = _zoneList.SelectedIndex;
+            RedrawZones();
+            _status.Text = _selectedZoneIndex >= 0
+                ? Tr.Loc.TranslateText("Selected zone. Draw a replacement rectangle, or delete it.")
+                : Tr.Loc.TranslateText("No zone selected. Draw a new rectangle.");
+        };
+        newZoneButton.Click += (_, _) =>
+        {
+            _zoneList.SelectedIndex = -1;
+            _selectedZoneIndex = -1;
+            RedrawZones();
+        };
+        deleteZoneButton.Click += (_, _) => DeleteSelectedZone();
+
         var undoButton = (Button)controls.Children[2];
         var loadButton = (Button)controls.Children[6];
         var saveButton = (Button)controls.Children[7];
@@ -115,16 +146,18 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
 
         var root = new Grid
         {
-            RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto"),
             RowSpacing = 10,
             Margin = new Thickness(16)
         };
         root.Children.Add(addInstructions);
         Grid.SetRow(controls, 1);
         root.Children.Add(controls);
-        Grid.SetRow(pageBorder, 2);
+        Grid.SetRow(zoneManagement, 2);
+        root.Children.Add(zoneManagement);
+        Grid.SetRow(pageBorder, 3);
         root.Children.Add(pageBorder);
-        Grid.SetRow(_status, 3);
+        Grid.SetRow(_status, 4);
         root.Children.Add(_status);
         Content = root;
 
@@ -202,14 +235,24 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
 
         if (right - left >= 8 && bottom - top >= 8 && rect.Width > 0 && rect.Height > 0)
         {
-            _zones.Add(new OcrZone(
+            var updatedZone = new OcrZone(
                 _fieldBox.SelectedItem?.ToString() ?? Fields[0],
                 (left - rect.Left) / rect.Width,
                 (top - rect.Top) / rect.Height,
                 (right - left) / rect.Width,
-                (bottom - top) / rect.Height));
+                (bottom - top) / rect.Height);
+            if (_selectedZoneIndex >= 0 && _selectedZoneIndex < _zones.Count)
+            {
+                _zones[_selectedZoneIndex] = updatedZone;
+                _status.Text = Tr.Loc.TranslateText("Selected OCR zone replaced with the new rectangle.");
+            }
+            else
+            {
+                _zones.Add(updatedZone);
+                _status.Text = string.Format(Tr.Loc.TranslateText("Added zone for {0}. Total zones: {1}."), updatedZone.Field, _zones.Count);
+            }
+            RefreshZoneList(_selectedZoneIndex >= 0 ? _selectedZoneIndex : _zones.Count - 1);
             RedrawZones();
-            _status.Text = string.Format(Tr.Loc.TranslateText("Added zone for {0}. Total zones: {1}."), _zones[^1].Field, _zones.Count);
         }
     }
 
@@ -238,7 +281,7 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
             var visual = new Border
             {
                 BorderBrush = new SolidColorBrush(color),
-                BorderThickness = new Thickness(2),
+                BorderThickness = new Thickness(_zones.IndexOf(zone) == _selectedZoneIndex ? 4 : 2),
                 IsHitTestVisible = false,
                 Background = new SolidColorBrush(Color.FromArgb(38, color.R, color.G, color.B)),
                 Child = new TextBlock
@@ -263,8 +306,32 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
     {
         if (_zones.Count == 0) return;
         _zones.RemoveAt(_zones.Count - 1);
+        _selectedZoneIndex = -1;
+        RefreshZoneList();
         RedrawZones();
         _status.Text = Tr.Loc.TranslateText("Last OCR zone removed.");
+    }
+
+    private void DeleteSelectedZone()
+    {
+        if (_selectedZoneIndex < 0 || _selectedZoneIndex >= _zones.Count)
+        {
+            _status.Text = Tr.Loc.TranslateText("Select an OCR zone to delete.");
+            return;
+        }
+        var removedField = _zones[_selectedZoneIndex].Field;
+        _zones.RemoveAt(_selectedZoneIndex);
+        _selectedZoneIndex = -1;
+        RefreshZoneList();
+        RedrawZones();
+        _status.Text = string.Format(Tr.Loc.TranslateText("Deleted OCR zone: {0}."), removedField);
+    }
+
+    private void RefreshZoneList(int selectIndex = -1)
+    {
+        _zoneList.ItemsSource = _zones.Select((zone, index) => $"{index + 1}. {zone.Field}").ToArray();
+        _zoneList.SelectedIndex = selectIndex >= 0 && selectIndex < _zones.Count ? selectIndex : -1;
+        _selectedZoneIndex = _zoneList.SelectedIndex;
     }
 
     private void RefreshTemplateList(string? selectName = null)
@@ -287,6 +354,8 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         if (template is null) return;
         _zones.Clear();
         _zones.AddRange(template.Zones);
+        _selectedZoneIndex = -1;
+        RefreshZoneList();
         _templateName.Text = template.Name;
         RedrawZones();
         _status.Text = string.Format(Tr.Loc.TranslateText("Loaded template with {0} OCR zones."), _zones.Count);
