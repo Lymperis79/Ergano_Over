@@ -294,7 +294,7 @@ public static class LocalPrescriptionOcrService
         var prescriptionNumber = numberArea is not null
             ? numberArea.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(line => Regex.Replace(line.Trim(), @"[^A-ZΑ-Ωa-zα-ω0-9/-]", ""))
-                .Where(line => line.Length >= 4 && !Regex.IsMatch(line, @"^\d{4,}$"))
+                .Where(line => line.Length >= 4)
                 .OrderByDescending(line => line.Length)
                 .FirstOrDefault()
             : lines.Select(line =>
