@@ -93,7 +93,7 @@ public static class PrescriptionBarcodeLocator
                 var centerX = (minX + maxX) / 2d;
                 var centerY = (minY + maxY) / 2d;
                 anchor = new OcrBarcodeAnchor(
-                    Math.Clamp(centerX / (image.Width * scale), 0d, 1d),
+                    Math.Clamp((centerX / scale) / pageWidth, 0d, 1d),
                     Math.Clamp((centerY / scale) / pageHeight, 0d, 1d));
             }
 
