@@ -306,22 +306,34 @@ public sealed class PrescriptionOcrReviewWindow : Window
             return;
         }
 
+        var page = pages[selectedPageIndex];
+        var pageNumber = page.PageNumber;
+        var customerId = selectedCustomer.Customer.Id;
+        var number = prescriptionNumber.Text.Trim();
+        var importedStartDate = selectedStart.Date;
+        var importedExpiryDate = selectedExpiry.Date;
+
         importButton.IsEnabled = false;
+        pageList.IsEnabled = false;
+        prescriptionNumber.IsEnabled = false;
+        customerName.IsEnabled = false;
+        customerSearch.IsEnabled = false;
+        customerBox.IsEnabled = false;
+        startDate.IsEnabled = false;
+        expiryDate.IsEnabled = false;
         try
         {
-            var page = pages[selectedPageIndex];
             await using var db = new PharmacyDbContext(PharmacyDb.Options());
             var customerExists = await db.Customers.AnyAsync(customer =>
-                customer.Id == selectedCustomer.Customer.Id && customer.IsActive);
+                customer.Id == customerId && customer.IsActive);
             if (!customerExists)
             {
                 status.Text = Tr.Loc.TranslateText("The selected customer is no longer active. Refresh the review and choose another customer.");
                 return;
             }
 
-            var number = prescriptionNumber.Text.Trim();
             var duplicate = await db.Subscriptions.AnyAsync(record =>
-                record.CustomerId == selectedCustomer.Customer.Id && record.Title == number);
+                record.CustomerId == customerId && record.Title == number);
             if (duplicate)
             {
                 status.Text = Tr.Loc.TranslateText("This customer already has a prescription with the same number. No duplicate was added.");
@@ -332,10 +344,10 @@ public sealed class PrescriptionOcrReviewWindow : Window
             await using var transaction = await db.Database.BeginTransactionAsync();
             var record = new Subscription
             {
-                CustomerId = selectedCustomer.Customer.Id,
+                CustomerId = customerId,
                 Title = number,
-                StartDate = selectedStart.Date,
-                ExpiryDate = selectedExpiry.Date,
+                StartDate = importedStartDate,
+                ExpiryDate = importedExpiryDate,
                 Frequency = "None",
                 Status = SubscriptionStatus.Active,
                 CreatedAt = now,
@@ -352,12 +364,12 @@ public sealed class PrescriptionOcrReviewWindow : Window
                 NewStatus = (int)SubscriptionStatus.Active,
                 ChangedBy = actor,
                 ChangedAt = now,
-                Details = $"Imported from scanned PDF page {page.PageNumber}."
+                Details = $"Imported from scanned PDF page {pageNumber}."
             });
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            importedPages.Add(page.PageNumber);
+            importedPages.Add(pageNumber);
             pageList.ItemsSource = pages.Select(PageLabel)
                 .Select((label, index) => importedPages.Contains(pages[index].PageNumber) ? "✓ " + label : label)
                 .ToArray();
@@ -371,6 +383,13 @@ public sealed class PrescriptionOcrReviewWindow : Window
         }
         finally
         {
+            pageList.IsEnabled = true;
+            prescriptionNumber.IsEnabled = true;
+            customerName.IsEnabled = true;
+            customerSearch.IsEnabled = true;
+            customerBox.IsEnabled = true;
+            startDate.IsEnabled = true;
+            expiryDate.IsEnabled = true;
             importButton.IsEnabled = selectedPageIndex >= 0 &&
                 !importedPages.Contains(pages[selectedPageIndex].PageNumber);
         }
