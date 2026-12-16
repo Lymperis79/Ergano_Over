@@ -74,6 +74,13 @@ public static class LocalPrescriptionOcrService
                 if (missingFields.Length > 0)
                     throw new InvalidOperationException("The selected OCR template is missing: " + string.Join(", ", missingFields));
 
+                // Ignore any legacy/extra template zones. Only these three requested
+                // regions are ever cropped and sent to Tesseract.
+                var selectedZones = requiredFields
+                    .Select(field => template.Zones.First(zone => string.Equals(zone.Field, field, StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+                var activeTemplate = template with { Zones = selectedZones };
+
                 var png = await Task.Run(() =>
                 {
                     using var output = new MemoryStream();
@@ -86,7 +93,7 @@ public static class LocalPrescriptionOcrService
 
                 // OCR is deliberately limited to the configured boxes. No full-page
                 // OCR or full-page orientation scan is performed.
-                var zoneText = await ReadZonesAsync(executable, png, template, tempFolder, index + 1, cancellationToken);
+                var zoneText = await ReadZonesAsync(executable, png, activeTemplate, tempFolder, index + 1, cancellationToken);
                 results.Add(Extract(index + 1, zoneText));
             }
         }
