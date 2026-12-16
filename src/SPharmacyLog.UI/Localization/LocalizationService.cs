@@ -221,6 +221,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Prescription PDF scanner"] = "Σαρωτής PDF συνταγών",
         ["Open scanned PDF"] = "Άνοιγμα σαρωμένου PDF",
         ["Run local OCR on all pages"] = "Εκτέλεση τοπικού OCR σε όλες τις σελίδες",
+        ["Draw three generous rectangles: the prescription number below the barcode; customer name, surname and AMKA together; and both validity dates together. Leave some margin because scans may be shifted. Coordinates are saved as page percentages. When the barcode is detected, its position is saved as an anchor so the same boxes can automatically follow it on later pages."] = "Σχεδιάστε τρία μεγάλα ορθογώνια: τον αριθμό συνταγής κάτω από το barcode, το όνομα, το επώνυμο και το ΑΜΚΑ μαζί, καθώς και τις δύο ημερομηνίες ισχύος. Αφήστε περιθώριο επειδή οι σαρώσεις μπορεί να έχουν μετατοπιστεί. Οι συντεταγμένες αποθηκεύονται ως ποσοστά της σελίδας. Όταν εντοπιστεί το barcode, η θέση του αποθηκεύεται ως σημείο αναφοράς ώστε οι ίδιες περιοχές να ακολουθούν αυτόματα τη θέση του στις επόμενες σελίδες.",
         ["Barcode alignment"] = "Ευθυγράμμιση barcode",
         ["Barcode anchor detected; OCR zones adjusted."] = "Εντοπίστηκε το barcode· οι περιοχές OCR προσαρμόστηκαν.",
         ["Barcode anchor not applied; saved zone positions used."] = "Δεν εφαρμόστηκε σημείο αναφοράς barcode· χρησιμοποιήθηκαν οι αποθηκευμένες θέσεις.",
