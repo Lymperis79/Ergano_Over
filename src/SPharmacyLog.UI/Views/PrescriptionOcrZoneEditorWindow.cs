@@ -1,0 +1,317 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using SPharmacyLog.UI.Services;
+using SPharmacyLog.UI.Localization;
+
+namespace SPharmacyLog.UI.Views;
+
+/// <summary>Lets an administrator draw reusable OCR field regions over a real scanned page.</summary>
+public sealed class PrescriptionOcrZoneEditorWindow : Window
+{
+    private readonly Image _pageImage;
+    private readonly Canvas _overlay;
+    private readonly ComboBox _fieldBox;
+    private readonly ComboBox _templateBox;
+    private readonly TextBox _templateName;
+    private readonly TextBlock _status;
+    private readonly Bitmap? _preview;
+    private readonly List<OcrZone> _zones = new();
+    private Point? _drawStart;
+    private Border? _draftVisual;
+
+    private static IBrush ResourceBrush(string key, IBrush fallback) =>
+        Application.Current?.Resources[key] as IBrush ?? fallback;
+
+    private static readonly string[] Fields =
+    {
+        "Prescription number", "Starting date", "Expiration date", "Customer name", "AMKA"
+    };
+
+    public PrescriptionOcrZoneEditorWindow(Bitmap? preview)
+    {
+        _preview = preview;
+        Title = Tr.Loc.TranslateText("OCR zone template editor");
+        Width = 1120;
+        Height = 820;
+        MinWidth = 760;
+        MinHeight = 600;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = ResourceBrush("WindowBrush", Brushes.White);
+        Foreground = ResourceBrush("ForegroundBrush", Brushes.Black);
+
+        _pageImage = new Image { Source = preview, Stretch = Stretch.Uniform };
+        _overlay = new Canvas
+        {
+            Background = Brushes.Transparent,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        var pageSurface = new Grid
+        {
+            Children = { _pageImage, _overlay }
+        };
+        var pageBorder = new Border
+        {
+            Background = ResourceBrush("PanelBrush", Brushes.WhiteSmoke),
+            BorderBrush = ResourceBrush("LineBrush", Brushes.Gray),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10),
+            Child = pageSurface
+        };
+
+        _fieldBox = new ComboBox
+        {
+            Width = 190,
+            ItemsSource = Fields,
+            SelectedIndex = 0
+        };
+        _templateBox = new ComboBox { Width = 240, PlaceholderText = Tr.Loc.TranslateText("Saved templates") };
+        _templateName = new TextBox { Width = 220, Watermark = Tr.Loc.TranslateText("Template name") };
+        _status = new TextBlock
+        {
+            Text = Tr.Loc.TranslateText("Choose a field, then drag a rectangle over that field on the page."),
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = ResourceBrush("SecondaryForegroundBrush", Brushes.Gray)
+        };
+
+        var addInstructions = new TextBlock
+        {
+            Text = Tr.Loc.TranslateText("Draw a separate rectangle for each field. Coordinates are saved as page percentages and can be reused with different scan resolutions."),
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = ResourceBrush("SecondaryForegroundBrush", Brushes.Gray)
+        };
+        var controls = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = Tr.Loc.TranslateText("Field"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,6,0) },
+                _fieldBox,
+                new Button { Content = Tr.Loc.TranslateText("Undo last zone"), Margin = new Thickness(8,0,0,0) },
+                new TextBlock { Text = Tr.Loc.TranslateText("Saved template"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12,0,6,0) },
+                _templateBox,
+                _templateName,
+                new Button { Content = Tr.Loc.TranslateText("Load"), Margin = new Thickness(6,0,0,0) },
+                new Button { Content = Tr.Loc.TranslateText("Save template"), Classes = { "accent" }, Margin = new Thickness(6,0,0,0) }
+            }
+        };
+
+        var undoButton = (Button)controls.Children[2];
+        var loadButton = (Button)controls.Children[7];
+        var saveButton = (Button)controls.Children[8];
+        undoButton.Click += (_, _) => UndoLastZone();
+        loadButton.Click += (_, _) => LoadSelectedTemplate();
+        saveButton.Click += (_, _) => SaveTemplate();
+        _templateBox.SelectionChanged += (_, _) =>
+        {
+            if (_templateBox.SelectedItem is string name) _templateName.Text = name;
+        };
+
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"),
+            RowSpacing = 10,
+            Margin = new Thickness(16)
+        };
+        root.Children.Add(addInstructions);
+        Grid.SetRow(controls, 1);
+        root.Children.Add(controls);
+        Grid.SetRow(pageBorder, 2);
+        root.Children.Add(pageBorder);
+        Grid.SetRow(_status, 3);
+        root.Children.Add(_status);
+        Content = root;
+
+        _overlay.PointerPressed += OnPointerPressed;
+        _overlay.PointerMoved += OnPointerMoved;
+        _overlay.PointerReleased += OnPointerReleased;
+        _overlay.SizeChanged += (_, _) => RedrawZones();
+        RefreshTemplateList();
+        if (preview is null)
+            _status.Text = Tr.Loc.TranslateText("Open a PDF in the scanner first, then open the OCR zone editor.");
+    }
+
+    private Rect GetPageRectangle()
+    {
+        if (_preview is null || _overlay.Bounds.Width <= 0 || _overlay.Bounds.Height <= 0)
+            return new Rect(0, 0, 0, 0);
+
+        var sourceWidth = _preview.PixelSize.Width;
+        var sourceHeight = _preview.PixelSize.Height;
+        if (sourceWidth <= 0 || sourceHeight <= 0) return new Rect(0, 0, 0, 0);
+
+        var scale = Math.Min(_overlay.Bounds.Width / sourceWidth, _overlay.Bounds.Height / sourceHeight);
+        var width = sourceWidth * scale;
+        var height = sourceHeight * scale;
+        return new Rect((_overlay.Bounds.Width - width) / 2, (_overlay.Bounds.Height - height) / 2, width, height);
+    }
+
+    private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_preview is null || !e.GetCurrentPoint(_overlay).Properties.IsLeftButtonPressed) return;
+        var point = e.GetPosition(_overlay);
+        if (!GetPageRectangle().Contains(point)) return;
+        _drawStart = point;
+        _draftVisual = new Border
+        {
+            BorderBrush = Brushes.DodgerBlue,
+            BorderThickness = new Thickness(2),
+            Background = new SolidColorBrush(Color.FromArgb(45, 30, 144, 255)),
+            Child = new TextBlock
+            {
+                Text = _fieldBox.SelectedItem?.ToString() ?? Fields[0],
+                FontSize = 11,
+                Foreground = Brushes.Navy,
+                Margin = new Thickness(3),
+                VerticalAlignment = VerticalAlignment.Top
+            }
+        };
+        _overlay.Children.Add(_draftVisual);
+        e.Pointer.Capture(_overlay);
+        UpdateDraft(point);
+        e.Handled = true;
+    }
+
+    private void OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_drawStart is null || _draftVisual is null ||
+            !e.GetCurrentPoint(_overlay).Properties.IsLeftButtonPressed) return;
+        UpdateDraft(e.GetPosition(_overlay));
+    }
+
+    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_drawStart is not Point start || _draftVisual is null) return;
+        var end = e.GetPosition(_overlay);
+        var rect = GetPageRectangle();
+        var left = Math.Clamp(Math.Min(start.X, end.X), rect.Left, rect.Right);
+        var top = Math.Clamp(Math.Min(start.Y, end.Y), rect.Top, rect.Bottom);
+        var right = Math.Clamp(Math.Max(start.X, end.X), rect.Left, rect.Right);
+        var bottom = Math.Clamp(Math.Max(start.Y, end.Y), rect.Top, rect.Bottom);
+        _overlay.Children.Remove(_draftVisual);
+        _draftVisual = null;
+        _drawStart = null;
+        e.Pointer.Capture(null);
+
+        if (right - left >= 8 && bottom - top >= 8 && rect.Width > 0 && rect.Height > 0)
+        {
+            _zones.Add(new OcrZone(
+                _fieldBox.SelectedItem?.ToString() ?? Fields[0],
+                (left - rect.Left) / rect.Width,
+                (top - rect.Top) / rect.Height,
+                (right - left) / rect.Width,
+                (bottom - top) / rect.Height));
+            RedrawZones();
+            _status.Text = string.Format(Tr.Loc.TranslateText("Added zone for {0}. Total zones: {1}."), _zones[^1].Field, _zones.Count);
+        }
+    }
+
+    private void UpdateDraft(Point point)
+    {
+        if (_drawStart is not Point start || _draftVisual is null) return;
+        var rect = GetPageRectangle();
+        var left = Math.Clamp(Math.Min(start.X, point.X), rect.Left, rect.Right);
+        var top = Math.Clamp(Math.Min(start.Y, point.Y), rect.Top, rect.Bottom);
+        var right = Math.Clamp(Math.Max(start.X, point.X), rect.Left, rect.Right);
+        var bottom = Math.Clamp(Math.Max(start.Y, point.Y), rect.Top, rect.Bottom);
+        Canvas.SetLeft(_draftVisual, left);
+        Canvas.SetTop(_draftVisual, top);
+        _draftVisual.Width = Math.Max(1, right - left);
+        _draftVisual.Height = Math.Max(1, bottom - top);
+    }
+
+    private void RedrawZones()
+    {
+        _overlay.Children.Clear();
+        var page = GetPageRectangle();
+        foreach (var zone in _zones)
+        {
+            var color = zone.Field == "AMKA" ? Colors.OrangeRed :
+                zone.Field.Contains("date", StringComparison.OrdinalIgnoreCase) ? Colors.SeaGreen :
+                zone.Field.Contains("name", StringComparison.OrdinalIgnoreCase) ? Colors.MediumPurple : Colors.DodgerBlue;
+            var visual = new Border
+            {
+                BorderBrush = new SolidColorBrush(color),
+                BorderThickness = new Thickness(2),
+                Background = new SolidColorBrush(Color.FromArgb(38, color.R, color.G, color.B)),
+                Child = new TextBlock
+                {
+                    Text = zone.Field,
+                    FontSize = 11,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = new SolidColorBrush(color),
+                    Margin = new Thickness(3),
+                    VerticalAlignment = VerticalAlignment.Top
+                }
+            };
+            Canvas.SetLeft(visual, page.Left + zone.X * page.Width);
+            Canvas.SetTop(visual, page.Top + zone.Y * page.Height);
+            visual.Width = zone.Width * page.Width;
+            visual.Height = zone.Height * page.Height;
+            _overlay.Children.Add(visual);
+        }
+    }
+
+    private void UndoLastZone()
+    {
+        if (_zones.Count == 0) return;
+        _zones.RemoveAt(_zones.Count - 1);
+        RedrawZones();
+        _status.Text = Tr.Loc.TranslateText("Last OCR zone removed.");
+    }
+
+    private void RefreshTemplateList(string? selectName = null)
+    {
+        var names = OcrTemplateStore.LoadAll().Select(item => item.Name).OrderBy(name => name).ToArray();
+        _templateBox.ItemsSource = names;
+        if (!string.IsNullOrWhiteSpace(selectName))
+            _templateBox.SelectedItem = names.FirstOrDefault(name => string.Equals(name, selectName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void LoadSelectedTemplate()
+    {
+        if (_templateBox.SelectedItem is not string name)
+        {
+            _status.Text = Tr.Loc.TranslateText("Select a saved template first.");
+            return;
+        }
+        var template = OcrTemplateStore.LoadAll().FirstOrDefault(item =>
+            string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (template is null) return;
+        _zones.Clear();
+        _zones.AddRange(template.Zones);
+        _templateName.Text = template.Name;
+        RedrawZones();
+        _status.Text = string.Format(Tr.Loc.TranslateText("Loaded template with {0} OCR zones."), _zones.Count);
+    }
+
+    private void SaveTemplate()
+    {
+        var name = _templateName.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            _status.Text = Tr.Loc.TranslateText("Enter a name for this OCR template.");
+            return;
+        }
+        if (_zones.Count == 0)
+        {
+            _status.Text = Tr.Loc.TranslateText("Draw at least one OCR zone before saving.");
+            return;
+        }
+        try
+        {
+            OcrTemplateStore.Save(new OcrTemplate(name, _zones.ToList()));
+            RefreshTemplateList(name);
+            _status.Text = string.Format(Tr.Loc.TranslateText("Saved template {0} with {1} OCR zones locally."), name, _zones.Count);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"{Tr.Loc.TranslateText("Could not save OCR template")}: {ex.GetBaseException().Message}";
+        }
+    }
+}
