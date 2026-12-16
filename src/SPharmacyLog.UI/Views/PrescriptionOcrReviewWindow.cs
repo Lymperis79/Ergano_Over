@@ -166,8 +166,16 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private static IBrush Brush(string key) =>
         Application.Current?.Resources[key] as IBrush ?? Brushes.Transparent;
 
-    private static string PageLabel(LocalPrescriptionOcrService.PageResult page) =>
-        $"Page {page.PageNumber}  |  {page.PrescriptionNumber ?? "No number"}  |  {page.CustomerName ?? "Customer not detected"}";
+    private static string PageLabel(LocalPrescriptionOcrService.PageResult page)
+    {
+        var number = string.IsNullOrWhiteSpace(page.PrescriptionNumber)
+            ? Tr.Loc.TranslateText("No number")
+            : page.PrescriptionNumber;
+        var name = string.IsNullOrWhiteSpace(page.CustomerName)
+            ? Tr.Loc.TranslateText("Customer not detected")
+            : page.CustomerName;
+        return $"{Tr.Loc.TranslateText("Page")} {page.PageNumber}  |  {number}  |  {name}";
+    }
 
     private async Task LoadCustomersAsync()
     {
