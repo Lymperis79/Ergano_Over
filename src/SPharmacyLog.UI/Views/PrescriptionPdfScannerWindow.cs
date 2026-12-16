@@ -15,11 +15,11 @@ namespace SPharmacyLog.UI.Views;
 public sealed class PrescriptionPdfScannerWindow : Window
 {
     private readonly Image pageImage = new() { Stretch = Stretch.Uniform };
-    private readonly TextBlock fileLabel = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock pageLabel = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock statusLabel = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Button previousButton = new() { Content = "Previous page", MinWidth = 110 };
-    private readonly Button nextButton = new() { Content = "Next page", MinWidth = 110 };
+    private readonly TextBlock fileLabel = new() { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#1F2937")) };
+    private readonly TextBlock pageLabel = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Color.Parse("#1F2937")) };
+    private readonly TextBlock statusLabel = new() { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#334155")) };
+    private readonly Button previousButton = new() { Content = "Previous page", MinWidth = 110, MinHeight = 40, Background = new SolidColorBrush(Color.Parse("#E2E8F0")), Foreground = new SolidColorBrush(Color.Parse("#1E293B")) };
+    private readonly Button nextButton = new() { Content = "Next page", MinWidth = 110, MinHeight = 40, Background = new SolidColorBrush(Color.Parse("#E2E8F0")), Foreground = new SolidColorBrush(Color.Parse("#1E293B")) };
     private byte[]? pdfBytes;
     private int pageIndex;
     private int pageCount;
@@ -34,13 +34,16 @@ public sealed class PrescriptionPdfScannerWindow : Window
         MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = new SolidColorBrush(Color.Parse("#F4F6F9"));
+        Foreground = new SolidColorBrush(Color.Parse("#1F2937"));
 
         var openButton = new Button
         {
             Content = "Open scanned PDF",
             Classes = { "accent" },
             MinWidth = 150,
-            MinHeight = 38
+            MinHeight = 38,
+            Background = new SolidColorBrush(Color.Parse("#2563EB")),
+            Foreground = Brushes.White
         };
         var header = new StackPanel
         {
@@ -74,8 +77,6 @@ public sealed class PrescriptionPdfScannerWindow : Window
         pageLabel.FontWeight = FontWeight.Bold;
         pageLabel.MinWidth = 105;
         pageLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        previousButton.MinHeight = 40;
-        nextButton.MinHeight = 40;
 
         var root = new Grid
         {
