@@ -8,7 +8,7 @@ namespace SPharmacyLog.UI.Services;
 /// Locates the stable prescription barcode without OCR. Its normalized centre is
 /// used as an image anchor to compensate for small page shifts between scans.
 /// </summary>
-public sealed record PrescriptionBarcodeResult(string RawValue, string? PrescriptionNumber, OcrBarcodeAnchor Anchor);
+public sealed record PrescriptionBarcodeResult(string RawValue, string? PrescriptionNumber, OcrBarcodeAnchor? Anchor);
 
 public static class PrescriptionBarcodeLocator
 {
@@ -49,16 +49,19 @@ public static class PrescriptionBarcodeLocator
                 }
             };
             var result = reader.Decode(source);
-            var points = result?.ResultPoints;
-            if (result is null || points is null || points.Length == 0) return null;
-
-            var minX = points.Min(point => point.X);
-            var maxX = points.Max(point => point.X);
-            var minY = points.Min(point => point.Y);
-            var maxY = points.Max(point => point.Y);
-            var anchor = new OcrBarcodeAnchor(
-                Math.Clamp(((minX + maxX) / 2d) / bitmap.Width, 0d, 1d),
-                Math.Clamp(((minY + maxY) / 2d) / bitmap.Height, 0d, 1d));
+            if (result is null) return null;
+            var points = result.ResultPoints;
+            OcrBarcodeAnchor? anchor = null;
+            if (points is { Length: > 0 })
+            {
+                var minX = points.Min(point => point.X);
+                var maxX = points.Max(point => point.X);
+                var minY = points.Min(point => point.Y);
+                var maxY = points.Max(point => point.Y);
+                anchor = new OcrBarcodeAnchor(
+                    Math.Clamp(((minX + maxX) / 2d) / bitmap.Width, 0d, 1d),
+                    Math.Clamp(((minY + maxY) / 2d) / bitmap.Height, 0d, 1d));
+            }
             var rawValue = result.Text?.Trim() ?? "";
             var digits = System.Text.RegularExpressions.Regex.Matches(rawValue, @"\d{12,20}")
                 .Select(match => match.Value)
