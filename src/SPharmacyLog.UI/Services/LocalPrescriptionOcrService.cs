@@ -102,9 +102,8 @@ public static class LocalPrescriptionOcrService
                 // or the shift is implausibly large, retain the original template.
                 var barcodeAligned = false;
                 var barcodeRead = PrescriptionBarcodeLocator.Read(png);
-                if (activeTemplate.BarcodeAnchor is { } savedAnchor && barcodeRead is { } decodedBarcode)
+                if (activeTemplate.BarcodeAnchor is { } savedAnchor && barcodeRead?.Anchor is { } detectedAnchor)
                 {
-                    var detectedAnchor = decodedBarcode.Anchor;
                     var dx = detectedAnchor.X - savedAnchor.X;
                     var dy = detectedAnchor.Y - savedAnchor.Y;
                     if (Math.Abs(dx) <= 0.20 && Math.Abs(dy) <= 0.20)
