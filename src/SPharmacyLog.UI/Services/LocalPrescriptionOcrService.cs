@@ -298,16 +298,23 @@ public static class LocalPrescriptionOcrService
 
     private static string? ReadGreekLabeledValue(string text, string label)
     {
-        // Accept common OCR punctuation variants, but require the Greek field
-        // label so headings, addresses and other nearby text cannot become a name.
-        var pattern = $@"(?im)^\s*{Regex.Escape(label)}\s*[:：;.-]?\s*(?<value>[^\r\n]+)";
-        var match = Regex.Match(text, pattern);
-        if (!match.Success) return null;
+        // Process one OCR line at a time. This avoids multiline-regex whitespace
+        // crossing line boundaries and missing otherwise clearly readable labels.
+        foreach (var rawLine in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            var labelIndex = line.IndexOf(label, StringComparison.OrdinalIgnoreCase);
+            if (labelIndex < 0) continue;
 
-        var value = match.Groups["value"].Value.Trim();
-        value = Regex.Replace(value, @"\s{2,}", " ");
-        value = Regex.Replace(value, @"\s*[|]\s*.*$", "").Trim();
-        return value.Length > 1 ? value : null;
+            // Take only text after the actual label, never unrelated text before it.
+            var value = line[(labelIndex + label.Length)..].Trim();
+            value = value.TrimStart(' ', ':', '：', ';', '.', '-', '|', '_');
+            value = Regex.Replace(value, @"\s+", " ");
+            value = Regex.Replace(value, @"\s*[|]\s*.*$", "").Trim();
+            if (value.Length > 1) return value;
+        }
+
+        return null;
     }
 
     private static string? ReadZone(string text, string field)
