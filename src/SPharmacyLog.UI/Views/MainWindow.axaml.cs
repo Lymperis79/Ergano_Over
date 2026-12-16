@@ -108,6 +108,7 @@ public partial class MainWindow : Window
     private const string MenuDatabaseSynchronization = "DatabaseSynchronization";
     private const string MenuUsers = "Users";
     private const string MenuDatabaseBackup = "DatabaseBackup";
+    private const string MenuAutomation = "Automation";
     private static IBrush ThemeBrush(string key) => Application.Current?.Resources[key] as IBrush ?? Brushes.Transparent;
 
     private static readonly (string Key, string LabelKey)[] ConfigurableMenus =
@@ -128,7 +129,8 @@ public partial class MainWindow : Window
         (MenuApplicationSettings, "Navigation.ApplicationSettings"),
         (MenuDatabaseSynchronization, "Database synchronization"),
         (MenuDatabaseBackup, "Database Backup"),
-        (MenuUsers, "Navigation.Users")
+        (MenuUsers, "Navigation.Users"),
+        (MenuAutomation, "Navigation.Automation")
     };
     private static readonly string[] WorkspaceMenuKeys =
     {
@@ -221,7 +223,8 @@ public partial class MainWindow : Window
                      item.Key != MenuApplicationSettings &&
                      item.Key != MenuDatabaseSynchronization &&
                      item.Key != MenuDatabaseBackup &&
-                     item.Key != MenuUsers))
+                     item.Key != MenuUsers &&
+                     item.Key != MenuAutomation))
         {
             if (!CanAccessMenu(item.Key)) continue;
             Action action = item.Key switch
@@ -269,7 +272,7 @@ public partial class MainWindow : Window
         var hasAdministrativeAccess = viewModel.User.Role == PharmacyRole.Admin ||
             CanAccessMenu(MenuCompanySettings) || CanAccessMenu(MenuWeatherSettings) ||
             CanAccessMenu(MenuApplicationSettings) || CanAccessMenu(MenuDatabaseSynchronization) ||
-            CanAccessMenu(MenuDatabaseBackup) || CanAccessMenu(MenuUsers);
+            CanAccessMenu(MenuDatabaseBackup) || CanAccessMenu(MenuUsers) || CanAccessMenu(MenuAutomation);
         if (hasAdministrativeAccess)
         {
             NavigationPanel.Children.Add(new TextBlock
@@ -282,6 +285,8 @@ public partial class MainWindow : Window
             });
             if (CanAccessMenu(MenuUsers))
                 AddNavigationButton("Navigation.Users", () => _ = ShowUsersAsync(), "♟");
+            if (CanAccessMenu(MenuAutomation))
+                AddNavigationButton("Navigation.Automation", OpenAutomationWorkspace, "⚡");
             if (CanAccessMenu(MenuCompanySettings)) AddNavigationButton("Company settings", OpenCompanySettings, "▣");
             if (CanAccessMenu(MenuWeatherSettings)) AddNavigationButton("Weather settings", OpenWeatherSettings, "☼");
             if (CanAccessMenu(MenuApplicationSettings)) AddNavigationButton("Navigation.ApplicationSettings", OpenApplicationSettings, "⚙");
@@ -5422,16 +5427,9 @@ public partial class MainWindow : Window
         };
         var notes = new TextBox { Text = existing?.Notes ?? "", PlaceholderText = "Notes", MinHeight = 70, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
         var subscriptionStatus = CreateSubscriptionStatusSelector(existing?.Status ?? SubscriptionStatus.Active);
-        var previewPdf = new Button
-        {
-            Content = Tr.Loc.TranslateText("Preview scanned PDF"),
-            MinHeight = 36,
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
         var form = new StackPanel { Spacing = 7, Margin = new Thickness(16), Children =
         {
             new TextBlock { Text = isEdit ? "EDIT PRESCRIPTION" : "ADD PRESCRIPTION", FontSize = 19, FontWeight = FontWeight.Bold },
-            previewPdf,
             new TextBlock { Text = "Prescription No" }, title,
             new TextBlock { Text = "Start date" }, start,
             new TextBlock { Text = "Expiry date" }, expiry,
@@ -5443,11 +5441,6 @@ public partial class MainWindow : Window
         var save = new Button { Content = "Save", Classes = { "accent" }, MinWidth = 110 };
         var cancel = new Button { Content = "Cancel", MinWidth = 100 };
         var dialog = CreateActivityEditorWindow(isEdit ? "Edit prescription" : "Add prescription", form, status, save, cancel, 540, 620);
-        previewPdf.Click += async (_, _) =>
-        {
-            var scanner = new PrescriptionPdfScannerWindow();
-            await scanner.ShowDialog(dialog);
-        };
         cancel.Click += (_, _) => dialog.Close();
         save.Click += async (_, _) =>
         {
@@ -6725,6 +6718,53 @@ public partial class MainWindow : Window
         };
         AttachDialogLocalization(dialog);
         await dialog.ShowDialog(this);
+    }
+
+    private void OpenAutomationWorkspace()
+    {
+        if (!CanAccessMenu(MenuAutomation)) { ShowNoMenuAccess(); return; }
+        showingExpiryCalendar = false;
+        activeNavigationKey = MenuAutomation;
+        UpdateActiveNavigationVisual();
+
+        var content = new StackPanel { Margin = new Thickness(22), Spacing = 16 };
+        content.Children.Add(new TextBlock
+        {
+            Text = Tr.Loc.TranslateText("Automation"),
+            FontSize = 24,
+            FontWeight = FontWeight.Bold
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = Tr.Loc.TranslateText("Automation.Intro"),
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = ThemeBrush("SecondaryForegroundBrush")
+        });
+        content.Children.Add(CreateAutomationSection("Automation.BatchTitle", "Automation.BatchDescription"));
+        content.Children.Add(CreateAutomationSection("Automation.TestTitle", "Automation.TestDescription"));
+        content.Children.Add(CreateAutomationSection("Automation.TemplateTitle", "Automation.TemplateDescription"));
+        pageHost.Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    private Control CreateAutomationSection(string titleKey, string descriptionKey)
+    {
+        return new Border
+        {
+            Background = ThemeBrush("PanelBrush"),
+            BorderBrush = ThemeBrush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    new TextBlock { Text = Tr.Loc.TranslateText(titleKey), FontSize = 16, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = Tr.Loc.TranslateText(descriptionKey), TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") }
+                }
+            }
+        };
     }
 
     private void OpenMedicineManagement()
