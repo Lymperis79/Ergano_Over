@@ -245,12 +245,13 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private void RefreshCustomerChoices()
     {
         var query = NormalizeName(customerSearch.Text ?? "");
+        var queryDigits = Digits(query);
         var filtered = string.IsNullOrWhiteSpace(query)
             ? customers
             : customers.Where(customer =>
                 NormalizeName(customer.FullName).Contains(query, StringComparison.Ordinal) ||
                 NormalizeName(customer.CustomerNumber).Contains(query, StringComparison.Ordinal) ||
-                Digits(customer.Amka ?? "").Contains(Digits(query), StringComparison.Ordinal)).ToList();
+                (queryDigits.Length > 0 && Digits(customer.Amka ?? "").Contains(queryDigits, StringComparison.Ordinal))).ToList();
         var selectedId = (customerBox.SelectedItem as CustomerChoice)?.Customer.Id;
         visibleChoices = filtered.Select(customer => new CustomerChoice(customer)).ToList();
         updatingCustomerChoices = true;
