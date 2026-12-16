@@ -6736,7 +6736,7 @@ public partial class MainWindow : Window
         });
         content.Children.Add(new TextBlock
         {
-            Text = Tr.Loc.TranslateText("Automation.Intro"),
+            Text = Tr.Loc["Automation.Intro"],
             TextWrapping = TextWrapping.Wrap,
             Foreground = ThemeBrush("SecondaryForegroundBrush")
         });
@@ -6746,7 +6746,7 @@ public partial class MainWindow : Window
         var permissions = new StackPanel { Spacing = 10 };
         permissions.Children.Add(new TextBlock
         {
-            Text = Tr.Loc.TranslateText("Automation.PermissionsDescription"),
+            Text = Tr.Loc["Automation.PermissionsDescription"],
             TextWrapping = TextWrapping.Wrap,
             Foreground = ThemeBrush("SecondaryForegroundBrush")
         });
@@ -6754,7 +6754,7 @@ public partial class MainWindow : Window
         {
             var manageAccess = new Button
             {
-                Content = Tr.Loc.TranslateText("Automation.ManageAccess"),
+                Content = Tr.Loc["Automation.ManageAccess"],
                 MinWidth = 190,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
@@ -6799,8 +6799,8 @@ public partial class MainWindow : Window
                 Spacing = 6,
                 Children =
                 {
-                    new TextBlock { Text = Tr.Loc.TranslateText(titleKey), FontSize = 16, FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = Tr.Loc.TranslateText(descriptionKey), TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") }
+                    new TextBlock { Text = Tr.Loc[titleKey], FontSize = 16, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = Tr.Loc[descriptionKey], TextWrapping = TextWrapping.Wrap, Foreground = ThemeBrush("SecondaryForegroundBrush") }
                 }
             }
         };
