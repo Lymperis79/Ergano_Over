@@ -206,17 +206,17 @@ public static class LocalPrescriptionOcrService
             return match.Success ? match.Groups[1].Value : null;
         }).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
-        var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\\d)(\\d{1,2})\\s*/\\s*(\\d{1,2})(?!\\d)"))
+        var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})(?!\d)"))
             .Where(match => match.Success)
             .Select(match => $"{match.Groups[1].Value}/{match.Groups[2].Value}")
             .FirstOrDefault();
 
         var labeledName = lines.FirstOrDefault(line => line.StartsWith("Customer name:", StringComparison.OrdinalIgnoreCase));
         var customerName = labeledName is not null
-            ? Regex.Replace(labeledName, @"^Customer name:\\s*", "", RegexOptions.IgnoreCase)
+            ? Regex.Replace(labeledName, @"^Customer name:\s*", "", RegexOptions.IgnoreCase)
             : lines.FirstOrDefault(line =>
                 line.Any(char.IsLetter) &&
-                !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\\d{2}[./-]\\d{2}[./-]\\d{2,4})", RegexOptions.IgnoreCase) &&
+                !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\\d{2}[./-]\\d{2,4})", RegexOptions.IgnoreCase) &&
                 line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2);
 
         return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence);
@@ -224,10 +224,10 @@ public static class LocalPrescriptionOcrService
 
     private static DateOnly? ReadLabeledDate(string text, string label)
     {
-        var line = text.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries)
+        var line = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .FirstOrDefault(value => value.StartsWith(label + ":", StringComparison.OrdinalIgnoreCase));
         if (line is null) return null;
-        var match = Regex.Match(line, @"(?<!\\d)(\\d{1,2})[./-](\\d{1,2})[./-](\\d{2,4})(?!\\d)");
+        var match = Regex.Match(line, @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)");
         return match.Success ? ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value) : null;
     }
 
