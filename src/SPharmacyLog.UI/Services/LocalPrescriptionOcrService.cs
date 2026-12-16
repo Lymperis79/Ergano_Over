@@ -323,7 +323,22 @@ public static class LocalPrescriptionOcrService
         var start = text.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
         if (start < 0) return null;
         start += marker.Length;
-        var next = text.IndexOf("[", start, StringComparison.Ordinal);
+
+        // OCR content can itself contain square brackets (for example
+        // "[στοιχεια ΑΣΘΕΝΗ -"). Stop only at one of our exact zone headers,
+        // never at an arbitrary '[' found inside recognized document text.
+        var next = new[]
+        {
+            "[Prescription number area]",
+            "[Customer details area]",
+            "[Validity dates area]"
+        }
+        .Where(candidate => !candidate.Equals(marker, StringComparison.OrdinalIgnoreCase))
+        .Select(candidate => text.IndexOf(candidate, start, StringComparison.OrdinalIgnoreCase))
+        .Where(position => position >= 0)
+        .DefaultIfEmpty(-1)
+        .Min();
+
         return (next < 0 ? text[start..] : text[start..next]).Trim();
     }
 
