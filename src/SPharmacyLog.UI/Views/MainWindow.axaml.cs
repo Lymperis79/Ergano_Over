@@ -6775,7 +6775,7 @@ public partial class MainWindow : Window
         };
         selectPdf.Click += async (_, _) =>
         {
-            var scanner = new PrescriptionPdfScannerWindow();
+            var scanner = new PrescriptionPdfScannerWindow(viewModel.User.Username);
             await scanner.ShowDialog(this);
         };
         content.Children.Add(selectPdf);
