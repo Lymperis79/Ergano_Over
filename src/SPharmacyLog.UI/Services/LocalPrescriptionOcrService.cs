@@ -302,7 +302,7 @@ public static class LocalPrescriptionOcrService
             ? Regex.Replace(labeledName, @"^Customer name:\s*", "", RegexOptions.IgnoreCase)
             : lines.FirstOrDefault(line =>
                 line.Any(char.IsLetter) &&
-                !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\\d{2}[./-]\\d{2,4})", RegexOptions.IgnoreCase) &&
+                !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\d{2}[./-]\d{2,4})", RegexOptions.IgnoreCase) &&
                 line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2);
 
         return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence);
