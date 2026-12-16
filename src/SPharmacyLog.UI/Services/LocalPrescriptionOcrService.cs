@@ -83,6 +83,11 @@ public static class LocalPrescriptionOcrService
 
                 var png = await Task.Run(() =>
                 {
+                    // The PDF renderer is Windows-only; keep the platform guard
+                    // inside the delegate so CA1416 can verify this call site.
+                    if (!OperatingSystem.IsWindows())
+                        throw new PlatformNotSupportedException("Local PDF OCR is currently supported on Windows only.");
+
                     using var output = new MemoryStream();
                     Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 300));
                     return output.ToArray();
@@ -245,15 +250,15 @@ public static class LocalPrescriptionOcrService
 
     private static PageResult Extract(int pageNumber, string text)
     {
-        var normalized = text.Replace('\\u00A0', ' ');
+        var normalized = text.Replace('\u00A0', ' ');
         var customerArea = ReadZone(normalized, "Customer details area") ?? "";
         var datesArea = ReadZone(normalized, "Validity dates area") ?? "";
         var numberArea = ReadZone(normalized, "Prescription number area") ?? "";
 
         // The printed prescription number is numeric. Join OCR-separated digit
         // groups and ignore stray Greek characters (for example a trailing beta).
-        var numberCandidates = Regex.Matches(numberArea, @"(?<!\\d)(?:\\d[ \\t]*){12,20}(?!\\d)")
-            .Select(match => Regex.Replace(match.Value, @"\\D", ""))
+        var numberCandidates = Regex.Matches(numberArea, @"(?<!\d)(?:\d[ \t]*){12,20}(?!\d)")
+            .Select(match => Regex.Replace(match.Value, @"\D", ""))
             .Where(value => value.Length >= 12 && value.Length <= 20)
             .OrderByDescending(value => value.Length)
             .ToArray();
@@ -269,21 +274,21 @@ public static class LocalPrescriptionOcrService
 
         // AMKA is read only from the customer box. Preserve the strict 11-digit
         // check so uncertain OCR is not silently converted into a wrong identity.
-        var amka = Regex.Matches(customerArea, @"(?<!\\d)(\\d[ \\-]?){10}\\d(?!\\d)")
-            .Select(match => Regex.Replace(match.Value, @"\\D", ""))
+        var amka = Regex.Matches(customerArea, @"(?<!\d)(\d[ \-]?){10}\d(?!\d)")
+            .Select(match => Regex.Replace(match.Value, @"\D", ""))
             .FirstOrDefault(value => value.Length == 11);
 
-        var datePattern = @"(?<!\\d)(\\d{1,2})[./-](\\d{1,2})[./-](\\d{2,4})(?!\\d)";
+        var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
         var zoneDates = Regex.Matches(datesArea, datePattern)
             .Select(match => ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value))
             .Where(date => date.HasValue).Select(date => date!.Value).Distinct().ToArray();
         DateOnly? start = zoneDates.Length >= 1 ? zoneDates[0] : null;
         DateOnly? expiry = zoneDates.Length >= 2 ? zoneDates[1] : null;
 
-        var lines = normalized.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => Regex.Replace(line.Trim(), @"\\s{2,}", " "))
+        var lines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => Regex.Replace(line.Trim(), @"\s{2,}", " "))
             .Where(line => line.Length > 2).ToArray();
-        var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\\d)(\\d{1,2})\\s*/\\s*(\\d{1,2})(?!\\d)"))
+        var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})(?!\d)"))
             .Where(match => match.Success)
             .Select(match => $"{match.Groups[1].Value}/{match.Groups[2].Value}")
             .FirstOrDefault();
@@ -295,13 +300,13 @@ public static class LocalPrescriptionOcrService
     {
         // Accept common OCR punctuation variants, but require the Greek field
         // label so headings, addresses and other nearby text cannot become a name.
-        var pattern = $@"(?im)^\\s*{Regex.Escape(label)}\\s*[:：;.-]?\\s*(?<value>[^\\r\\n]+)";
+        var pattern = $@"(?im)^\s*{Regex.Escape(label)}\s*[:：;.-]?\s*(?<value>[^\r\n]+)";
         var match = Regex.Match(text, pattern);
         if (!match.Success) return null;
 
         var value = match.Groups["value"].Value.Trim();
-        value = Regex.Replace(value, @"\\s{2,}", " ");
-        value = Regex.Replace(value, @"\\s*[|]\\s*.*$", "").Trim();
+        value = Regex.Replace(value, @"\s{2,}", " ");
+        value = Regex.Replace(value, @"\s*[|]\s*.*$", "").Trim();
         return value.Length > 1 ? value : null;
     }
 
