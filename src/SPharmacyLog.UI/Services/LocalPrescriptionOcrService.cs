@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using PDFtoImage;
 using SkiaSharp;
+using SPharmacyLog.UI.Localization;
 
 namespace SPharmacyLog.UI.Services;
 
