@@ -5,62 +5,84 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using PDFtoImage;
+using SPharmacyLog.UI.Services;
+using SPharmacyLog.UI.Localization;
 
 namespace SPharmacyLog.UI.Views;
 
-/// <summary>
-/// First-stage PDF scanner workspace: imports scanned PDF files and previews
-/// each page locally. OCR and field extraction are added in the next stage.
-/// </summary>
+/// <summary>Local multi-page PDF preview and on-device prescription OCR review.</summary>
 public sealed class PrescriptionPdfScannerWindow : Window
 {
     private readonly Image pageImage = new() { Stretch = Stretch.Uniform };
-    private readonly TextBlock fileLabel = new() { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#1F2937")) };
-    private readonly TextBlock pageLabel = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Color.Parse("#1F2937")) };
-    private readonly TextBlock statusLabel = new() { TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#334155")) };
-    private readonly Button previousButton = new() { Content = "Previous page", MinWidth = 110, MinHeight = 40, Background = new SolidColorBrush(Color.Parse("#E2E8F0")), Foreground = new SolidColorBrush(Color.Parse("#1E293B")) };
-    private readonly Button nextButton = new() { Content = "Next page", MinWidth = 110, MinHeight = 40, Background = new SolidColorBrush(Color.Parse("#E2E8F0")), Foreground = new SolidColorBrush(Color.Parse("#1E293B")) };
+    private readonly TextBlock fileLabel = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock pageLabel = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Bold };
+    private readonly TextBlock statusLabel = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button previousButton;
+    private readonly Button nextButton;
+    private readonly Button ocrButton;
+    private readonly TextBox ocrResults = new()
+    {
+        AcceptsReturn = true,
+        TextWrapping = TextWrapping.Wrap,
+        IsReadOnly = true,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        MinHeight = 120
+    };
     private byte[]? pdfBytes;
     private int pageIndex;
     private int pageCount;
     private Bitmap? currentPreview;
 
+    private static IBrush ResourceBrush(string key, IBrush fallback) =>
+        Application.Current?.Resources[key] as IBrush ?? fallback;
+
     public PrescriptionPdfScannerWindow()
     {
-        Title = "Prescription PDF scanner";
-        Width = 1050;
-        Height = 760;
-        MinWidth = 760;
-        MinHeight = 560;
+        Title = Tr.Loc.TranslateText("Prescription PDF scanner");
+        Width = 1120;
+        Height = 850;
+        MinWidth = 780;
+        MinHeight = 650;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.Parse("#F4F6F9"));
-        Foreground = new SolidColorBrush(Color.Parse("#1F2937"));
+
+        // Reuse the shared mutable PharmaPoint brushes. Appearance changes therefore
+        // update this window too, rather than forcing a separate colour scheme.
+        Background = ResourceBrush("WindowBrush", Brushes.Transparent);
+        Foreground = ResourceBrush("ForegroundBrush", Brushes.Black);
 
         var openButton = new Button
         {
-            Content = "Open scanned PDF",
+            Content = Tr.Loc.TranslateText("Open scanned PDF"),
             Classes = { "accent" },
             MinWidth = 150,
-            MinHeight = 38,
-            Background = new SolidColorBrush(Color.Parse("#2563EB")),
-            Foreground = Brushes.White
+            MinHeight = 38
         };
+        ocrButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Run local OCR on all pages"),
+            MinWidth = 220,
+            MinHeight = 38,
+            IsEnabled = false
+        };
+        previousButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Previous page"),
+            MinWidth = 110,
+            MinHeight = 40
+        };
+        nextButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Next page"),
+            MinWidth = 110,
+            MinHeight = 40
+        };
+
         var header = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
+            Spacing = 10,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { openButton, fileLabel }
-        };
-
-        var previewBorder = new Border
-        {
-            Background = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.Parse("#CBD5E1")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12),
-            Child = pageImage
+            Children = { openButton, ocrButton, fileLabel }
         };
 
         var navigation = new StackPanel
@@ -71,17 +93,41 @@ public sealed class PrescriptionPdfScannerWindow : Window
             Spacing = 12,
             Children = { previousButton, pageLabel, nextButton }
         };
-
-        // Keep navigation above the document preview so it remains visible
-        // even when the preview fills most of the window.
-        pageLabel.FontWeight = FontWeight.Bold;
-        pageLabel.MinWidth = 105;
+        pageLabel.MinWidth = 110;
         pageLabel.HorizontalAlignment = HorizontalAlignment.Center;
+
+        var previewBorder = new Border
+        {
+            Background = ResourceBrush("PanelBrush", Brushes.Transparent),
+            BorderBrush = ResourceBrush("LineBrush", Brushes.Gray),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12),
+            Child = pageImage
+        };
+
+        var resultPanel = new Border
+        {
+            Background = ResourceBrush("PanelBrush", Brushes.Transparent),
+            BorderBrush = ResourceBrush("LineBrush", Brushes.Gray),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    new TextBlock { Text = Tr.Loc.TranslateText("OCR results — review before saving"), FontWeight = FontWeight.SemiBold },
+                    ocrResults
+                }
+            }
+        };
 
         var root = new Grid
         {
-            RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"),
-            RowSpacing = 12,
+            RowDefinitions = new RowDefinitions("Auto,Auto,*,190,Auto"),
+            RowSpacing = 10,
             Margin = new Thickness(18)
         };
         root.Children.Add(header);
@@ -89,11 +135,14 @@ public sealed class PrescriptionPdfScannerWindow : Window
         root.Children.Add(navigation);
         Grid.SetRow(previewBorder, 2);
         root.Children.Add(previewBorder);
-        Grid.SetRow(statusLabel, 3);
+        Grid.SetRow(resultPanel, 3);
+        root.Children.Add(resultPanel);
+        Grid.SetRow(statusLabel, 4);
         root.Children.Add(statusLabel);
         Content = root;
 
         openButton.Click += async (_, _) => await OpenPdfAsync();
+        ocrButton.Click += async (_, _) => await RunOcrAsync();
         previousButton.Click += async (_, _) => await ShowPageAsync(pageIndex - 1);
         nextButton.Click += async (_, _) => await ShowPageAsync(pageIndex + 1);
         UpdateNavigation();
@@ -107,12 +156,9 @@ public sealed class PrescriptionPdfScannerWindow : Window
         {
             var selected = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Select a scanned prescription PDF",
+                Title = Tr.Loc.TranslateText("Select a scanned prescription PDF"),
                 AllowMultiple = false,
-                FileTypeFilter = new[]
-                {
-                    new FilePickerFileType("PDF documents") { Patterns = new[] { "*.pdf" } }
-                }
+                FileTypeFilter = new[] { new FilePickerFileType("PDF documents") { Patterns = new[] { "*.pdf" } } }
             });
 
             var file = selected.FirstOrDefault();
@@ -122,64 +168,81 @@ public sealed class PrescriptionPdfScannerWindow : Window
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory);
             var candidate = memory.ToArray();
-            if (candidate.Length == 0)
-                throw new InvalidDataException("The selected PDF is empty.");
-
+            if (candidate.Length == 0) throw new InvalidDataException("The selected PDF is empty.");
             if (!OperatingSystem.IsWindows())
                 throw new PlatformNotSupportedException("PDF preview is currently supported on Windows only.");
 
             var count = await Task.Run(() => Conversion.GetPageCount(candidate));
-            if (count < 1)
-                throw new InvalidDataException("The selected PDF does not contain any pages.");
+            if (count < 1) throw new InvalidDataException("The selected PDF does not contain any pages.");
 
             pdfBytes = candidate;
             pageCount = count;
             pageIndex = 0;
             fileLabel.Text = file.Name;
-            statusLabel.Text = "PDF loaded locally. OCR and automatic field extraction will be added in the next stage.";
+            ocrResults.Text = "";
+            ocrButton.IsEnabled = true;
+            statusLabel.Text = Tr.Loc.TranslateText("PDF loaded locally. You can navigate all pages or run OCR on the complete document.");
             await ShowPageAsync(0);
         }
         catch (Exception ex)
         {
-            statusLabel.Text = $"Could not open PDF: {ex.GetBaseException().Message}";
+            statusLabel.Text = $"{Tr.Loc.TranslateText("Could not open PDF")}: {ex.GetBaseException().Message}";
         }
     }
 
     private async Task ShowPageAsync(int index)
     {
         if (pdfBytes is null || index < 0 || index >= pageCount) return;
-
         previousButton.IsEnabled = false;
         nextButton.IsEnabled = false;
-        statusLabel.Text = "Rendering page…";
+        statusLabel.Text = Tr.Loc.TranslateText("Rendering page…");
         try
         {
             if (!OperatingSystem.IsWindows())
                 throw new PlatformNotSupportedException("PDF preview is currently supported on Windows only.");
-
             var png = await Task.Run(() =>
             {
                 using var output = new MemoryStream();
                 Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 144));
                 return output.ToArray();
             });
-
             using var imageStream = new MemoryStream(png);
             var replacement = new Bitmap(imageStream);
             var previous = currentPreview;
             currentPreview = replacement;
             pageImage.Source = replacement;
             previous?.Dispose();
-
             pageIndex = index;
-            statusLabel.Text = "Preview only — no prescription data has been read or saved.";
+            statusLabel.Text = Tr.Loc.TranslateText("Preview only — no prescription data has been saved.");
         }
         catch (Exception ex)
         {
-            statusLabel.Text = $"Could not render page {index + 1}: {ex.GetBaseException().Message}";
+            statusLabel.Text = $"{Tr.Loc.TranslateText("Could not render page")} {index + 1}: {ex.GetBaseException().Message}";
+        }
+        finally { UpdateNavigation(); }
+    }
+
+    private async Task RunOcrAsync()
+    {
+        if (pdfBytes is null || pageCount == 0) return;
+        ocrButton.IsEnabled = false;
+        previousButton.IsEnabled = false;
+        nextButton.IsEnabled = false;
+        ocrResults.Text = "";
+        try
+        {
+            var progress = new Progress<string>(message => statusLabel.Text = message);
+            var pages = await LocalPrescriptionOcrService.ReadPdfAsync(pdfBytes, pageCount, progress);
+            ocrResults.Text = LocalPrescriptionOcrService.FormatReview(pages);
+            statusLabel.Text = Tr.Loc.TranslateText("Local OCR completed. Check every detected value; nothing has been saved to the database.");
+        }
+        catch (Exception ex)
+        {
+            statusLabel.Text = $"{Tr.Loc.TranslateText("Local OCR could not run")}: {ex.GetBaseException().Message}";
         }
         finally
         {
+            ocrButton.IsEnabled = pdfBytes is not null;
             UpdateNavigation();
         }
     }
@@ -188,6 +251,6 @@ public sealed class PrescriptionPdfScannerWindow : Window
     {
         previousButton.IsEnabled = pdfBytes is not null && pageIndex > 0;
         nextButton.IsEnabled = pdfBytes is not null && pageIndex < pageCount - 1;
-        pageLabel.Text = pageCount > 0 ? $"Page {pageIndex + 1} of {pageCount}" : "No PDF loaded";
+        pageLabel.Text = pageCount > 0 ? $"{Tr.Loc.TranslateText("Page")} {pageIndex + 1} {Tr.Loc.TranslateText("of")} {pageCount}" : Tr.Loc.TranslateText("No PDF loaded");
     }
 }
