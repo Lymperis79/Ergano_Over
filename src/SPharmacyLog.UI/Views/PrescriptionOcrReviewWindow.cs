@@ -33,6 +33,8 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private readonly HashSet<int> importedPages = new();
     private int selectedPageIndex = -1;
     private bool updatingCustomerChoices;
+    private bool loadingPageValues;
+    private readonly Dictionary<int, int?> pageCustomerSelections = new();
 
     public PrescriptionOcrReviewWindow(IReadOnlyList<LocalPrescriptionOcrService.PageResult> pages, string actor)
     {
@@ -48,16 +50,24 @@ public sealed class PrescriptionOcrReviewWindow : Window
         Foreground = Application.Current?.Resources["ForegroundBrush"] as IBrush ?? Brushes.Black;
 
         pageList.SelectionChanged += (_, _) => ShowSelectedPage();
-        customerSearch.TextChanged += (_, _) => RefreshCustomerChoices();
+        customerSearch.TextChanged += (_, _) =>
+        {
+            if (!loadingPageValues) RefreshCustomerChoices();
+        };
         customerName.TextChanged += (_, _) =>
         {
-            if (!string.Equals(customerSearch.Text, customerName.Text, StringComparison.Ordinal))
+            if (!loadingPageValues && !string.Equals(customerSearch.Text, customerName.Text, StringComparison.Ordinal))
                 customerSearch.Text = customerName.Text;
         };
         customerBox.SelectionChanged += (_, _) =>
         {
-            if (!updatingCustomerChoices && customerBox.SelectedItem is CustomerChoice choice)
-                status.Text = $"{Tr.Loc.TranslateText("Selected customer:")} {choice.Customer.FullName} | {choice.Customer.CustomerNumber}";
+            if (updatingCustomerChoices || selectedPageIndex < 0 || selectedPageIndex >= pages.Count)
+                return;
+
+            var selected = customerBox.SelectedItem as CustomerChoice;
+            pageCustomerSelections[pages[selectedPageIndex].PageNumber] = selected?.Customer.Id;
+            if (selected is not null)
+                status.Text = $"{Tr.Loc.TranslateText("Selected customer:")} {selected.Customer.FullName} | {selected.Customer.CustomerNumber}";
         };
         importButton.Click += async (_, _) => await ImportSelectedAsync();
 
@@ -203,44 +213,68 @@ public sealed class PrescriptionOcrReviewWindow : Window
     {
         selectedPageIndex = pageList.SelectedIndex;
         if (selectedPageIndex < 0 || selectedPageIndex >= pages.Count) return;
+
         var page = pages[selectedPageIndex];
-        prescriptionNumber.Text = page.PrescriptionNumber ?? "";
-        barcodeVerification.Text = page.BarcodePrescriptionNumber is null
-            ? Tr.Loc.TranslateText("Barcode not read. Printed OCR number is used when available.")
-            : page.PrescriptionNumberMatchesBarcode is true
-                ? Tr.Loc.TranslateText("Barcode and printed prescription number match.")
-                : page.PrescriptionNumberMatchesBarcode is false
-                    ? $"{Tr.Loc.TranslateText("WARNING: Barcode and printed number differ. The barcode value is selected.")} {Tr.Loc.TranslateText("Printed OCR value:")} {page.PrintedPrescriptionNumber}"
-                    : Tr.Loc.TranslateText("Barcode read successfully. Printed OCR number was not detected; barcode value is selected.");
-        barcodeVerification.Foreground = page.PrescriptionNumberMatchesBarcode is false
-            ? Brushes.OrangeRed
-            : Brush("SecondaryForegroundBrush");
-        customerName.Text = page.CustomerName ?? "";
-        amka.Text = page.Amka ?? "";
-        startDate.SelectedDate = page.StartDate is DateOnly start
-            ? new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue))
-            : null;
-        expiryDate.SelectedDate = page.ExpiryDate is DateOnly expiry
-            ? new DateTimeOffset(expiry.ToDateTime(TimeOnly.MinValue))
-            : null;
-        customerSearch.Text = page.CustomerName ?? "";
-        RefreshCustomerChoices();
-        var match = FindCustomer(page);
-        if (match is not null && visibleChoices.All(choice => choice.Customer.Id != match.Id))
+        loadingPageValues = true;
+        try
         {
-            visibleChoices.Add(new CustomerChoice(match));
-            customerBox.ItemsSource = visibleChoices;
+            prescriptionNumber.Text = page.PrescriptionNumber ?? "";
+            barcodeVerification.Text = page.BarcodePrescriptionNumber is null
+                ? Tr.Loc.TranslateText("Barcode not read. Printed OCR number is used when available.")
+                : page.PrescriptionNumberMatchesBarcode is true
+                    ? Tr.Loc.TranslateText("Barcode and printed prescription number match.")
+                    : page.PrescriptionNumberMatchesBarcode is false
+                        ? $"{Tr.Loc.TranslateText("WARNING: Barcode and printed number differ. The barcode value is selected.")} {Tr.Loc.TranslateText("Printed OCR value:")} {page.PrintedPrescriptionNumber}"
+                        : Tr.Loc.TranslateText("Barcode read successfully. Printed OCR number was not detected; barcode value is selected.");
+            barcodeVerification.Foreground = page.PrescriptionNumberMatchesBarcode is false
+                ? Brushes.OrangeRed
+                : Brush("SecondaryForegroundBrush");
+            customerName.Text = page.CustomerName ?? "";
+            amka.Text = page.Amka ?? "";
+            startDate.SelectedDate = page.StartDate is DateOnly start
+                ? new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue))
+                : null;
+            expiryDate.SelectedDate = page.ExpiryDate is DateOnly expiry
+                ? new DateTimeOffset(expiry.ToDateTime(TimeOnly.MinValue))
+                : null;
+            customerSearch.Text = page.CustomerName ?? "";
+
+            var choices = GetCustomerChoices(customerSearch.Text);
+            var automaticMatch = FindCustomer(page);
+            if (automaticMatch is not null && choices.All(choice => choice.Customer.Id != automaticMatch.Id))
+                choices.Add(new CustomerChoice(automaticMatch));
+
+            // Keep a user's explicit selection for this page, rather than accidentally
+            // carrying the previous page's ComboBox selection across ItemsSource resets.
+            var selectedCustomerId = pageCustomerSelections.TryGetValue(page.PageNumber, out var savedId)
+                ? savedId
+                : automaticMatch?.Id;
+            var selectedChoice = selectedCustomerId.HasValue
+                ? choices.FirstOrDefault(choice => choice.Customer.Id == selectedCustomerId.Value)
+                : null;
+            if (selectedChoice is null && automaticMatch is not null)
+                selectedChoice = choices.FirstOrDefault(choice => choice.Customer.Id == automaticMatch.Id);
+
+            updatingCustomerChoices = true;
+            customerBox.ItemsSource = choices;
+            customerBox.SelectedItem = selectedChoice;
+            updatingCustomerChoices = false;
+            visibleChoices = choices;
+            pageCustomerSelections[page.PageNumber] = selectedChoice?.Customer.Id;
         }
-        updatingCustomerChoices = true;
-        customerBox.SelectedItem = match is null ? null : visibleChoices.FirstOrDefault(choice => choice.Customer.Id == match.Id);
-        updatingCustomerChoices = false;
+        finally
+        {
+            loadingPageValues = false;
+            updatingCustomerChoices = false;
+        }
+
         importButton.IsEnabled = !importedPages.Contains(page.PageNumber);
         importButton.Content = importedPages.Contains(page.PageNumber)
             ? Tr.Loc.TranslateText("Already imported")
             : Tr.Loc.TranslateText("Import prescription");
         status.Text = importedPages.Contains(page.PageNumber)
             ? Tr.Loc.TranslateText("This page has already been imported in this review session.")
-            : match is null
+            : customerBox.SelectedItem is null
                 ? Tr.Loc.TranslateText("No unique customer match. Search and select the correct customer manually.")
                 : Tr.Loc.TranslateText("A customer was matched. Please verify the selection before importing.");
     }
@@ -277,7 +311,30 @@ public sealed class PrescriptionOcrReviewWindow : Window
 
     private void RefreshCustomerChoices()
     {
-        var query = NormalizeName(customerSearch.Text ?? "");
+        if (selectedPageIndex < 0 || selectedPageIndex >= pages.Count) return;
+
+        var pageNumber = pages[selectedPageIndex].PageNumber;
+        var choices = GetCustomerChoices(customerSearch.Text);
+        var selectedId = pageCustomerSelections.TryGetValue(pageNumber, out var savedId) ? savedId : null;
+        if (selectedId.HasValue && choices.All(choice => choice.Customer.Id != selectedId.Value))
+        {
+            var selectedCustomer = customers.FirstOrDefault(customer => customer.Id == selectedId.Value);
+            if (selectedCustomer is not null)
+                choices.Add(new CustomerChoice(selectedCustomer));
+        }
+
+        updatingCustomerChoices = true;
+        customerBox.ItemsSource = choices;
+        customerBox.SelectedItem = selectedId.HasValue
+            ? choices.FirstOrDefault(choice => choice.Customer.Id == selectedId.Value)
+            : null;
+        updatingCustomerChoices = false;
+        visibleChoices = choices;
+    }
+
+    private List<CustomerChoice> GetCustomerChoices(string? searchText)
+    {
+        var query = NormalizeName(searchText ?? "");
         var queryDigits = Digits(query);
         var filtered = string.IsNullOrWhiteSpace(query)
             ? customers
@@ -287,14 +344,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
                 NormalizeName(string.Concat(customer.Surname, " ", customer.FirstName)).Contains(query, StringComparison.Ordinal) ||
                 NormalizeName(customer.CustomerNumber).Contains(query, StringComparison.Ordinal) ||
                 (queryDigits.Length > 0 && Digits(customer.Amka ?? "").Contains(queryDigits, StringComparison.Ordinal))).ToList();
-        var selectedId = (customerBox.SelectedItem as CustomerChoice)?.Customer.Id;
-        visibleChoices = filtered.Select(customer => new CustomerChoice(customer)).ToList();
-        updatingCustomerChoices = true;
-        customerBox.ItemsSource = visibleChoices;
-        customerBox.SelectedItem = selectedId.HasValue
-            ? visibleChoices.FirstOrDefault(choice => choice.Customer.Id == selectedId.Value)
-            : null;
-        updatingCustomerChoices = false;
+        return filtered.Select(customer => new CustomerChoice(customer)).ToList();
     }
 
     private async Task ImportSelectedAsync()
