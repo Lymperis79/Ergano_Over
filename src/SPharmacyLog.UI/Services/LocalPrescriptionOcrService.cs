@@ -96,6 +96,27 @@ public static class LocalPrescriptionOcrService
                 if (manualRotation != 0)
                     png = RotatePng(png, manualRotation);
 
+                // Detect the barcode as an image feature (not OCR), then move the
+                // saved OCR boxes by the same small page offset. If detection fails
+                // or the shift is implausibly large, retain the original template.
+                if (activeTemplate.BarcodeAnchor is { } savedAnchor &&
+                    PrescriptionBarcodeLocator.Detect(png) is { } detectedAnchor)
+                {
+                    var dx = detectedAnchor.X - savedAnchor.X;
+                    var dy = detectedAnchor.Y - savedAnchor.Y;
+                    if (Math.Abs(dx) <= 0.20 && Math.Abs(dy) <= 0.20)
+                    {
+                        activeTemplate = activeTemplate with
+                        {
+                            Zones = selectedZones.Select(zone => zone with
+                            {
+                                X = Math.Clamp(zone.X + dx, 0d, Math.Max(0d, 1d - zone.Width)),
+                                Y = Math.Clamp(zone.Y + dy, 0d, Math.Max(0d, 1d - zone.Height))
+                            }).ToList()
+                        };
+                    }
+                }
+
                 // OCR is deliberately limited to the configured boxes. No full-page
                 // OCR or full-page orientation scan is performed.
                 var zoneText = await ReadZonesAsync(executable, png, activeTemplate, tempFolder, index + 1, cancellationToken);
