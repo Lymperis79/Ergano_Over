@@ -263,7 +263,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
                 Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 144));
                 return output.ToArray();
             });
-            using var imageStream = new MemoryStream(png);
+            var manualRotation = manualRotations.GetValueOrDefault(index + 1);
+            if (manualRotation != 0) png = LocalPrescriptionOcrService.RotatePng(png, manualRotation);
             var correctedRotation = await LocalPrescriptionOcrService.DetectOrientationAsync(png);
             if (correctedRotation != 0) png = LocalPrescriptionOcrService.RotatePng(png, correctedRotation);
             var replacement = new Bitmap(new MemoryStream(png));
@@ -336,6 +337,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
         previousButton.IsEnabled = pdfBytes is not null && pageIndex > 0;
         nextButton.IsEnabled = pdfBytes is not null && pageIndex < pageCount - 1;
         zonesButton.IsEnabled = currentPreview is not null;
+        rotateLeftButton.IsEnabled = pdfBytes is not null;
+        rotateRightButton.IsEnabled = pdfBytes is not null;
         pageLabel.Text = pageCount > 0 ? $"{Tr.Loc.TranslateText("Page")} {pageIndex + 1} {Tr.Loc.TranslateText("of")} {pageCount}" : Tr.Loc.TranslateText("No PDF loaded");
     }
 }
