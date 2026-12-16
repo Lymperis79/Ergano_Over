@@ -73,6 +73,8 @@ public static class LocalPrescriptionOcrService
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8,
                     CreateNoWindow = true
                 };
                 startInfo.ArgumentList.Add(imagePath);
@@ -116,20 +118,17 @@ public static class LocalPrescriptionOcrService
             .Select(m => Regex.Replace(m.Value, @"\D", ""))
             .FirstOrDefault(v => v.Length == 11);
 
-        var dateMatches = Regex.Matches(normalized,
-            @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)")
-            .Select(m => ParseDate(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value))
-            .Where(d => d.HasValue).Select(d => d!.Value).Distinct().OrderBy(d => d).ToArray();
-
-        // On the supplied prescription layout the validity dates are printed together
-        // near the top; the issue date lower on the page must not be used as the start date.
-        DateOnly? start = null;
-        DateOnly? expiry = null;
-        if (dateMatches.Length >= 2)
-        {
-            start = dateMatches[0];
-            expiry = dateMatches[1];
-        }
+        var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
+        // The validity range is at the top of the user's scan. Read dates in page
+        // order from the first lines; do not sort them or accidentally pick the
+        // later issue date printed near the bottom as the validity start.
+        var topLines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Take(12);
+        var topDates = topLines
+            .SelectMany(line => Regex.Matches(line, datePattern).Select(match =>
+                ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value)))
+            .Where(date => date.HasValue).Select(date => date!.Value).Distinct().ToArray();
+        DateOnly? start = topDates.Length >= 2 ? topDates[0] : null;
+        DateOnly? expiry = topDates.Length >= 2 ? topDates[1] : null;
 
         var lines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => Regex.Replace(line.Trim(), @"\s{2,}", " "))
