@@ -15,7 +15,7 @@ namespace SPharmacyLog.UI.Services;
 public static class LocalPrescriptionOcrService
 {
     public sealed record PageResult(int PageNumber, string Text, string? Amka, string? PrescriptionNumber,
-        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false);
+        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null);
 
     public static string? FindTesseractExecutable()
     {
@@ -101,9 +101,10 @@ public static class LocalPrescriptionOcrService
                 // saved OCR boxes by the same small page offset. If detection fails
                 // or the shift is implausibly large, retain the original template.
                 var barcodeAligned = false;
-                if (activeTemplate.BarcodeAnchor is { } savedAnchor &&
-                    PrescriptionBarcodeLocator.Detect(png) is { } detectedAnchor)
+                var barcodeRead = PrescriptionBarcodeLocator.Read(png);
+                if (activeTemplate.BarcodeAnchor is { } savedAnchor && barcodeRead is { } decodedBarcode)
                 {
+                    var detectedAnchor = decodedBarcode.Anchor;
                     var dx = detectedAnchor.X - savedAnchor.X;
                     var dy = detectedAnchor.Y - savedAnchor.Y;
                     if (Math.Abs(dx) <= 0.20 && Math.Abs(dy) <= 0.20)
@@ -123,7 +124,7 @@ public static class LocalPrescriptionOcrService
                 // OCR is deliberately limited to the configured boxes. No full-page
                 // OCR or full-page orientation scan is performed.
                 var zoneText = await ReadZonesAsync(executable, png, activeTemplate, tempFolder, index + 1, cancellationToken);
-                results.Add(Extract(index + 1, zoneText, barcodeAligned));
+                results.Add(Extract(index + 1, zoneText, barcodeAligned, barcodeRead?.PrescriptionNumber));
             }
         }
         finally
@@ -272,7 +273,7 @@ public static class LocalPrescriptionOcrService
         return output.ToString();
     }
 
-    private static PageResult Extract(int pageNumber, string text, bool barcodeAligned)
+    private static PageResult Extract(int pageNumber, string text, bool barcodeAligned, string? barcodePrescriptionNumber)
     {
         var normalized = text.Replace('\u00A0', ' ');
         var customerArea = ReadZone(normalized, "Customer details area") ?? "";
@@ -286,7 +287,13 @@ public static class LocalPrescriptionOcrService
             .Where(value => value.Length >= 12 && value.Length <= 20)
             .OrderByDescending(value => value.Length)
             .ToArray();
-        var prescriptionNumber = numberCandidates.FirstOrDefault();
+        var printedPrescriptionNumber = numberCandidates.FirstOrDefault();
+        // A successfully decoded barcode is the authoritative prescription number.
+        // Keep the printed OCR value separately so discrepancies remain visible.
+        var prescriptionNumber = barcodePrescriptionNumber ?? printedPrescriptionNumber;
+        bool? numberMatchesBarcode = barcodePrescriptionNumber is not null && printedPrescriptionNumber is not null
+            ? string.Equals(barcodePrescriptionNumber, printedPrescriptionNumber, StringComparison.Ordinal)
+            : null;
 
         // Extract the two explicitly labelled fields instead of guessing from
         // arbitrary text near the top of the customer box.
@@ -317,7 +324,7 @@ public static class LocalPrescriptionOcrService
             .Select(match => $"{match.Groups[1].Value}/{match.Groups[2].Value}")
             .FirstOrDefault();
 
-        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned);
+        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber);
     }
 
     private static string? ReadGreekLabeledValue(string text, string label)
@@ -381,7 +388,10 @@ public static class LocalPrescriptionOcrService
             output.AppendLine($"PAGE {page.PageNumber}");
             output.AppendLine($"{Tr.Loc.TranslateText("Barcode alignment")}: {Tr.Loc.TranslateText(page.BarcodeAligned ? "Barcode anchor detected; OCR zones adjusted." : "Barcode anchor not applied; saved zone positions used.")}");
             output.AppendLine($"AMKA: {page.Amka ?? "NOT DETECTED"}");
-            output.AppendLine($"Prescription number: {page.PrescriptionNumber ?? "NOT DETECTED"}");
+            output.AppendLine($"Barcode prescription number: {page.BarcodePrescriptionNumber ?? "NOT DETECTED"}");
+            output.AppendLine($"Printed prescription number (OCR): {page.PrintedPrescriptionNumber ?? "NOT DETECTED"}");
+            output.AppendLine($"Prescription number verification: {(page.PrescriptionNumberMatchesBarcode is true ? "MATCH" : page.PrescriptionNumberMatchesBarcode is false ? "MISMATCH — barcode value selected" : page.BarcodePrescriptionNumber is null ? "BARCODE NOT READ — OCR value used" : "OCR number not detected — barcode value selected")}");
+            output.AppendLine($"Final prescription number: {page.PrescriptionNumber ?? "NOT DETECTED"}");
             output.AppendLine($"Validity start: {page.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
             output.AppendLine($"Validity expiry: {page.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
             output.AppendLine($"Customer name and surname: {page.CustomerName ?? "NOT DETECTED"}");
