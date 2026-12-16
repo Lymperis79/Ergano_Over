@@ -335,7 +335,6 @@ public sealed class LocalizationService : ILocalizationService
         ["Search customer by name, number or AMKA…"] = "Αναζήτηση πελάτη με όνομα, αριθμό ή ΑΜΚΑ…",
         ["Loaded {0} active customers. Review the customer match for every page."] = "Φορτώθηκαν {0} ενεργοί πελάτες. Ελέγξτε την αντιστοίχιση πελάτη σε κάθε σελίδα.",
         ["Could not load customers"] = "Δεν ήταν δυνατή η φόρτωση των πελατών",
-        ["A customer was matched. Please verify the selection before importing."] = "Βρέθηκε αντιστοίχιση πελάτη. Επιβεβαιώστε την επιλογή πριν από την εισαγωγή.",
         ["No unique customer match. Search and select the correct customer manually."] = "Δεν βρέθηκε μοναδική αντιστοίχιση πελάτη. Αναζητήστε και επιλέξτε τον σωστό πελάτη.",
         ["This page has already been imported in this review session."] = "Αυτή η σελίδα έχει ήδη εισαχθεί σε αυτήν τη συνεδρία ελέγχου.",
         ["Select a customer before importing."] = "Επιλέξτε πελάτη πριν από την εισαγωγή.",
