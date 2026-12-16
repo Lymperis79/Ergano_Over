@@ -278,8 +278,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
             });
             var manualRotation = manualRotations.GetValueOrDefault(index + 1);
             if (manualRotation != 0) png = LocalPrescriptionOcrService.RotatePng(png, manualRotation);
-            var correctedRotation = await LocalPrescriptionOcrService.DetectOrientationAsync(png);
-            if (correctedRotation != 0) png = LocalPrescriptionOcrService.RotatePng(png, correctedRotation);
+            // Keep preview processing fast and predictable: rotation is user-controlled.
+            // Automatic OSD would inspect the whole page, outside the configured OCR boxes.
             using var previewStream = new MemoryStream(png);
             var replacement = new Bitmap(previewStream);
             var previous = currentPreview;
@@ -288,9 +288,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
             zonesButton.IsEnabled = true;
             previous?.Dispose();
             pageIndex = index;
-            statusLabel.Text = correctedRotation != 0
-                ? $"{Tr.Loc.TranslateText("Page orientation automatically corrected")}: {correctedRotation}° clockwise. {Tr.Loc.TranslateText("Preview only — no prescription data has been saved.")}"
-                : Tr.Loc.TranslateText("Preview only — no prescription data has been saved.");
+            statusLabel.Text = Tr.Loc.TranslateText("Preview only — no prescription data has been saved. Use the rotation buttons if the scan is not upright.");
         }
         catch (Exception ex)
         {
