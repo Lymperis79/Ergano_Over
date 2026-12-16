@@ -13,7 +13,7 @@ namespace SPharmacyLog.UI.Services;
 public static class LocalPrescriptionOcrService
 {
     public sealed record PageResult(int PageNumber, string Text, string? Amka, string? PrescriptionNumber,
-        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName);
+        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence);
 
     public static string? FindTesseractExecutable()
     {
@@ -139,12 +139,17 @@ public static class LocalPrescriptionOcrService
             return match.Success ? match.Groups[1].Value : null;
         }).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
+        var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\\d)(\\d{1,2})\\s*/\\s*(\\d{1,2})(?!\\d)"))
+            .Where(match => match.Success)
+            .Select(match => $"{match.Groups[1].Value}/{match.Groups[2].Value}")
+            .FirstOrDefault();
+
         var customerName = lines.FirstOrDefault(line =>
             line.Any(char.IsLetter) &&
             !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\d{2}[./-]\d{2,4})", RegexOptions.IgnoreCase) &&
             line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2);
 
-        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName);
+        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence);
     }
 
     private static DateOnly? ParseDate(string day, string month, string year)
@@ -165,6 +170,7 @@ public static class LocalPrescriptionOcrService
             output.AppendLine($"Validity start: {page.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
             output.AppendLine($"Validity expiry: {page.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
             output.AppendLine($"Possible customer name: {page.CustomerName ?? "NOT DETECTED"}");
+            output.AppendLine($"Page marker: {page.PageSequence ?? "NOT DETECTED"}");
             output.AppendLine("Recognized text:");
             output.AppendLine(page.Text);
             output.AppendLine(new string('-', 56));
