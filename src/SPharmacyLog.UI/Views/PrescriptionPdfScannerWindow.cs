@@ -312,7 +312,14 @@ public sealed class PrescriptionPdfScannerWindow : Window
         ocrResults.Text = "";
         try
         {
-            var progress = new Progress<string>(message => statusLabel.Text = message);
+            // Show the first-page status before starting any rendering or OCR work.
+            statusLabel.Text = $"Scanning page 1 of {pageCount}…";
+            await Task.Yield();
+
+            // Progress<T> posts callbacks asynchronously to the captured context.
+            // Use a synchronous progress reporter so each page status is applied
+            // as soon as the OCR service reports it.
+            var progress = new InlineProgress<string>(message => statusLabel.Text = message);
             var selectedTemplate = templateBox.SelectedItem is string templateName
                 ? OcrTemplateStore.LoadAll().FirstOrDefault(item => string.Equals(item.Name, templateName, StringComparison.OrdinalIgnoreCase))
                 : null;
@@ -329,6 +336,11 @@ public sealed class PrescriptionPdfScannerWindow : Window
             ocrButton.IsEnabled = pdfBytes is not null;
             UpdateNavigation();
         }
+    }
+
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
     }
 
     private async Task RotateCurrentPageAsync(int degrees)
