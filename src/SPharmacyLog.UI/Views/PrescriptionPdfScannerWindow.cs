@@ -24,9 +24,15 @@ public sealed class PrescriptionPdfScannerWindow : Window
     private readonly ComboBox templateBox;
     private readonly Button rotateLeftButton;
     private readonly Button rotateRightButton;
-    private readonly TextBlock ocrResults = new()
+    // A read-only multiline TextBox lets users select and copy OCR output (Ctrl+A/Ctrl+C).
+    private readonly TextBox ocrResults = new()
     {
-        TextWrapping = TextWrapping.Wrap
+        IsReadOnly = true,
+        AcceptsReturn = true,
+        TextWrapping = TextWrapping.Wrap,
+        Background = Brushes.Transparent,
+        BorderThickness = new Thickness(0),
+        Foreground = ResourceBrush("ForegroundBrush", Brushes.Black)
     };
     private byte[]? pdfBytes;
     private int pageIndex;
