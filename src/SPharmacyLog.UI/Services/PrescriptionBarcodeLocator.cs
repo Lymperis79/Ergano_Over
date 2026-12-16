@@ -10,16 +10,19 @@ namespace SPharmacyLog.UI.Services;
 /// </summary>
 public static class PrescriptionBarcodeLocator
 {
+    // Prescription barcode is consistently near the top. Restricting detection
+    // to this band avoids decoding the full page and keeps this step lightweight.
+    private const double SearchHeightRatio = 0.65;
+
     public static OcrBarcodeAnchor? Detect(byte[] png)
     {
         if (png is null || png.Length == 0) return null;
         using var bitmap = SKBitmap.Decode(png);
         if (bitmap is null || bitmap.Width < 32 || bitmap.Height < 32) return null;
 
-        // ZXing.Net's generic reader accepts an 8-bit luminance source. Build it
-        // directly from Skia pixels so no System.Drawing dependency is needed.
-        var luminance = new byte[bitmap.Width * bitmap.Height];
-        for (var y = 0; y < bitmap.Height; y++)
+        var searchHeight = Math.Clamp((int)Math.Round(bitmap.Height * SearchHeightRatio), 1, bitmap.Height);
+        var luminance = new byte[bitmap.Width * searchHeight];
+        for (var y = 0; y < searchHeight; y++)
         {
             for (var x = 0; x < bitmap.Width; x++)
             {
@@ -32,7 +35,7 @@ public static class PrescriptionBarcodeLocator
         try
         {
             var source = new RGBLuminanceSource(
-                luminance, bitmap.Width, bitmap.Height, RGBLuminanceSource.BitmapFormat.Gray8);
+                luminance, bitmap.Width, searchHeight, RGBLuminanceSource.BitmapFormat.Gray8);
             var reader = new BarcodeReaderGeneric
             {
                 AutoRotate = false,
@@ -46,8 +49,6 @@ public static class PrescriptionBarcodeLocator
             var points = result?.ResultPoints;
             if (points is null || points.Length == 0) return null;
 
-            // For linear barcodes ZXing returns the end points; for matrix codes
-            // the bounding-box centre is a stable enough alignment reference.
             var minX = points.Min(point => point.X);
             var maxX = points.Max(point => point.X);
             var minY = points.Min(point => point.Y);
