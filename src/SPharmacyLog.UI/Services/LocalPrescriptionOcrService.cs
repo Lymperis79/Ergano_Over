@@ -241,7 +241,7 @@ public static class LocalPrescriptionOcrService
             startInfo.ArgumentList.Add("-l");
             startInfo.ArgumentList.Add("ell+eng");
             startInfo.ArgumentList.Add("--psm");
-            startInfo.ArgumentList.Add(zone.Field.Contains("name", StringComparison.OrdinalIgnoreCase) ? "6" : "7");
+            startInfo.ArgumentList.Add("6");
 
             using var process = new Process { StartInfo = startInfo };
             if (!process.Start()) throw new InvalidOperationException($"Tesseract could not read OCR zone '{zone.Field}'.");
@@ -259,7 +259,8 @@ public static class LocalPrescriptionOcrService
             var error = await errorTask;
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Tesseract failed in zone '{zone.Field}': {error.Trim()}");
-            output.AppendLine($"{zone.Field}: {recognized.Trim()}");
+            output.AppendLine($"[{zone.Field}]");
+            output.AppendLine(recognized.Trim());
         }
         return output.ToString();
     }
@@ -267,45 +268,70 @@ public static class LocalPrescriptionOcrService
     private static PageResult Extract(int pageNumber, string text)
     {
         var normalized = text.Replace('\u00A0', ' ');
-        var amka = Regex.Matches(normalized, @"(?<!\d)(\d[\s-]?){10}\d(?!\d)")
+        var customerArea = ReadZone(normalized, "Customer details area");
+        var datesArea = ReadZone(normalized, "Validity dates area");
+        var numberArea = ReadZone(normalized, "Prescription number area");
+
+        var amkaSource = customerArea ?? normalized;
+        var amka = Regex.Matches(amkaSource, @"(?<!\d)(\d[\s-]?){10}\d(?!\d)")
             .Select(m => Regex.Replace(m.Value, @"\D", ""))
             .FirstOrDefault(v => v.Length == 11);
 
         var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
-        // The validity range is at the top of the user's scan. Read dates in page
-        // order from the first lines; do not sort them or accidentally pick the
-        // later issue date printed near the bottom as the validity start.
-        var topLines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Take(12);
-        var topDates = topLines
-            .SelectMany(line => Regex.Matches(line, datePattern).Select(match =>
-                ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value)))
+        // When a dates area is configured, read only its first two dates, in visual
+        // order. This prevents unrelated issue dates elsewhere on the page being used.
+        var dateSource = datesArea ?? string.Join(Environment.NewLine,
+            normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Take(12));
+        var zoneDates = Regex.Matches(dateSource, datePattern)
+            .Select(match => ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value))
             .Where(date => date.HasValue).Select(date => date!.Value).Distinct().ToArray();
-        DateOnly? start = ReadLabeledDate(normalized, "Starting date") ?? (topDates.Length >= 2 ? topDates[0] : null);
-        DateOnly? expiry = ReadLabeledDate(normalized, "Expiration date") ?? (topDates.Length >= 2 ? topDates[1] : null);
+        DateOnly? start = zoneDates.Length >= 2 ? zoneDates[0] : ReadLabeledDate(normalized, "Starting date");
+        DateOnly? expiry = zoneDates.Length >= 2 ? zoneDates[1] : ReadLabeledDate(normalized, "Expiration date");
 
         var lines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => Regex.Replace(line.Trim(), @"\s{2,}", " "))
             .Where(line => line.Length > 2).ToArray();
-        var prescriptionNumber = lines.Select(line =>
-        {
-            var match = Regex.Match(line, @"(?:Αρ(?:ιθμός)?\.?\s*(?:συνταγής)?|Prescription\s*(?:No|Number)?|Rx)\s*[:#-]?\s*([A-ZΑ-Ω0-9/-]{4,})", RegexOptions.IgnoreCase);
-            return match.Success ? match.Groups[1].Value : null;
-        }).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+        var prescriptionNumber = numberArea is not null
+            ? numberArea.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => Regex.Replace(line.Trim(), @"[^A-ZΑ-Ωa-zα-ω0-9/-]", ""))
+                .Where(line => line.Length >= 4 && !Regex.IsMatch(line, @"^\d{4,}$"))
+                .OrderByDescending(line => line.Length)
+                .FirstOrDefault()
+            : lines.Select(line =>
+            {
+                var match = Regex.Match(line, @"(?:Αρ(?:ιθμός)?\.?\s*(?:συνταγής)?|Prescription\s*(?:No|Number)?|Rx)\s*[:#-]?\s*([A-ZΑ-Ω0-9/-]{4,})", RegexOptions.IgnoreCase);
+                return match.Success ? match.Groups[1].Value : null;
+            }).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
         var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})(?!\d)"))
             .Where(match => match.Success)
             .Select(match => $"{match.Groups[1].Value}/{match.Groups[2].Value}")
             .FirstOrDefault();
 
-        var labeledName = lines.FirstOrDefault(line => line.StartsWith("Customer name:", StringComparison.OrdinalIgnoreCase));
+        var nameLines = (customerArea ?? normalized).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => Regex.Replace(line.Trim(), @"\b(?:ΑΜΚΑ|AMKA)\b", "", RegexOptions.IgnoreCase))
+            .Select(line => Regex.Replace(line, @"(?<!\d)(\d[\s-]?){10}\d(?!\d)", " "))
+            .Select(line => Regex.Replace(line, @"\s{2,}", " ").Trim())
+            .Where(line => line.Length > 2).ToArray();
+        var labeledName = nameLines.FirstOrDefault(line => line.StartsWith("Customer name:", StringComparison.OrdinalIgnoreCase));
         var customerName = labeledName is not null
             ? Regex.Replace(labeledName, @"^Customer name:\s*", "", RegexOptions.IgnoreCase)
-            : lines.FirstOrDefault(line =>
+            : nameLines.FirstOrDefault(line =>
                 line.Any(char.IsLetter) &&
-                !Regex.IsMatch(line, @"(ΑΜΚΑ|AMKA|ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\d{2}[./-]\d{2,4})", RegexOptions.IgnoreCase) &&
+                !Regex.IsMatch(line, @"(ΣΥΝΤΑΓ|PRESCRIPTION|ΗΜΕΡ|DATE|\d{2}[./-]\d{2}[./-]\d{2,4})", RegexOptions.IgnoreCase) &&
                 line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2);
 
         return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence);
+    }
+
+    private static string? ReadZone(string text, string field)
+    {
+        var marker = $"[{field}]";
+        var start = text.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return null;
+        start += marker.Length;
+        var next = text.IndexOf("[", start, StringComparison.Ordinal);
+        return (next < 0 ? text[start..] : text[start..next]).Trim();
     }
 
     private static DateOnly? ReadLabeledDate(string text, string label)
@@ -334,7 +360,7 @@ public static class LocalPrescriptionOcrService
             output.AppendLine($"Prescription number: {page.PrescriptionNumber ?? "NOT DETECTED"}");
             output.AppendLine($"Validity start: {page.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
             output.AppendLine($"Validity expiry: {page.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
-            output.AppendLine($"Possible customer name: {page.CustomerName ?? "NOT DETECTED"}");
+            output.AppendLine($"Customer name and surname: {page.CustomerName ?? "NOT DETECTED"}");
             output.AppendLine($"Page marker: {page.PageSequence ?? "NOT DETECTED"}");
             output.AppendLine("Recognized text:");
             output.AppendLine(page.Text);
