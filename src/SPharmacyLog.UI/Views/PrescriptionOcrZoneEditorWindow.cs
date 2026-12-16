@@ -103,8 +103,8 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         };
 
         var undoButton = (Button)controls.Children[2];
-        var loadButton = (Button)controls.Children[7];
-        var saveButton = (Button)controls.Children[8];
+        var loadButton = (Button)controls.Children[6];
+        var saveButton = (Button)controls.Children[7];
         undoButton.Click += (_, _) => UndoLastZone();
         loadButton.Click += (_, _) => LoadSelectedTemplate();
         saveButton.Click += (_, _) => SaveTemplate();
