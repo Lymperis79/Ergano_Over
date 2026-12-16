@@ -72,11 +72,17 @@ public sealed class PrescriptionOcrReviewWindow : Window
             TextWrapping = TextWrapping.Wrap
         };
 
-        var listPanel = new StackPanel { Spacing = 8, Children =
+        var listPanel = new Grid
         {
-            new TextBlock { Text = Tr.Loc.TranslateText("Detected prescriptions"), FontWeight = FontWeight.SemiBold },
-            pageList
-        } };
+            RowDefinitions = new RowDefinitions("Auto,*"),
+            RowSpacing = 8,
+            Children =
+            {
+                new TextBlock { Text = Tr.Loc.TranslateText("Detected prescriptions"), FontWeight = FontWeight.SemiBold },
+                pageList
+            }
+        };
+        Grid.SetRow(pageList, 1);
         var listBorder = new Border
         {
             Padding = new Thickness(12),
