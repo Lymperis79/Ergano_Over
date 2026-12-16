@@ -41,8 +41,7 @@ public static class PrescriptionBarcodeLocator
                 AutoRotate = false,
                 Options = new DecodingOptions
                 {
-                    TryHarder = true,
-                    TryInverted = true
+                    TryHarder = true
                 }
             };
             var result = reader.Decode(source);
