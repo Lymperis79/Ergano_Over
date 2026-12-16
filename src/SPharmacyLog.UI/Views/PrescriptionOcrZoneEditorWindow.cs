@@ -372,6 +372,21 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         _status.Text = string.Format(Tr.Loc.TranslateText("Loaded template with {0} OCR zones."), _zones.Count);
     }
 
+    private OcrBarcodeAnchor? DetectPreviewBarcodeAnchor()
+    {
+        if (_preview is null) return null;
+        try
+        {
+            using var stream = new MemoryStream();
+            _preview.Save(stream);
+            return PrescriptionBarcodeLocator.Detect(stream.ToArray());
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private void UpdateSelectedTemplate()
     {
         if (_templateBox.SelectedItem is not string selectedName)
@@ -392,10 +407,16 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         }
         try
         {
-            OcrTemplateStore.Delete(selectedName);
-            OcrTemplateStore.Save(new OcrTemplate(newName, _zones.ToList()));
+            var existing = OcrTemplateStore.LoadAll().FirstOrDefault(item =>
+                string.Equals(item.Name, selectedName, StringComparison.OrdinalIgnoreCase));
+            var anchor = DetectPreviewBarcodeAnchor() ?? existing?.BarcodeAnchor;
+            OcrTemplateStore.Save(new OcrTemplate(newName, _zones.ToList(), anchor));
+            if (!string.Equals(selectedName, newName, StringComparison.OrdinalIgnoreCase))
+                OcrTemplateStore.Delete(selectedName);
             RefreshTemplateList(newName);
-            _status.Text = string.Format(Tr.Loc.TranslateText("Updated OCR template: {0}."), newName);
+            _status.Text = anchor is null
+                ? string.Format(Tr.Loc.TranslateText("Updated OCR template: {0}. Barcode anchor was not detected; fixed zones will be used."), newName)
+                : string.Format(Tr.Loc.TranslateText("Updated OCR template: {0}. Barcode anchor saved; zones will align to it automatically."), newName);
         }
         catch (Exception ex)
         {
@@ -438,9 +459,12 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         }
         try
         {
-            OcrTemplateStore.Save(new OcrTemplate(name, _zones.ToList()));
+            var anchor = DetectPreviewBarcodeAnchor();
+            OcrTemplateStore.Save(new OcrTemplate(name, _zones.ToList(), anchor));
             RefreshTemplateList(name);
-            _status.Text = string.Format(Tr.Loc.TranslateText("Saved template {0} with {1} OCR zones locally."), name, _zones.Count);
+            _status.Text = anchor is null
+                ? string.Format(Tr.Loc.TranslateText("Saved template {0} with {1} OCR zones. Barcode was not detected; fixed zones will be used."), name, _zones.Count)
+                : string.Format(Tr.Loc.TranslateText("Saved template {0} with {1} OCR zones and a barcode anchor. Future pages will align automatically."), name, _zones.Count);
         }
         catch (Exception ex)
         {
