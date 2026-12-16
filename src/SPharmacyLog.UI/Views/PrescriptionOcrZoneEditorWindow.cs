@@ -100,7 +100,9 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
                 _templateBox,
                 _templateName,
                 new Button { Content = Tr.Loc.TranslateText("Load"), Margin = new Thickness(6,0,0,0) },
-                new Button { Content = Tr.Loc.TranslateText("Save template"), Classes = { "accent" }, Margin = new Thickness(6,0,0,0) }
+                new Button { Content = Tr.Loc.TranslateText("Save template"), Classes = { "accent" }, Margin = new Thickness(6,0,0,0) },
+                new Button { Content = Tr.Loc.TranslateText("Update selected template"), Margin = new Thickness(6,0,0,0) },
+                new Button { Content = Tr.Loc.TranslateText("Delete selected template"), Margin = new Thickness(6,0,0,0) }
             }
         };
 
@@ -136,9 +138,13 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         var undoButton = (Button)controls.Children[2];
         var loadButton = (Button)controls.Children[6];
         var saveButton = (Button)controls.Children[7];
+        var updateButton = (Button)controls.Children[8];
+        var deleteTemplateButton = (Button)controls.Children[9];
         undoButton.Click += (_, _) => UndoLastZone();
         loadButton.Click += (_, _) => LoadSelectedTemplate();
         saveButton.Click += (_, _) => SaveTemplate();
+        updateButton.Click += (_, _) => UpdateSelectedTemplate();
+        deleteTemplateButton.Click += (_, _) => DeleteSelectedTemplate();
         _templateBox.SelectionChanged += (_, _) =>
         {
             if (_templateBox.SelectedItem is string name) _templateName.Text = name;
@@ -340,6 +346,11 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         _templateBox.ItemsSource = names;
         if (!string.IsNullOrWhiteSpace(selectName))
             _templateBox.SelectedItem = names.FirstOrDefault(name => string.Equals(name, selectName, StringComparison.OrdinalIgnoreCase));
+        else if (names.Length == 1)
+            _templateBox.SelectedIndex = 0;
+        else if (names.Length > 1 && _templateBox.SelectedItem is string current &&
+                 names.Contains(current, StringComparer.OrdinalIgnoreCase))
+            _templateBox.SelectedItem = names.First(name => string.Equals(name, current, StringComparison.OrdinalIgnoreCase));
     }
 
     private void LoadSelectedTemplate()
@@ -359,6 +370,57 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         _templateName.Text = template.Name;
         RedrawZones();
         _status.Text = string.Format(Tr.Loc.TranslateText("Loaded template with {0} OCR zones."), _zones.Count);
+    }
+
+    private void UpdateSelectedTemplate()
+    {
+        if (_templateBox.SelectedItem is not string selectedName)
+        {
+            _status.Text = Tr.Loc.TranslateText("Select a saved template to update.");
+            return;
+        }
+        var newName = _templateName.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            _status.Text = Tr.Loc.TranslateText("Enter a name for this OCR template.");
+            return;
+        }
+        if (_zones.Count != 3 || Fields.Any(field => !_zones.Any(zone => string.Equals(zone.Field, field, StringComparison.OrdinalIgnoreCase))))
+        {
+            _status.Text = Tr.Loc.TranslateText("Draw all three areas before saving: prescription number, customer details, and validity dates.");
+            return;
+        }
+        try
+        {
+            OcrTemplateStore.Delete(selectedName);
+            OcrTemplateStore.Save(new OcrTemplate(newName, _zones.ToList()));
+            RefreshTemplateList(newName);
+            _status.Text = string.Format(Tr.Loc.TranslateText("Updated OCR template: {0}."), newName);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"{Tr.Loc.TranslateText("Could not update OCR template")}: {ex.GetBaseException().Message}";
+        }
+    }
+
+    private void DeleteSelectedTemplate()
+    {
+        if (_templateBox.SelectedItem is not string selectedName)
+        {
+            _status.Text = Tr.Loc.TranslateText("Select a saved template to delete.");
+            return;
+        }
+        try
+        {
+            OcrTemplateStore.Delete(selectedName);
+            _templateName.Text = "";
+            RefreshTemplateList();
+            _status.Text = string.Format(Tr.Loc.TranslateText("Deleted OCR template: {0}."), selectedName);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"{Tr.Loc.TranslateText("Could not delete OCR template")}: {ex.GetBaseException().Message}";
+        }
     }
 
     private void SaveTemplate()
