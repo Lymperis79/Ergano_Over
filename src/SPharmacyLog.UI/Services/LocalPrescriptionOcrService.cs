@@ -58,7 +58,7 @@ public static class LocalPrescriptionOcrService
             for (var index = 0; index < pageCount; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                progress?.Report($"Reading the three selected boxes on page {index + 1} of {pageCount}…");
+                progress?.Report($"Scanning page {index + 1} of {pageCount}…");
                 if (template is null)
                     throw new InvalidOperationException("Select or create an OCR template with all three boxes before running OCR.");
 
