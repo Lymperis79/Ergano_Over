@@ -1,0 +1,374 @@
+using System.Globalization;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Microsoft.EntityFrameworkCore;
+using SPharmacyLog.Data;
+using SPharmacyLog.Data.Entities;
+using SPharmacyLog.UI.Localization;
+using SPharmacyLog.UI.Services;
+
+namespace SPharmacyLog.UI.Views;
+
+/// <summary>Review, correct, match and explicitly import one prescription per scanned PDF page.</summary>
+public sealed class PrescriptionOcrReviewWindow : Window
+{
+    private readonly IReadOnlyList<LocalPrescriptionOcrService.PageResult> pages;
+    private readonly string actor;
+    private readonly ListBox pageList = new();
+    private readonly TextBox prescriptionNumber = new() { MinHeight = 34 };
+    private readonly TextBox customerName = new() { MinHeight = 34 };
+    private readonly TextBox amka = new() { MinHeight = 34, IsReadOnly = true };
+    private readonly TextBox customerSearch = new() { MinHeight = 34, Watermark = "Search customer by name, number or AMKA…" };
+    private readonly ComboBox customerBox = new() { MinHeight = 34 };
+    private readonly DatePicker startDate = new() { MinWidth = 210 };
+    private readonly DatePicker expiryDate = new() { MinWidth = 210 };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button importButton = new() { MinWidth = 150, MinHeight = 38 };
+    private readonly List<Customer> customers = new();
+    private List<CustomerChoice> visibleChoices = new();
+    private readonly HashSet<int> importedPages = new();
+    private int selectedPageIndex = -1;
+    private bool updatingCustomerChoices;
+
+    public PrescriptionOcrReviewWindow(IReadOnlyList<LocalPrescriptionOcrService.PageResult> pages, string actor)
+    {
+        this.pages = pages;
+        this.actor = string.IsNullOrWhiteSpace(actor) ? "system" : actor;
+        Title = Tr.Loc.TranslateText("Review scanned prescriptions");
+        Width = 1040;
+        Height = 760;
+        MinWidth = 820;
+        MinHeight = 620;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Application.Current?.Resources["WindowBrush"] as IBrush ?? Brushes.Transparent;
+        Foreground = Application.Current?.Resources["ForegroundBrush"] as IBrush ?? Brushes.Black;
+
+        pageList.SelectionChanged += (_, _) => ShowSelectedPage();
+        customerSearch.TextChanged += (_, _) => RefreshCustomerChoices();
+        customerBox.SelectionChanged += (_, _) =>
+        {
+            if (!updatingCustomerChoices && customerBox.SelectedItem is CustomerChoice choice)
+                status.Text = $"Selected customer: {choice.Customer.FullName} | {choice.Customer.CustomerNumber}";
+        };
+        importButton.Click += async (_, _) => await ImportSelectedAsync();
+
+        var title = new TextBlock
+        {
+            Text = Tr.Loc.TranslateText("Review each detected prescription"),
+            FontSize = 21,
+            FontWeight = FontWeight.Bold
+        };
+        var intro = new TextBlock
+        {
+            Text = Tr.Loc.TranslateText("Each PDF page is a separate prescription. Select a page, verify the OCR values, choose the correct customer, and import it. Nothing is saved until you press Import prescription."),
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        var listPanel = new StackPanel { Spacing = 8, Children =
+        {
+            new TextBlock { Text = Tr.Loc.TranslateText("Detected prescriptions"), FontWeight = FontWeight.SemiBold },
+            pageList
+        } };
+        var listBorder = new Border
+        {
+            Padding = new Thickness(12),
+            Background = Brush("PanelBrush"),
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Child = listPanel
+        };
+
+        var fields = new StackPanel { Spacing = 7, Children =
+        {
+            new TextBlock { Text = Tr.Loc.TranslateText("Prescription number") }, prescriptionNumber,
+            new TextBlock { Text = Tr.Loc.TranslateText("Detected customer name (editable)") }, customerName,
+            new TextBlock { Text = Tr.Loc.TranslateText("Detected AMKA") }, amka,
+            new TextBlock { Text = Tr.Loc.TranslateText("Find customer in database") }, customerSearch,
+            new TextBlock { Text = Tr.Loc.TranslateText("Matched customer — verify before importing") }, customerBox,
+            new TextBlock { Text = Tr.Loc.TranslateText("Starting date") }, startDate,
+            new TextBlock { Text = Tr.Loc.TranslateText("Expiration date") }, expiryDate
+        } };
+        var editorScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            Content = fields
+        };
+        var editorBorder = new Border
+        {
+            Padding = new Thickness(14),
+            Background = Brush("PanelBrush"),
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Child = editorScroll
+        };
+
+        var body = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("300,*"),
+            ColumnSpacing = 12,
+            Children = { listBorder, editorBorder }
+        };
+        Grid.SetColumn(editorBorder, 1);
+
+        var footer = new StackPanel { Spacing = 8, Children =
+        {
+            status,
+            new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Spacing = 10,
+                Children =
+                {
+                    new Button { Content = Tr.Loc.TranslateText("Close"), MinWidth = 100, MinHeight = 38 }.Also(button => button.Click += (_, _) => Close()),
+                    importButton
+                }
+            }
+        } };
+
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"),
+            RowSpacing = 12,
+            Margin = new Thickness(18),
+            Children = { title, intro, body, footer }
+        };
+        Grid.SetRow(intro, 1);
+        Grid.SetRow(body, 2);
+        Grid.SetRow(footer, 3);
+        Content = root;
+
+        importButton.Content = Tr.Loc.TranslateText("Import prescription");
+        pageList.ItemsSource = pages.Select(PageLabel).ToArray();
+        if (pages.Count > 0) pageList.SelectedIndex = 0;
+        Opened += async (_, _) => await LoadCustomersAsync();
+    }
+
+    private static IBrush Brush(string key) =>
+        Application.Current?.Resources[key] as IBrush ?? Brushes.Transparent;
+
+    private static string PageLabel(LocalPrescriptionOcrService.PageResult page) =>
+        $"Page {page.PageNumber}  |  {page.PrescriptionNumber ?? "No number"}  |  {page.CustomerName ?? "Customer not detected"}";
+
+    private async Task LoadCustomersAsync()
+    {
+        try
+        {
+            await using var db = new PharmacyDbContext(PharmacyDb.Options());
+            customers.Clear();
+            customers.AddRange(await db.Customers.AsNoTracking()
+                .Where(customer => customer.IsActive)
+                .OrderBy(customer => customer.FullName)
+                .ToListAsync());
+            RefreshCustomerChoices();
+            ShowSelectedPage();
+            status.Text = string.Format(Tr.Loc.TranslateText("Loaded {0} active customers. Review the customer match for every page."), customers.Count);
+        }
+        catch (Exception ex)
+        {
+            status.Text = $"{Tr.Loc.TranslateText("Could not load customers")}: {ex.GetBaseException().Message}";
+        }
+    }
+
+    private void ShowSelectedPage()
+    {
+        selectedPageIndex = pageList.SelectedIndex;
+        if (selectedPageIndex < 0 || selectedPageIndex >= pages.Count) return;
+        var page = pages[selectedPageIndex];
+        prescriptionNumber.Text = page.PrescriptionNumber ?? "";
+        customerName.Text = page.CustomerName ?? "";
+        amka.Text = page.Amka ?? "";
+        startDate.SelectedDate = page.StartDate is DateOnly start
+            ? new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue))
+            : null;
+        expiryDate.SelectedDate = page.ExpiryDate is DateOnly expiry
+            ? new DateTimeOffset(expiry.ToDateTime(TimeOnly.MinValue))
+            : null;
+        customerSearch.Text = page.CustomerName ?? "";
+        RefreshCustomerChoices();
+        var match = FindCustomer(page);
+        updatingCustomerChoices = true;
+        customerBox.SelectedItem = match is null ? null : visibleChoices.FirstOrDefault(choice => choice.Customer.Id == match.Id);
+        updatingCustomerChoices = false;
+        importButton.IsEnabled = !importedPages.Contains(page.PageNumber);
+        importButton.Content = importedPages.Contains(page.PageNumber)
+            ? Tr.Loc.TranslateText("Already imported")
+            : Tr.Loc.TranslateText("Import prescription");
+        status.Text = importedPages.Contains(page.PageNumber)
+            ? Tr.Loc.TranslateText("This page has already been imported in this review session.")
+            : match is null
+                ? Tr.Loc.TranslateText("No unique customer match. Search and select the correct customer manually.")
+                : Tr.Loc.TranslateText("A customer was matched. Please verify the selection before importing.");
+    }
+
+    private Customer? FindCustomer(LocalPrescriptionOcrService.PageResult page)
+    {
+        if (!string.IsNullOrWhiteSpace(page.Amka))
+        {
+            var digits = Digits(page.Amka);
+            var amkaMatches = customers.Where(customer => Digits(customer.Amka ?? "") == digits && digits.Length == 11).ToList();
+            if (amkaMatches.Count == 1) return amkaMatches[0];
+            if (amkaMatches.Count > 1)
+            {
+                var tieBreak = MatchByName(page.CustomerName, amkaMatches);
+                if (tieBreak is not null) return tieBreak;
+            }
+        }
+        return MatchByName(page.CustomerName, customers);
+    }
+
+    private static Customer? MatchByName(string? detectedName, IEnumerable<Customer> candidates)
+    {
+        var normalized = NormalizeName(detectedName ?? "");
+        if (normalized.Length < 4) return null;
+        var matches = candidates.Where(customer =>
+        {
+            var possibleNames = new[]
+            {
+                customer.FullName,
+                $"{customer.FirstName} {customer.Surname}",
+                $"{customer.Surname} {customer.FirstName}"
+            };
+            return possibleNames.Any(name => NormalizeName(name) == normalized);
+        }).ToList();
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    private void RefreshCustomerChoices()
+    {
+        var query = NormalizeName(customerSearch.Text ?? "");
+        var filtered = string.IsNullOrWhiteSpace(query)
+            ? customers
+            : customers.Where(customer =>
+                NormalizeName(customer.FullName).Contains(query, StringComparison.Ordinal) ||
+                NormalizeName(customer.CustomerNumber).Contains(query, StringComparison.Ordinal) ||
+                Digits(customer.Amka ?? "").Contains(Digits(query), StringComparison.Ordinal)).ToList();
+        var selectedId = (customerBox.SelectedItem as CustomerChoice)?.Customer.Id;
+        visibleChoices = filtered.Select(customer => new CustomerChoice(customer)).ToList();
+        updatingCustomerChoices = true;
+        customerBox.ItemsSource = visibleChoices;
+        customerBox.SelectedItem = selectedId.HasValue
+            ? visibleChoices.FirstOrDefault(choice => choice.Customer.Id == selectedId.Value)
+            : null;
+        updatingCustomerChoices = false;
+    }
+
+    private async Task ImportSelectedAsync()
+    {
+        if (selectedPageIndex < 0 || selectedPageIndex >= pages.Count) return;
+        if (customerBox.SelectedItem is not CustomerChoice selectedCustomer)
+        {
+            status.Text = Tr.Loc.TranslateText("Select a customer before importing.");
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(prescriptionNumber.Text))
+        {
+            status.Text = Tr.Loc.TranslateText("Enter or correct the prescription number.");
+            return;
+        }
+        if (startDate.SelectedDate is not DateTimeOffset selectedStart ||
+            expiryDate.SelectedDate is not DateTimeOffset selectedExpiry ||
+            selectedExpiry.Date < selectedStart.Date)
+        {
+            status.Text = Tr.Loc.TranslateText("Enter valid starting and expiration dates.");
+            return;
+        }
+
+        importButton.IsEnabled = false;
+        try
+        {
+            var page = pages[selectedPageIndex];
+            await using var db = new PharmacyDbContext(PharmacyDb.Options());
+            var customerExists = await db.Customers.AnyAsync(customer =>
+                customer.Id == selectedCustomer.Customer.Id && customer.IsActive);
+            if (!customerExists)
+            {
+                status.Text = Tr.Loc.TranslateText("The selected customer is no longer active. Refresh the review and choose another customer.");
+                return;
+            }
+
+            var number = prescriptionNumber.Text.Trim();
+            var duplicate = await db.Subscriptions.AnyAsync(record =>
+                record.CustomerId == selectedCustomer.Customer.Id && record.Title == number);
+            if (duplicate)
+            {
+                status.Text = Tr.Loc.TranslateText("This customer already has a prescription with the same number. No duplicate was added.");
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var record = new Subscription
+            {
+                CustomerId = selectedCustomer.Customer.Id,
+                Title = number,
+                StartDate = selectedStart.Date.DateTime,
+                ExpiryDate = selectedExpiry.Date.DateTime,
+                Frequency = "None",
+                Status = SubscriptionStatus.Active,
+                CreatedAt = now,
+                CreatedBy = actor,
+                LastModifiedAt = now,
+                LastModifiedBy = actor
+            };
+            db.Subscriptions.Add(record);
+            await db.SaveChangesAsync();
+            db.SubscriptionAuditEntries.Add(new SubscriptionAuditEntry
+            {
+                SubscriptionId = record.Id,
+                Action = "Created",
+                NewStatus = (int)SubscriptionStatus.Active,
+                ChangedBy = actor,
+                ChangedAt = now,
+                Details = $"Imported from scanned PDF page {page.PageNumber}."
+            });
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            importedPages.Add(page.PageNumber);
+            pageList.ItemsSource = pages.Select(PageLabel)
+                .Select((label, index) => importedPages.Contains(pages[index].PageNumber) ? "✓ " + label : label)
+                .ToArray();
+            pageList.SelectedIndex = selectedPageIndex;
+            importButton.Content = Tr.Loc.TranslateText("Already imported");
+            status.Text = Tr.Loc.TranslateText("Prescription imported successfully.");
+        }
+        catch (Exception ex)
+        {
+            status.Text = $"{Tr.Loc.TranslateText("Could not import prescription")}: {ex.GetBaseException().Message}";
+        }
+        finally
+        {
+            importButton.IsEnabled = selectedPageIndex >= 0 &&
+                !importedPages.Contains(pages[selectedPageIndex].PageNumber);
+        }
+    }
+
+    private static string NormalizeName(string value)
+    {
+        var decomposed = value.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        foreach (var character in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark)
+                continue;
+            if (char.IsLetterOrDigit(character)) builder.Append(char.ToUpperInvariant(character));
+            else builder.Append(' ');
+        }
+        return string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private static string Digits(string value) => new(value.Where(char.IsDigit).ToArray());
+
+    private sealed class CustomerChoice(Customer customer)
+    {
+        public Customer Customer { get; } = customer;
+        public override string ToString() =>
+            $"{Customer.FullName} | {Customer.CustomerNumber} | AMKA: {Customer.Amka ?? "—"}";
+    }
+}
