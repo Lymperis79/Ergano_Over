@@ -67,8 +67,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
         };
         templateBox = new ComboBox
         {
-            Width = 190,
-            ToolTip = Tr.Loc.TranslateText("Choose a saved OCR template")
+            Width = 190
         };
         zonesButton = new Button
         {
@@ -104,10 +103,23 @@ public sealed class PrescriptionPdfScannerWindow : Window
 
         var header = new StackPanel
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
+            Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { openButton, ocrButton, templateBox, zonesButton, fileLabel }
+            Children =
+            {
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 10,
+                    Children = { openButton, ocrButton, templateBox }
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 10,
+                    Children = { zonesButton, fileLabel }
+                }
+            }
         };
 
         var navigation = new StackPanel
@@ -231,6 +243,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
             pdfBytes = candidate;
             pageCount = count;
             pageIndex = 0;
+            manualRotations.Clear();
             fileLabel.Text = file.Name;
             ocrResults.Text = "";
             RefreshTemplates();
@@ -267,7 +280,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
             if (manualRotation != 0) png = LocalPrescriptionOcrService.RotatePng(png, manualRotation);
             var correctedRotation = await LocalPrescriptionOcrService.DetectOrientationAsync(png);
             if (correctedRotation != 0) png = LocalPrescriptionOcrService.RotatePng(png, correctedRotation);
-            var replacement = new Bitmap(new MemoryStream(png));
+            using var previewStream = new MemoryStream(png);
+            var replacement = new Bitmap(previewStream);
             var previous = currentPreview;
             currentPreview = replacement;
             pageImage.Source = replacement;
