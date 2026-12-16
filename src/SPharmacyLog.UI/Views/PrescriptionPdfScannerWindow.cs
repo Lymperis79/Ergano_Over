@@ -22,6 +22,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
     private readonly Button ocrButton;
     private readonly Button zonesButton;
     private readonly ComboBox templateBox;
+    private readonly Button rotateLeftButton;
+    private readonly Button rotateRightButton;
     private readonly TextBlock ocrResults = new()
     {
         TextWrapping = TextWrapping.Wrap
@@ -30,6 +32,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
     private int pageIndex;
     private int pageCount;
     private Bitmap? currentPreview;
+    private readonly Dictionary<int, int> manualRotations = new();
 
     private static IBrush ResourceBrush(string key, IBrush fallback) =>
         Application.Current?.Resources[key] as IBrush ?? fallback;
@@ -80,6 +83,18 @@ public sealed class PrescriptionPdfScannerWindow : Window
             MinWidth = 110,
             MinHeight = 40
         };
+        rotateLeftButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Rotate left 90°"),
+            MinWidth = 105,
+            MinHeight = 40
+        };
+        rotateRightButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Rotate right 90°"),
+            MinWidth = 110,
+            MinHeight = 40
+        };
         nextButton = new Button
         {
             Content = Tr.Loc.TranslateText("Next page"),
@@ -101,7 +116,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Spacing = 12,
-            Children = { previousButton, pageLabel, nextButton }
+            Children = { previousButton, pageLabel, nextButton, rotateLeftButton, rotateRightButton }
         };
         pageLabel.MinWidth = 110;
         pageLabel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -176,6 +191,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
         };
         previousButton.Click += async (_, _) => await ShowPageAsync(pageIndex - 1);
         nextButton.Click += async (_, _) => await ShowPageAsync(pageIndex + 1);
+        rotateLeftButton.Click += async (_, _) => await RotateCurrentPageAsync(-90);
+        rotateRightButton.Click += async (_, _) => await RotateCurrentPageAsync(90);
         UpdateNavigation();
         Opened += async (_, _) => await OpenPdfAsync();
         Closed += (_, _) => currentPreview?.Dispose();
@@ -247,14 +264,18 @@ public sealed class PrescriptionPdfScannerWindow : Window
                 return output.ToArray();
             });
             using var imageStream = new MemoryStream(png);
-            var replacement = new Bitmap(imageStream);
+            var correctedRotation = await LocalPrescriptionOcrService.DetectOrientationAsync(png);
+            if (correctedRotation != 0) png = LocalPrescriptionOcrService.RotatePng(png, correctedRotation);
+            var replacement = new Bitmap(new MemoryStream(png));
             var previous = currentPreview;
             currentPreview = replacement;
             pageImage.Source = replacement;
             zonesButton.IsEnabled = true;
             previous?.Dispose();
             pageIndex = index;
-            statusLabel.Text = Tr.Loc.TranslateText("Preview only — no prescription data has been saved.");
+            statusLabel.Text = correctedRotation != 0
+                ? $"{Tr.Loc.TranslateText("Page orientation automatically corrected")}: {correctedRotation}° clockwise. {Tr.Loc.TranslateText("Preview only — no prescription data has been saved.")}"
+                : Tr.Loc.TranslateText("Preview only — no prescription data has been saved.");
         }
         catch (Exception ex)
         {
@@ -276,7 +297,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
             var selectedTemplate = templateBox.SelectedItem is string templateName
                 ? OcrTemplateStore.LoadAll().FirstOrDefault(item => string.Equals(item.Name, templateName, StringComparison.OrdinalIgnoreCase))
                 : null;
-            var pages = await LocalPrescriptionOcrService.ReadPdfAsync(pdfBytes, pageCount, progress, template: selectedTemplate);
+            var pages = await LocalPrescriptionOcrService.ReadPdfAsync(pdfBytes, pageCount, progress, template: selectedTemplate, manualRotations: manualRotations);
             ocrResults.Text = LocalPrescriptionOcrService.FormatReview(pages);
             statusLabel.Text = Tr.Loc.TranslateText("Local OCR completed. Check every detected value; nothing has been saved to the database.");
         }
@@ -289,6 +310,16 @@ public sealed class PrescriptionPdfScannerWindow : Window
             ocrButton.IsEnabled = pdfBytes is not null;
             UpdateNavigation();
         }
+    }
+
+    private async Task RotateCurrentPageAsync(int degrees)
+    {
+        if (pdfBytes is null || pageCount == 0) return;
+        var current = manualRotations.GetValueOrDefault(pageIndex + 1);
+        var updated = ((current + degrees) % 360 + 360) % 360;
+        if (updated == 0) manualRotations.Remove(pageIndex + 1);
+        else manualRotations[pageIndex + 1] = updated;
+        await ShowPageAsync(pageIndex);
     }
 
     private void RefreshTemplates()
