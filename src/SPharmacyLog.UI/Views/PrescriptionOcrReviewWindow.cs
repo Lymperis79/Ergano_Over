@@ -115,6 +115,13 @@ public sealed class PrescriptionOcrReviewWindow : Window
         };
         Grid.SetColumn(editorBorder, 1);
 
+        var closeButton = new Button
+        {
+            Content = Tr.Loc.TranslateText("Close"),
+            MinWidth = 100,
+            MinHeight = 38
+        };
+        closeButton.Click += (_, _) => Close();
         var footer = new StackPanel { Spacing = 8, Children =
         {
             status,
@@ -123,11 +130,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Spacing = 10,
-                Children =
-                {
-                    new Button { Content = Tr.Loc.TranslateText("Close"), MinWidth = 100, MinHeight = 38 }.Also(button => button.Click += (_, _) => Close()),
-                    importButton
-                }
+                Children = { closeButton, importButton }
             }
         } };
 
