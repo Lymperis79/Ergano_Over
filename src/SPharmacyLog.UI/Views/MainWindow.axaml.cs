@@ -6741,13 +6741,7 @@ public partial class MainWindow : Window
             Foreground = ThemeBrush("SecondaryForegroundBrush")
         });
 
-        content.Children.Add(CreateAutomationSection("Automation.FormsTitle", "Automation.FormsDescription"));
-        var forms = new StackPanel { Spacing = 8 };
-        forms.Children.Add(CreateAutomationFormRow("Automation.CustomerForm", "Automation.CustomerFormDescription", "Automation.OpenForm", ShowCustomers));
-        forms.Children.Add(CreateAutomationFormRow("Automation.PrescriptionForm", "Automation.PrescriptionFormDescription", "Automation.OpenForm", ShowCustomers));
-        forms.Children.Add(CreateAutomationFormRow("Automation.MedicineForm", "Automation.MedicineFormDescription", "Automation.OpenForm", OpenMedicineManagement));
-        forms.Children.Add(CreateAutomationFormRow("Automation.BorrowingForm", "Automation.BorrowingFormDescription", "Automation.OpenForm", ShowBasket));
-        content.Children.Add(forms);
+        content.Children.Add(CreateAutomationSection("Automation.TemplateTitle", "Automation.TemplateDescription"));
 
         var permissions = new StackPanel { Spacing = 10 };
         permissions.Children.Add(new TextBlock
@@ -6789,41 +6783,6 @@ public partial class MainWindow : Window
         content.Children.Add(CreateAutomationSection("Automation.SafeTestingTitle", "Automation.SafeTestingDescription"));
 
         pageHost.Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-    }
-
-    private Control CreateAutomationFormRow(string titleKey, string descriptionKey, string actionKey, Action openAction)
-    {
-        var openButton = new Button
-        {
-            Content = Tr.Loc.TranslateText(actionKey),
-            MinWidth = 120,
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
-        openButton.Click += (_, _) => openAction();
-
-        return new Border
-        {
-            Background = ThemeBrush("PanelBrush"),
-            BorderBrush = ThemeBrush("LineBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12),
-            Child = new StackPanel
-            {
-                Spacing = 8,
-                Children =
-                {
-                    new TextBlock { Text = Tr.Loc.TranslateText(titleKey), FontWeight = FontWeight.SemiBold },
-                    new TextBlock
-                    {
-                        Text = Tr.Loc.TranslateText(descriptionKey),
-                        TextWrapping = TextWrapping.Wrap,
-                        Foreground = ThemeBrush("SecondaryForegroundBrush")
-                    },
-                    openButton
-                }
-            }
-        };
     }
 
     private Control CreateAutomationSection(string titleKey, string descriptionKey)
