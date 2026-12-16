@@ -102,6 +102,28 @@ public sealed class PrescriptionPdfScannerWindow : Window
             Child = pageImage
         };
 
+        var resultContent = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,*"),
+            RowSpacing = 6,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = Tr.Loc.TranslateText("OCR results — review before saving"),
+                    FontWeight = FontWeight.SemiBold
+                },
+                new ScrollViewer
+                {
+                    VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Visible,
+                    HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    Content = ocrResults
+                }
+            }
+        };
+        Grid.SetRow(resultContent.Children[1], 1);
+
         var resultPanel = new Border
         {
             Background = ResourceBrush("PanelBrush", Brushes.Transparent),
@@ -109,25 +131,12 @@ public sealed class PrescriptionPdfScannerWindow : Window
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10),
-            Child = new StackPanel
-            {
-                Spacing = 6,
-                Children =
-                {
-                    new TextBlock { Text = Tr.Loc.TranslateText("OCR results — review before saving"), FontWeight = FontWeight.SemiBold },
-                    new ScrollViewer
-                    {
-                        VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                        Content = ocrResults,
-                        MinHeight = 120
-                    }
-                }
-            }
+            Child = resultContent
         };
 
         var root = new Grid
         {
-            RowDefinitions = new RowDefinitions("Auto,Auto,*,190,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,*,230,Auto"),
             RowSpacing = 10,
             Margin = new Thickness(18)
         };
