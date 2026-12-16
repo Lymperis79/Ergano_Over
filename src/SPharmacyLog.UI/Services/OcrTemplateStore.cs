@@ -5,7 +5,10 @@ namespace SPharmacyLog.UI.Services;
 /// <summary>Local reusable OCR-zone layouts. Only field names and normalized page coordinates are stored.</summary>
 public sealed record OcrZone(string Field, double X, double Y, double Width, double Height);
 
-public sealed record OcrTemplate(string Name, List<OcrZone> Zones);
+public sealed record OcrBarcodeAnchor(double X, double Y);
+
+// Optional third field preserves compatibility with templates saved before barcode alignment.
+public sealed record OcrTemplate(string Name, List<OcrZone> Zones, OcrBarcodeAnchor? BarcodeAnchor = null);
 
 public static class OcrTemplateStore
 {
