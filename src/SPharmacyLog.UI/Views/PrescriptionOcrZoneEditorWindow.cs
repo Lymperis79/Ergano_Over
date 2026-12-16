@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using SPharmacyLog.UI.Services;
 using SPharmacyLog.UI.Localization;
 
@@ -69,7 +70,7 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
             ItemsSource = Fields,
             SelectedIndex = 0
         };
-        _templateBox = new ComboBox { Width = 240, PlaceholderText = Tr.Loc.TranslateText("Saved templates") };
+        _templateBox = new ComboBox { Width = 240 };
         _templateName = new TextBox { Width = 220, Watermark = Tr.Loc.TranslateText("Template name") };
         _status = new TextBlock
         {
