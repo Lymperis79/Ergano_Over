@@ -383,6 +383,8 @@ public sealed class PrescriptionPdfScannerWindow : Window
         templateBox.ItemsSource = names;
         if (!string.IsNullOrWhiteSpace(selected) && names.Contains(selected, StringComparer.OrdinalIgnoreCase))
             templateBox.SelectedItem = names.First(name => string.Equals(name, selected, StringComparison.OrdinalIgnoreCase));
+        else if (names.Length == 1)
+            templateBox.SelectedIndex = 0;
     }
 
     private void UpdateNavigation()
