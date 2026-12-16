@@ -162,6 +162,7 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         {
             BorderBrush = Brushes.DodgerBlue,
             BorderThickness = new Thickness(2),
+            IsHitTestVisible = false,
             Background = new SolidColorBrush(Color.FromArgb(45, 30, 144, 255)),
             Child = new TextBlock
             {
@@ -239,6 +240,7 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
             {
                 BorderBrush = new SolidColorBrush(color),
                 BorderThickness = new Thickness(2),
+                IsHitTestVisible = false,
                 Background = new SolidColorBrush(Color.FromArgb(38, color.R, color.G, color.B)),
                 Child = new TextBlock
                 {
