@@ -114,6 +114,11 @@ public static class LocalPrescriptionOcrService
                 if (manualRotation != 0)
                     png = RotatePng(png, manualRotation);
 
+                // Detect the barcode as an image feature (not OCR), then move the
+                // saved OCR boxes by the same small page offset. If detection fails
+                // or the shift is implausibly large, retain the original template.
+                var barcodeAligned = false;
+                var barcodeRead = PrescriptionBarcodeLocator.Read(png);
                 using (var renderedPage = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode rendered PDF page for diagnostics."))
                 {
                     diagnosticLog.AppendLine($"PAGE {index + 1}");
@@ -127,11 +132,6 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine($"Detected barcode anchor: {barcodeRead?.Anchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {barcodeRead?.Anchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
                 }
 
-                // Detect the barcode as an image feature (not OCR), then move the
-                // saved OCR boxes by the same small page offset. If detection fails
-                // or the shift is implausibly large, retain the original template.
-                var barcodeAligned = false;
-                var barcodeRead = PrescriptionBarcodeLocator.Read(png);
                 if (activeTemplate.BarcodeAnchor is { } savedAnchor && barcodeRead?.Anchor is { } detectedAnchor)
                 {
                     var dx = detectedAnchor.X - savedAnchor.X;
