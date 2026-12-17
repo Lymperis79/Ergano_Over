@@ -21,7 +21,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private readonly TextBox prescriptionNumber = new() { MinHeight = 34 };
     private readonly TextBlock barcodeVerification = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox customerName = new() { MinHeight = 34 };
-    private readonly TextBox amka = new() { MinHeight = 34, IsReadOnly = true };
+    private readonly TextBox amka = new() { MinHeight = 34, Watermark = "Correct AMKA if OCR made a mistake" };
     private readonly TextBox customerSearch = new() { MinHeight = 34, Watermark = "Search customer by name, number or AMKA…" };
     private readonly ComboBox customerBox = new() { MinHeight = 34 };
     private readonly DatePicker startDate = new() { MinWidth = 210 };
@@ -58,6 +58,17 @@ public sealed class PrescriptionOcrReviewWindow : Window
         {
             if (!loadingPageValues && !string.Equals(customerSearch.Text, customerName.Text, StringComparison.Ordinal))
                 customerSearch.Text = customerName.Text;
+        };
+        amka.TextChanged += (_, _) =>
+        {
+            if (loadingPageValues || selectedPageIndex < 0 || selectedPageIndex >= pages.Count) return;
+            var pageNumber = pages[selectedPageIndex].PageNumber;
+            var correctedMatch = FindCustomer(pages[selectedPageIndex], amka.Text);
+            pageCustomerSelections[pageNumber] = correctedMatch?.Id;
+            RefreshCustomerChoices();
+            status.Text = correctedMatch is not null
+                ? $"{Tr.Loc.TranslateText("AMKA correction matched:")} {correctedMatch.FullName}"
+                : Tr.Loc.TranslateText("No unique match for the corrected AMKA. Search and select the customer manually.");
         };
         customerBox.SelectionChanged += (_, _) =>
         {
@@ -240,7 +251,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
             customerSearch.Text = page.CustomerName ?? "";
 
             var choices = GetCustomerChoices(customerSearch.Text);
-            var automaticMatch = FindCustomer(page);
+            var automaticMatch = FindCustomer(page, amka.Text);
             if (automaticMatch is not null && choices.All(choice => choice.Customer.Id != automaticMatch.Id))
                 choices.Add(new CustomerChoice(automaticMatch));
 
@@ -279,11 +290,12 @@ public sealed class PrescriptionOcrReviewWindow : Window
                 : Tr.Loc.TranslateText("A customer was matched. Please verify the selection before importing.");
     }
 
-    private Customer? FindCustomer(LocalPrescriptionOcrService.PageResult page)
+    private Customer? FindCustomer(LocalPrescriptionOcrService.PageResult page, string? amkaOverride = null)
     {
-        if (!string.IsNullOrWhiteSpace(page.Amka))
+        var amkaValue = amkaOverride ?? page.Amka;
+        if (!string.IsNullOrWhiteSpace(amkaValue))
         {
-            var digits = Digits(page.Amka);
+            var digits = Digits(amkaValue);
             var amkaMatches = customers.Where(customer => Digits(customer.Amka ?? "") == digits && digits.Length == 11).ToList();
             if (amkaMatches.Count == 1) return amkaMatches[0];
             if (amkaMatches.Count > 1)
@@ -316,6 +328,12 @@ public sealed class PrescriptionOcrReviewWindow : Window
         var pageNumber = pages[selectedPageIndex].PageNumber;
         var choices = GetCustomerChoices(customerSearch.Text);
         var selectedId = pageCustomerSelections.TryGetValue(pageNumber, out var savedId) ? savedId : null;
+        if (!selectedId.HasValue)
+        {
+            var correctedMatch = FindCustomer(pages[selectedPageIndex], amka.Text);
+            selectedId = correctedMatch?.Id;
+            if (selectedId.HasValue) pageCustomerSelections[pageNumber] = selectedId;
+        }
         if (selectedId.HasValue && choices.All(choice => choice.Customer.Id != selectedId.Value))
         {
             var selectedCustomer = customers.FirstOrDefault(customer => customer.Id == selectedId.Value);
