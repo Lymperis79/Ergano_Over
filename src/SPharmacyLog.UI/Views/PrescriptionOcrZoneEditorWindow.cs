@@ -75,7 +75,7 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
             SelectedIndex = 0
         };
         _templateBox = new ComboBox { Width = 240 };
-        _templateName = new TextBox { Width = 220, Watermark = Tr.Loc.TranslateText("Template name") };
+        _templateName = new TextBox { Width = 220, PlaceholderText = Tr.Loc.TranslateText("Template name") };
         _status = new TextBlock
         {
             Text = Tr.Loc.TranslateText("Choose one of the three large areas, then drag a rectangle around all its contents."),
@@ -386,7 +386,7 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         try
         {
             using var stream = new MemoryStream();
-            _preview.Save(stream);
+            _preview.Save(stream, PngBitmapEncoderOptions.Default);
             return PrescriptionBarcodeLocator.Detect(stream.ToArray());
         }
         catch
