@@ -4,6 +4,8 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using System.Text.Json;
 using SPharmacyLog.UI.Services;
 using SPharmacyLog.UI.Localization;
 
@@ -102,7 +104,9 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
                 new Button { Content = Tr.Loc.TranslateText("Load"), Margin = new Thickness(6,0,0,0) },
                 new Button { Content = Tr.Loc.TranslateText("Save template"), Classes = { "accent" }, Margin = new Thickness(6,0,0,0) },
                 new Button { Content = Tr.Loc.TranslateText("Update selected template"), Margin = new Thickness(6,0,0,0) },
-                new Button { Content = Tr.Loc.TranslateText("Delete selected template"), Margin = new Thickness(6,0,0,0) }
+                new Button { Content = Tr.Loc.TranslateText("Delete selected template"), Margin = new Thickness(6,0,0,0) },
+                new Button { Content = Tr.Loc.TranslateText("Export template"), Margin = new Thickness(6,0,0,0) },
+                new Button { Content = Tr.Loc.TranslateText("Import template"), Margin = new Thickness(6,0,0,0) }
             }
         };
 
@@ -140,11 +144,15 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         var saveButton = (Button)controls.Children[7];
         var updateButton = (Button)controls.Children[8];
         var deleteTemplateButton = (Button)controls.Children[9];
+        var exportTemplateButton = (Button)controls.Children[10];
+        var importTemplateButton = (Button)controls.Children[11];
         undoButton.Click += (_, _) => UndoLastZone();
         loadButton.Click += (_, _) => LoadSelectedTemplate();
         saveButton.Click += (_, _) => SaveTemplate();
         updateButton.Click += (_, _) => UpdateSelectedTemplate();
         deleteTemplateButton.Click += (_, _) => DeleteSelectedTemplate();
+        exportTemplateButton.Click += async (_, _) => await ExportSelectedTemplateAsync();
+        importTemplateButton.Click += async (_, _) => await ImportTemplateAsync();
         _templateBox.SelectionChanged += (_, _) =>
         {
             if (_templateBox.SelectedItem is string name) _templateName.Text = name;
@@ -444,6 +452,58 @@ public sealed class PrescriptionOcrZoneEditorWindow : Window
         }
     }
 
+    private async Task ExportSelectedTemplateAsync()
+    {
+        if (_templateBox.SelectedItem is not string selectedName) { _status.Text = Tr.Loc.TranslateText("Select a saved template to export."); return; }
+        var template = OcrTemplateStore.LoadAll().FirstOrDefault(item => string.Equals(item.Name, selectedName, StringComparison.OrdinalIgnoreCase));
+        if (template is null) return;
+        try
+        {
+            var safeName = string.Join("_", template.Name.Split(Path.GetInvalidFileNameChars()));
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = Tr.Loc.TranslateText("Export OCR template"), SuggestedFileName = safeName, DefaultExtension = "json",
+                FileTypeChoices = new[] { new FilePickerFileType("PharmaPoint OCR template") { Patterns = new[] { "*.json" } } }
+            });
+            if (file is null) return;
+            await using var stream = await file.OpenWriteAsync();
+            await JsonSerializer.SerializeAsync(stream, template, new JsonSerializerOptions { WriteIndented = true });
+            _status.Text = string.Format(Tr.Loc.TranslateText("Exported OCR template: {0}."), template.Name);
+        }
+        catch (Exception ex) { _status.Text = Tr.Loc.TranslateText("Could not export OCR template") + ": " + ex.GetBaseException().Message; }
+    }
+
+    private async Task ImportTemplateAsync()
+    {
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = Tr.Loc.TranslateText("Import OCR template"), AllowMultiple = false,
+                FileTypeFilter = new[] { new FilePickerFileType("PharmaPoint OCR template") { Patterns = new[] { "*.json" } } }
+            });
+            var file = files.FirstOrDefault();
+            if (file is null) return;
+            await using var stream = await file.OpenReadAsync();
+            var template = await JsonSerializer.DeserializeAsync<OcrTemplate>(stream);
+            if (template is null || string.IsNullOrWhiteSpace(template.Name) || template.Zones is null || template.Zones.Count != Fields.Length ||
+                Fields.Any(field => !template.Zones.Any(zone => string.Equals(zone.Field, field, StringComparison.OrdinalIgnoreCase))) ||
+                template.Zones.Any(zone => !double.IsFinite(zone.X) || !double.IsFinite(zone.Y) || !double.IsFinite(zone.Width) || !double.IsFinite(zone.Height) || zone.X < 0 || zone.Y < 0 || zone.Width <= 0 || zone.Height <= 0 || zone.X + zone.Width > 1.000001 || zone.Y + zone.Height > 1.000001) ||
+                (template.BarcodeAnchor is { } anchor && (!double.IsFinite(anchor.X) || !double.IsFinite(anchor.Y) || anchor.X < 0 || anchor.X > 1 || anchor.Y < 0 || anchor.Y > 1)))
+            { _status.Text = Tr.Loc.TranslateText("The selected file is not a valid PharmaPoint OCR template."); return; }
+            var baseName = template.Name.Trim();
+            var importedName = baseName;
+            var existingNames = OcrTemplateStore.LoadAll().Select(item => item.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var suffix = 2;
+            while (existingNames.Contains(importedName)) importedName = baseName + " (" + suffix++ + ")";
+            var imported = template with { Name = importedName };
+            OcrTemplateStore.Save(imported);
+            _zones.Clear(); _zones.AddRange(imported.Zones); _selectedZoneIndex = -1;
+            RefreshZoneList(); _templateName.Text = imported.Name; RedrawZones(); RefreshTemplateList(imported.Name);
+            _status.Text = string.Format(Tr.Loc.TranslateText("Imported OCR template: {0}."), imported.Name);
+        }
+        catch (Exception ex) { _status.Text = Tr.Loc.TranslateText("Could not import OCR template") + ": " + ex.GetBaseException().Message; }
+    }
     private void SaveTemplate()
     {
         var name = _templateName.Text?.Trim();
