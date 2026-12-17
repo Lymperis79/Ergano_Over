@@ -13,6 +13,10 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\spharmacy.ico" />
     <None Update="application-settings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Runtime files placed in OCR/ are copied beside the app for build and publish. -->
+    <Content Include="OCR\**\*" Exclude="OCR\README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
