@@ -13,6 +13,7 @@ public sealed class ApplicationSettingsWindow : UserControl
     private readonly TextBlock saveStatus = new() { Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray };
     private readonly TextBlock transferStatus = new() { Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap };
     private readonly CheckBox showOfficialHolidays;
+    private readonly CheckBox saveOcrDiagnostics;
     private readonly bool allowTransfer;
 
     public ApplicationSettingsWindow(bool allowInstallationSettingsTransfer = true)
@@ -21,12 +22,18 @@ public sealed class ApplicationSettingsWindow : UserControl
         transferStatus.IsVisible = allowTransfer;
         var settings = ApplicationSettingsService.Load();
         showOfficialHolidays = new CheckBox { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Show official Greek public holidays in the calendar"), IsChecked = settings.ShowOfficialHolidays };
+        saveOcrDiagnostics = new CheckBox
+        {
+            Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Save detailed OCR diagnostic files (for troubleshooting)"),
+            IsChecked = settings.SaveOcrDiagnostics
+        };
         var save = new Button { Content = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Save"), Classes = { "accent" }, MinWidth = 100 };
         save.Click += (_, _) =>
         {
             ApplicationSettingsService.Save(new ApplicationSettings
             {
                 ShowOfficialHolidays = showOfficialHolidays.IsChecked == true,
+                SaveOcrDiagnostics = saveOcrDiagnostics.IsChecked == true,
             });
             saveStatus.Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Settings saved.");
             SettingsSaved?.Invoke();
@@ -43,6 +50,7 @@ public sealed class ApplicationSettingsWindow : UserControl
                 new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Application settings"), FontSize = 21, FontWeight = FontWeight.SemiBold },
                 new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Control which built-in information is displayed in the application calendar."), TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray },
                 showOfficialHolidays,
+                saveOcrDiagnostics,
                 new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("The calendar and dashboard always show both the starting date and expiration date for active prescriptions."), TextWrapping = TextWrapping.Wrap, Foreground = Application.Current?.Resources["SecondaryForegroundBrush"] as IBrush ?? Brushes.Gray },
                 new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { save } },
                 new TextBlock { Text = SPharmacyLog.UI.Localization.Tr.Loc.TranslateText("Transfer installation settings to another client PC"), FontSize = 16, FontWeight = FontWeight.SemiBold, IsVisible = allowTransfer },
