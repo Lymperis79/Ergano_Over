@@ -21,8 +21,8 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private readonly TextBox prescriptionNumber = new() { MinHeight = 34 };
     private readonly TextBlock barcodeVerification = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox customerName = new() { MinHeight = 34 };
-    private readonly TextBox amka = new() { MinHeight = 34, Watermark = "Correct AMKA if OCR made a mistake" };
-    private readonly TextBox customerSearch = new() { MinHeight = 34, Watermark = "Search customer by name, number or AMKA…" };
+    private readonly TextBox amka = new() { MinHeight = 34, PlaceholderText = "Correct AMKA if OCR made a mistake" };
+    private readonly TextBox customerSearch = new() { MinHeight = 34, PlaceholderText = "Search customer by name, number or AMKA…" };
     private readonly ComboBox customerBox = new() { MinHeight = 34 };
     private readonly DatePicker startDate = new() { MinWidth = 210 };
     private readonly DatePicker expiryDate = new() { MinWidth = 210 };
