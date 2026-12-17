@@ -35,6 +35,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private bool updatingCustomerChoices;
     private bool loadingPageValues;
     private readonly Dictionary<int, int?> pageCustomerSelections = new();
+    private readonly Dictionary<int, string> pageAmkaCorrections = new();
 
     public PrescriptionOcrReviewWindow(IReadOnlyList<LocalPrescriptionOcrService.PageResult> pages, string actor)
     {
@@ -63,6 +64,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
         {
             if (loadingPageValues || selectedPageIndex < 0 || selectedPageIndex >= pages.Count) return;
             var pageNumber = pages[selectedPageIndex].PageNumber;
+            pageAmkaCorrections[pageNumber] = amka.Text ?? "";
             var correctedMatch = FindCustomer(pages[selectedPageIndex], amka.Text);
             pageCustomerSelections[pageNumber] = correctedMatch?.Id;
             RefreshCustomerChoices();
@@ -241,7 +243,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
                 ? Brushes.OrangeRed
                 : Brush("SecondaryForegroundBrush");
             customerName.Text = page.CustomerName ?? "";
-            amka.Text = page.Amka ?? "";
+            amka.Text = pageAmkaCorrections.TryGetValue(page.PageNumber, out var correctedAmka) ? correctedAmka : page.Amka ?? "";
             startDate.SelectedDate = page.StartDate is DateOnly start
                 ? new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue))
                 : null;
