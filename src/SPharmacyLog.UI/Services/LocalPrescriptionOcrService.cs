@@ -20,6 +20,10 @@ public static class LocalPrescriptionOcrService
 
     public static string? FindTesseractExecutable()
     {
+        // Prefer the runtime shipped beside the application in production.
+        var bundled = Path.Combine(AppContext.BaseDirectory, "OCR", "tesseract.exe");
+        if (File.Exists(bundled)) return bundled;
+
         var configured = Environment.GetEnvironmentVariable("PHARMAPOINT_TESSERACT_PATH");
         if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured)) return configured;
 
@@ -51,6 +55,12 @@ public static class LocalPrescriptionOcrService
         var executable = FindTesseractExecutable();
         if (executable is null)
             throw new FileNotFoundException("Tesseract OCR was not found. Install Tesseract OCR with Greek (ell) and English (eng) language data, then restart PharmaPoint. You can also set PHARMAPOINT_TESSERACT_PATH to tesseract.exe.");
+
+        var tessdataDirectory = FindTessdataDirectory(executable);
+        var bundledExecutable = Path.Combine(AppContext.BaseDirectory, "OCR", "tesseract.exe");
+        if (string.Equals(Path.GetFullPath(executable), Path.GetFullPath(bundledExecutable), StringComparison.OrdinalIgnoreCase) &&
+            (tessdataDirectory is null || !File.Exists(Path.Combine(tessdataDirectory, "ell.traineddata")) || !File.Exists(Path.Combine(tessdataDirectory, "eng.traineddata"))))
+            throw new FileNotFoundException("The bundled OCR folder is incomplete. Required: OCR\\tesseract.exe and OCR\\tessdata\\ell.traineddata plus eng.traineddata.");
 
         var results = new List<PageResult>(pageCount);
         var tempFolder = Path.Combine(Path.GetTempPath(), "PharmaPoint-OCR-" + Guid.NewGuid().ToString("N"));
@@ -192,6 +202,20 @@ public static class LocalPrescriptionOcrService
     }
 
 
+    private static string? FindTessdataDirectory(string executable)
+    {
+        var directory = Path.Combine(Path.GetDirectoryName(executable) ?? string.Empty, "tessdata");
+        return Directory.Exists(directory) ? directory : null;
+    }
+
+    private static void AddTessdataDirectory(ProcessStartInfo startInfo, string executable)
+    {
+        var directory = FindTessdataDirectory(executable);
+        if (directory is null) return;
+        startInfo.ArgumentList.Add("--tessdata-dir");
+        startInfo.ArgumentList.Add(directory);
+    }
+
     private static async Task<string> GetTesseractVersionAsync(string executable, CancellationToken cancellationToken)
     {
         try
@@ -244,6 +268,7 @@ public static class LocalPrescriptionOcrService
             };
             startInfo.ArgumentList.Add(tempPath);
             startInfo.ArgumentList.Add("stdout");
+            AddTessdataDirectory(startInfo, executable);
             startInfo.ArgumentList.Add("-l");
             startInfo.ArgumentList.Add("osd");
             startInfo.ArgumentList.Add("--psm");
@@ -341,6 +366,7 @@ public static class LocalPrescriptionOcrService
             };
             startInfo.ArgumentList.Add(imagePath);
             startInfo.ArgumentList.Add("stdout");
+            AddTessdataDirectory(startInfo, executable);
             startInfo.ArgumentList.Add("-l");
             startInfo.ArgumentList.Add("ell+eng");
             startInfo.ArgumentList.Add("--psm");
