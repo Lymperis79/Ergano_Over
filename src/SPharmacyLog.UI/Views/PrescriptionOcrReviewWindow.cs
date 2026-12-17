@@ -121,7 +121,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
         {
             new TextBlock { Text = Tr.Loc.TranslateText("Prescription number (barcode takes priority)") }, prescriptionNumber, barcodeVerification,
             new TextBlock { Text = Tr.Loc.TranslateText("Detected customer name (editable)") }, customerName,
-            new TextBlock { Text = Tr.Loc.TranslateText("Detected AMKA") }, amka,
+            new TextBlock { Text = Tr.Loc.TranslateText("Detected AMKA (editable — correct OCR mistakes here)") }, amka,
             new TextBlock { Text = Tr.Loc.TranslateText("Find customer in database") }, customerSearch,
             new TextBlock { Text = Tr.Loc.TranslateText("Matched customer — verify before importing") }, customerBox,
             new TextBlock { Text = Tr.Loc.TranslateText("Starting date") }, startDate,
