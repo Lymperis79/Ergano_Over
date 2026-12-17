@@ -5,6 +5,9 @@ public sealed class ApplicationSettings
     // Preserve the existing calendar behaviour for installations that do not yet have this setting.
     public bool ShowOfficialHolidays { get; set; } = true;
 
+    // Detailed OCR reports and cropped images are saved only when explicitly enabled.
+    public bool SaveOcrDiagnostics { get; set; } = false;
+
 }
 
 public static class ApplicationSettingsService
