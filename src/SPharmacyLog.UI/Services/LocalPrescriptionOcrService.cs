@@ -328,16 +328,36 @@ public static class LocalPrescriptionOcrService
 
     private static string? ReadGreekLabeledValue(string text, string label)
     {
+        // Tesseract can recognize Greek field labels as Latin lookalikes.
+        // For example, ΟΝΟΜΑ is sometimes returned as ONOMA. Accept both
+        // spellings so a readable value is not discarded by the parser.
+        var labelAliases = label switch
+        {
+            "ΟΝΟΜΑ" => new[] { "ΟΝΟΜΑ", "ONOMA" },
+            "ΕΠΩΝΥΜΟ" => new[] { "ΕΠΩΝΥΜΟ", "EPONYMO", "EΠΩΝΥΜΟ", "ΕPΩΝΥΜΟ" },
+            _ => new[] { label }
+        };
+
         // Process one OCR line at a time. This avoids multiline-regex whitespace
         // crossing line boundaries and missing otherwise clearly readable labels.
         foreach (var rawLine in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var line = rawLine.Trim();
-            var labelIndex = line.IndexOf(label, StringComparison.OrdinalIgnoreCase);
+            var labelIndex = -1;
+            var matchedLabelLength = 0;
+            foreach (var alias in labelAliases)
+            {
+                var candidateIndex = line.IndexOf(alias, StringComparison.OrdinalIgnoreCase);
+                if (candidateIndex >= 0 && (labelIndex < 0 || candidateIndex < labelIndex))
+                {
+                    labelIndex = candidateIndex;
+                    matchedLabelLength = alias.Length;
+                }
+            }
             if (labelIndex < 0) continue;
 
             // Take only text after the actual label, never unrelated text before it.
-            var value = line[(labelIndex + label.Length)..].Trim();
+            var value = line[(labelIndex + matchedLabelLength)..].Trim();
             value = value.TrimStart(' ', ':', '：', ';', '.', '-', '|', '_');
             value = Regex.Replace(value, @"\s+", " ");
             value = Regex.Replace(value, @"\s*[|]\s*.*$", "").Trim();
