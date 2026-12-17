@@ -54,23 +54,27 @@ public static class LocalPrescriptionOcrService
 
         var results = new List<PageResult>(pageCount);
         var tempFolder = Path.Combine(Path.GetTempPath(), "PharmaPoint-OCR-" + Guid.NewGuid().ToString("N"));
-        var diagnosticFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PharmaPoint", "OCR-Diagnostics", DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+        var saveDiagnostics = ApplicationSettingsService.Load().SaveOcrDiagnostics;
+        string? diagnosticFolder = saveDiagnostics
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "PharmaPoint", "OCR-Diagnostics", DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture))
+            : null;
         Directory.CreateDirectory(tempFolder);
-        Directory.CreateDirectory(diagnosticFolder);
+        if (diagnosticFolder is not null)
+            Directory.CreateDirectory(diagnosticFolder);
         var diagnosticLog = new StringBuilder();
-        diagnosticLog.AppendLine("PharmaPoint OCR diagnostic report");
-        diagnosticLog.AppendLine($"Created local time: {DateTime.Now:O}");
-        diagnosticLog.AppendLine($"Machine: {Environment.MachineName}");
-        diagnosticLog.AppendLine($"OS: {Environment.OSVersion}");
-        diagnosticLog.AppendLine($"Process architecture: {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
-        diagnosticLog.AppendLine($"Tesseract executable: {executable}");
-        diagnosticLog.AppendLine($"Tesseract version: {await GetTesseractVersionAsync(executable, cancellationToken)}");
-        diagnosticLog.AppendLine("OCR arguments: -l ell+eng --psm 6");
-        diagnosticLog.AppendLine("PDF render DPI: 300");
-        diagnosticLog.AppendLine();
-        progress?.Report($"OCR diagnostics are being saved locally to: {diagnosticFolder}");
+        if (saveDiagnostics) diagnosticLog.AppendLine("PharmaPoint OCR diagnostic report");
+        if (saveDiagnostics) diagnosticLog.AppendLine($"Created local time: {DateTime.Now:O}");
+        if (saveDiagnostics) diagnosticLog.AppendLine($"Machine: {Environment.MachineName}");
+        if (saveDiagnostics) diagnosticLog.AppendLine($"OS: {Environment.OSVersion}");
+        if (saveDiagnostics) diagnosticLog.AppendLine($"Process architecture: {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
+        if (saveDiagnostics) diagnosticLog.AppendLine($"Tesseract executable: {executable}");
+        if (saveDiagnostics) diagnosticLog.AppendLine($"Tesseract version: {await GetTesseractVersionAsync(executable, cancellationToken)}");
+        if (saveDiagnostics) diagnosticLog.AppendLine("OCR arguments: -l ell+eng --psm 6");
+        if (saveDiagnostics) diagnosticLog.AppendLine("PDF render DPI: 300");
+        if (saveDiagnostics) diagnosticLog.AppendLine();
+        if (saveDiagnostics) progress?.Report($"OCR diagnostics are being saved locally to: {diagnosticFolder}");
         try
         {
             for (var index = 0; index < pageCount; index++)
@@ -121,6 +125,8 @@ public static class LocalPrescriptionOcrService
                 var barcodeRead = PrescriptionBarcodeLocator.Read(png);
                 using (var renderedPage = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode rendered PDF page for diagnostics."))
                 {
+                    if (saveDiagnostics)
+                    {
                     diagnosticLog.AppendLine($"PAGE {index + 1}");
                     diagnosticLog.AppendLine($"Rendered image: {renderedPage.Width}x{renderedPage.Height}");
                     diagnosticLog.AppendLine($"Manual rotation: {manualRotation} degrees");
@@ -130,6 +136,7 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine($"Detected barcode raw value: {barcodeRead?.RawValue ?? "not detected"}");
                     diagnosticLog.AppendLine($"Detected barcode number: {barcodeRead?.PrescriptionNumber ?? "not detected"}");
                     diagnosticLog.AppendLine($"Detected barcode anchor: {barcodeRead?.Anchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {barcodeRead?.Anchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
+                    }
                 }
 
                 if (activeTemplate.BarcodeAnchor is { } savedAnchor && barcodeRead?.Anchor is { } detectedAnchor)
@@ -152,25 +159,35 @@ public static class LocalPrescriptionOcrService
 
                 // OCR is deliberately limited to the configured boxes. No full-page
                 // OCR or full-page orientation scan is performed.
-                diagnosticLog.AppendLine($"Barcode alignment applied: {barcodeAligned}");
-                diagnosticLog.AppendLine("Effective OCR zones (normalized X,Y,Width,Height):");
-                foreach (var zone in activeTemplate.Zones)
-                    diagnosticLog.AppendLine($"  {zone.Field}: {zone.X:F6},{zone.Y:F6},{zone.Width:F6},{zone.Height:F6}");
+                if (saveDiagnostics)
+                {
+                    diagnosticLog.AppendLine($"Barcode alignment applied: {barcodeAligned}");
+                    diagnosticLog.AppendLine("Effective OCR zones (normalized X,Y,Width,Height):");
+                    foreach (var zone in activeTemplate.Zones)
+                        diagnosticLog.AppendLine($"  {zone.Field}: {zone.X:F6},{zone.Y:F6},{zone.Width:F6},{zone.Height:F6}");
+                }
 
-                var zoneText = await ReadZonesAsync(executable, png, activeTemplate, tempFolder, diagnosticFolder, index + 1, diagnosticLog, cancellationToken);
-                diagnosticLog.AppendLine("Raw combined Tesseract output:");
-                diagnosticLog.AppendLine(zoneText);
-                diagnosticLog.AppendLine(new string('-', 72));
-                await File.WriteAllTextAsync(Path.Combine(diagnosticFolder, "diagnostics.txt"), diagnosticLog.ToString(), new UTF8Encoding(false), cancellationToken);
+                var zoneText = await ReadZonesAsync(executable, png, activeTemplate, tempFolder, diagnosticFolder, index + 1, diagnosticLog, saveDiagnostics, cancellationToken);
+                if (saveDiagnostics)
+                {
+                    diagnosticLog.AppendLine("Raw combined Tesseract output:");
+                    diagnosticLog.AppendLine(zoneText);
+                    diagnosticLog.AppendLine(new string('-', 72));
+                    await File.WriteAllTextAsync(Path.Combine(diagnosticFolder!, "diagnostics.txt"), diagnosticLog.ToString(), new UTF8Encoding(false), cancellationToken);
+                }
                 results.Add(Extract(index + 1, zoneText, barcodeAligned, barcodeRead?.PrescriptionNumber));
             }
         }
         finally
         {
             try { Directory.Delete(tempFolder, true); } catch { }
-            try { await File.WriteAllTextAsync(Path.Combine(diagnosticFolder, "diagnostics.txt"), diagnosticLog.ToString(), new UTF8Encoding(false), CancellationToken.None); } catch { }
+            if (saveDiagnostics && diagnosticFolder is not null)
+            {
+                try { await File.WriteAllTextAsync(Path.Combine(diagnosticFolder, "diagnostics.txt"), diagnosticLog.ToString(), new UTF8Encoding(false), CancellationToken.None); } catch { }
+            }
         }
-        progress?.Report($"OCR diagnostics saved to: {diagnosticFolder}");
+        if (saveDiagnostics && diagnosticFolder is not null)
+            progress?.Report($"OCR diagnostics saved to: {diagnosticFolder}");
         return results;
     }
 
@@ -283,7 +300,7 @@ public static class LocalPrescriptionOcrService
     }
 
     private static async Task<string> ReadZonesAsync(string executable, byte[] pagePng, OcrTemplate template,
-        string tempFolder, string diagnosticFolder, int pageNumber, StringBuilder diagnosticLog, CancellationToken cancellationToken)
+        string tempFolder, string? diagnosticFolder, int pageNumber, StringBuilder diagnosticLog, bool saveDiagnostics, CancellationToken cancellationToken)
     {
         using var page = SKBitmap.Decode(pagePng) ?? throw new InvalidDataException("Could not decode rendered PDF page for OCR zones.");
         var output = new StringBuilder();
@@ -306,8 +323,11 @@ public static class LocalPrescriptionOcrService
             var zoneFileName = $"page-{pageNumber:0000}-zone-{++zoneIndex:00}.png";
             var imagePath = Path.Combine(tempFolder, zoneFileName);
             await File.WriteAllBytesAsync(imagePath, imageBytes, cancellationToken);
-            await File.WriteAllBytesAsync(Path.Combine(diagnosticFolder, zoneFileName), imageBytes, cancellationToken);
-            diagnosticLog.AppendLine($"Zone crop {zoneFileName}: field={zone.Field}; pixels={crop.Width}x{crop.Height}; bounds=({left},{top})-({right},{bottom}); SHA256={Convert.ToHexString(SHA256.HashData(imageBytes))}");
+            if (saveDiagnostics && diagnosticFolder is not null)
+            {
+                await File.WriteAllBytesAsync(Path.Combine(diagnosticFolder, zoneFileName), imageBytes, cancellationToken);
+                diagnosticLog.AppendLine($"Zone crop {zoneFileName}: field={zone.Field}; pixels={crop.Width}x{crop.Height}; bounds=({left},{top})-({right},{bottom}); SHA256={Convert.ToHexString(SHA256.HashData(imageBytes))}");
+            }
 
             var startInfo = new ProcessStartInfo
             {
@@ -342,10 +362,13 @@ public static class LocalPrescriptionOcrService
             var error = await errorTask;
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Tesseract failed in zone '{zone.Field}': {error.Trim()}");
-            diagnosticLog.AppendLine($"Tesseract exit code for {zone.Field}: {process.ExitCode}");
-            diagnosticLog.AppendLine($"Tesseract stderr for {zone.Field}: {error.Trim()}");
-            diagnosticLog.AppendLine($"Raw output for {zone.Field}:");
-            diagnosticLog.AppendLine(recognized);
+            if (saveDiagnostics)
+            {
+                diagnosticLog.AppendLine($"Tesseract exit code for {zone.Field}: {process.ExitCode}");
+                diagnosticLog.AppendLine($"Tesseract stderr for {zone.Field}: {error.Trim()}");
+                diagnosticLog.AppendLine($"Raw output for {zone.Field}:");
+                diagnosticLog.AppendLine(recognized);
+            }
             output.AppendLine($"[{zone.Field}]");
             output.AppendLine(recognized.Trim());
         }
