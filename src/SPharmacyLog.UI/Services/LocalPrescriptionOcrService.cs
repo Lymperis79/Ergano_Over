@@ -63,6 +63,10 @@ public static class LocalPrescriptionOcrService
             throw new FileNotFoundException("The bundled OCR folder is incomplete. Required: OCR\\tesseract.exe and OCR\\tessdata\\ell.traineddata plus eng.traineddata.");
 
         var results = new List<PageResult>(pageCount);
+        // If a template has no saved barcode anchor, use the first successfully
+        // detected barcode in this PDF as a temporary reference for its remaining pages.
+        // This lets multi-page scans align even when the preview was too small to save an anchor.
+        var sessionBarcodeAnchor = template?.BarcodeAnchor;
         var tempFolder = Path.Combine(Path.GetTempPath(), "PharmaPoint-OCR-" + Guid.NewGuid().ToString("N"));
         var saveDiagnostics = ApplicationSettingsService.Load().SaveOcrDiagnostics;
         string? diagnosticFolder = saveDiagnostics
@@ -139,23 +143,22 @@ public static class LocalPrescriptionOcrService
                 var barcodeWatch = Stopwatch.StartNew();
                 var barcodeRead = PrescriptionBarcodeLocator.Read(png);
                 barcodeWatch.Stop();
-                using (var renderedPage = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode rendered PDF page for diagnostics."))
+                if (saveDiagnostics)
                 {
-                    if (saveDiagnostics)
-                    {
+                    using var renderedPage = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode rendered PDF page for diagnostics.");
                     diagnosticLog.AppendLine($"PAGE {index + 1}");
                     diagnosticLog.AppendLine($"Rendered image: {renderedPage.Width}x{renderedPage.Height}");
                     diagnosticLog.AppendLine($"Manual rotation: {manualRotation} degrees");
                     diagnosticLog.AppendLine($"Rendered page SHA256: {Convert.ToHexString(SHA256.HashData(png))}");
                     diagnosticLog.AppendLine($"Template: {activeTemplate.Name}");
                     diagnosticLog.AppendLine($"Saved barcode anchor: {activeTemplate.BarcodeAnchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {activeTemplate.BarcodeAnchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
+                    diagnosticLog.AppendLine($"Session barcode reference: {sessionBarcodeAnchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {sessionBarcodeAnchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
                     diagnosticLog.AppendLine($"Detected barcode raw value: {barcodeRead?.RawValue ?? "not detected"}");
                     diagnosticLog.AppendLine($"Detected barcode number: {barcodeRead?.PrescriptionNumber ?? "not detected"}");
                     diagnosticLog.AppendLine($"Detected barcode anchor: {barcodeRead?.Anchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {barcodeRead?.Anchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
-                    }
                 }
 
-                if (activeTemplate.BarcodeAnchor is { } savedAnchor && barcodeRead?.Anchor is { } detectedAnchor)
+                if (sessionBarcodeAnchor is { } savedAnchor && barcodeRead?.Anchor is { } detectedAnchor)
                 {
                     var dx = detectedAnchor.X - savedAnchor.X;
                     var dy = detectedAnchor.Y - savedAnchor.Y;
@@ -172,6 +175,12 @@ public static class LocalPrescriptionOcrService
                         barcodeAligned = true;
                     }
                 }
+
+                // Establish a per-document reference after processing the first page.
+                // Do not mark the first page as "aligned": its saved template coordinates
+                // are the baseline. Subsequent pages can then follow small scan shifts.
+                if (sessionBarcodeAnchor is null && barcodeRead?.Anchor is { } firstPageAnchor)
+                    sessionBarcodeAnchor = firstPageAnchor;
 
                 // OCR is deliberately limited to the configured boxes. No full-page
                 // OCR or full-page orientation scan is performed.
