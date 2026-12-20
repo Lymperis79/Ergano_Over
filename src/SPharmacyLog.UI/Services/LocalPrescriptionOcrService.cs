@@ -397,6 +397,7 @@ public static class LocalPrescriptionOcrService
             if (isCustomerDetailsZone)
                 startInfo.ArgumentList.Add("tsv");
 
+            var mainOcrWatch = Stopwatch.StartNew();
             using var process = new Process { StartInfo = startInfo };
             if (!process.Start()) throw new InvalidOperationException($"Tesseract could not read OCR zone '{zone.Field}'.");
             var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
@@ -409,7 +410,6 @@ public static class LocalPrescriptionOcrService
                 try { process.Kill(true); } catch { }
                 throw new TimeoutException($"OCR timed out in zone '{zone.Field}' on page {pageNumber}.");
             }
-            var mainOcrWatch = Stopwatch.StartNew();
             var stdoutRecognized = await outputTask;
             var error = await errorTask;
             mainOcrWatch.Stop();
@@ -642,16 +642,16 @@ public static class LocalPrescriptionOcrService
         // Greek-only pass. OCR confidence is not treated as validation.
         var birthYearText = ReadGreekLabeledValue(greekCustomerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ") ??
             ReadGreekLabeledValue(customerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ");
-        var birthYearMatch = Regex.Match(birthYearText ?? "", @"\\b(19|20)\\d{2}\\b");
+        var birthYearMatch = Regex.Match(birthYearText ?? "", @"\b(19|20)\d{2}\b");
         int? birthYear = birthYearMatch.Success && int.TryParse(birthYearMatch.Value, out var parsedBirthYear)
             ? parsedBirthYear : null;
 
         var candidateSources = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var numericMarker = isolatedAmkaArea.IndexOf("[Numeric crop AMKA candidate]", StringComparison.OrdinalIgnoreCase);
         var fallbackMarker = isolatedAmkaArea.IndexOf("[Numeric customer-box fallback]", StringComparison.OrdinalIgnoreCase);
-        foreach (Match match in Regex.Matches(isolatedAmkaArea, @"(?<!\\d)(?:\\d[ \\t]*){11}(?!\\d)"))
+        foreach (Match match in Regex.Matches(isolatedAmkaArea, @"(?<!\d)(?:\d[ \t]*){11}(?!\d)"))
         {
-            var value = Regex.Replace(match.Value, @"\\s", "");
+            var value = Regex.Replace(match.Value, @"\s", "");
             var source = numericMarker >= 0 && match.Index >= numericMarker
                 ? "Independent numeric crop pass"
                 : fallbackMarker >= 0 && match.Index >= fallbackMarker
@@ -877,10 +877,10 @@ public static class LocalPrescriptionOcrService
     private static IReadOnlyList<string> ReadGreekAmkaCandidates(string greekCustomerArea)
     {
         var candidates = new HashSet<string>(StringComparer.Ordinal);
-        var labelPattern = new Regex(@"(?:Α|A)[.\\s]*(?:Μ|M)[.\\s]*(?:Κ|K|Ι|I)[.\\s]*(?:Α|A)\\s*[:：]?\\s*(.*)$",
+        var labelPattern = new Regex(@"(?:Α|A)[.\s]*(?:Μ|M)[.\s]*(?:Κ|K|Ι|I)[.\s]*(?:Α|A)\s*[:：]?\s*(.*)$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        foreach (var line in greekCustomerArea.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var line in greekCustomerArea.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var match = labelPattern.Match(line);
             if (!match.Success) continue;
