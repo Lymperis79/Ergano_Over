@@ -149,6 +149,7 @@ public static class LocalPrescriptionOcrService
                         ?? throw new InvalidOperationException("Could not encode rendered page for OCR diagnostics.");
                     var renderedPngBytes = renderedPng.ToArray();
                     diagnosticLog.AppendLine($"PAGE {index + 1}");
+                    diagnosticLog.AppendLine($"PDF page number: {index + 1} of {pageCount}");
                     diagnosticLog.AppendLine($"Rendered image: {pageBitmap.Width}x{pageBitmap.Height}");
                     diagnosticLog.AppendLine($"Manual rotation: {manualRotation} degrees");
                     diagnosticLog.AppendLine($"Rendered page SHA256: {Convert.ToHexString(SHA256.HashData(renderedPngBytes))}");
