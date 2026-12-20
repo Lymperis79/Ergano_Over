@@ -16,7 +16,7 @@ namespace SPharmacyLog.UI.Services;
 public static class LocalPrescriptionOcrService
 {
     public sealed record PageResult(int PageNumber, string Text, string? Amka, string? PrescriptionNumber,
-        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null, string? AlternateAmka = null, bool AmkaDisagrees = false, string? AmkaSource = null);
+        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null, string? AlternateAmka = null, bool AmkaDisagrees = false, string? AmkaSource = null, string? AmkaCandidateDetails = null);
 
     public static string? FindTesseractExecutable()
     {
@@ -204,6 +204,7 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine($"  AMKA: {pageResult.Amka ?? "NOT DETECTED"}");
                     diagnosticLog.AppendLine($"  AMKA source: {pageResult.AmkaSource ?? "none"}");
                     diagnosticLog.AppendLine($"  AMKA alternate: {pageResult.AlternateAmka ?? "none"}");
+                    diagnosticLog.AppendLine($"  AMKA candidate pool: {pageResult.AmkaCandidateDetails ?? "none"}");
                     diagnosticLog.AppendLine($"  AMKA disagreement / manual-review flag: {pageResult.AmkaDisagrees}");
                     diagnosticLog.AppendLine($"  Start date: {pageResult.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
                     diagnosticLog.AppendLine($"  Expiry date: {pageResult.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
@@ -698,6 +699,10 @@ public static class LocalPrescriptionOcrService
             : allAmkaCandidates.Length > 0
                 ? "No candidate passed date, birth-year and Luhn validation"
                 : "No AMKA candidate detected";
+        var amkaCandidateDetails = allAmkaCandidates.Length == 0
+            ? "No candidates detected"
+            : string.Join(" | ", allAmkaCandidates.Select(candidate =>
+                $"{candidate} [source: {string.Join(", ", candidateSources[candidate])}; valid: {IsPlausibleAmka(candidate, birthYear)}]"));
 
         var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
         var start = ParseFirstDate(ReadGreekLabeledValue(datesArea, "ΑΠΟ"), datePattern);
@@ -724,7 +729,7 @@ public static class LocalPrescriptionOcrService
             sequenceNumber > 0 && sequenceTotal > 0 && sequenceNumber <= sequenceTotal)
             pageSequence = $"{sequenceNumber}/{sequenceTotal}";
 
-        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees, amkaSource);
+        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees, amkaSource, amkaCandidateDetails);
     }
 
     private sealed record TesseractLine(string Text, SKRectI Bounds, int LabelRight);
