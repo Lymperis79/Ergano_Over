@@ -418,6 +418,18 @@ public static class LocalPrescriptionOcrService
                         }
                     }
                 }
+
+                // If TSV cannot locate the AMKA row, fall back to numeric-only
+                // recognition over this customer box. Never convert letters to digits.
+                if (string.IsNullOrWhiteSpace(isolatedAmka))
+                {
+                    isolatedAmka = await RunTesseractPassAsync(executable, imagePath, "eng", "6", "0123456789", cancellationToken);
+                    if (saveDiagnostics)
+                    {
+                        diagnosticLog.AppendLine("Customer-box numeric fallback: -l eng --psm 6 -c tessedit_char_whitelist=0123456789");
+                        diagnosticLog.AppendLine(isolatedAmka);
+                    }
+                }
             }
             else
             {
@@ -541,11 +553,8 @@ public static class LocalPrescriptionOcrService
         var birthYearMatch = Regex.Match(birthYearText ?? "", @"\b(19|20)\d{2}\b");
         int? birthYear = birthYearMatch.Success && int.TryParse(birthYearMatch.Value, out var parsedBirthYear)
             ? parsedBirthYear : null;
-        var originalAmka = ReadAmkaCandidate(customerArea, birthYear) ??
-            ReadAmkaCandidate(greekCustomerArea, birthYear);
-        var isolatedAmka = Regex.Matches(isolatedAmkaArea, @"(?<!\\d)\\d{11}(?!\\d)")
-            .Select(match => match.Value)
-            .FirstOrDefault();
+        var originalAmka = ReadNumericAmkaCandidate(isolatedAmkaArea, birthYear);
+        var isolatedAmka = (string?)null;
         var originalAmkaValid = IsPlausibleAmka(originalAmka, birthYear);
         var isolatedAmkaValid = IsPlausibleAmka(isolatedAmka, birthYear);
         string? amka = null;
@@ -680,53 +689,16 @@ public static class LocalPrescriptionOcrService
         return enlarged;
     }
 
-    private static string? ReadAmkaCandidate(string text, int? birthYear)
+    private static string? ReadNumericAmkaCandidate(string text, int? birthYear)
     {
-        // Use only the value on the AMKA-labelled line. Greek-only OCR often
-        // recognizes visually similar letters as digits (Ο/0, Ι/1, Τ/7).
-        foreach (var rawLine in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var line = rawLine.Trim();
-            var normalizedLabel = NormalizeOcrLabel(line);
-            if (!normalizedLabel.Contains("AMKA", StringComparison.Ordinal) &&
-                !normalizedLabel.Contains("AMIA", StringComparison.Ordinal) &&
-                !normalizedLabel.Contains("ANKA", StringComparison.Ordinal)) continue;
-            var separator = line.IndexOfAny(new[] { ':', '：' });
-            var valueText = separator >= 0 ? line[(separator + 1)..] : line;
-            var digits = new StringBuilder(valueText.Length);
-            foreach (var character in valueText)
-            {
-                var mapped = character switch
-                {
-                    'Ο' or 'ο' or 'O' or 'o' => '0',
-                    'Ι' or 'ι' or 'Ί' or 'ί' or 'I' or 'i' or 'l' or '|' => '1',
-                    'Τ' or 'τ' or 'T' or 't' => '7',
-                    _ => character
-                };
-                if (mapped is >= '0' and <= '9') digits.Append(mapped);
-            }
+        // AMKA contains digits only. Never translate OCR letters such as O, I or T.
+        var candidates = Regex.Matches(text, @"(?<!\d)(?:\d[ \t]*){11}(?!\d)")
+            .Select(match => Regex.Replace(match.Value, @"[ \t]", ""))
+            .Where(candidate => IsPlausibleAmka(candidate, birthYear))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
-            var sequence = digits.ToString();
-            if (sequence.Length < 11) continue;
-
-            // OCR can occasionally duplicate one character in the AMKA value.
-            // Only try a one-character deletion when the printed birth year is
-            // available, so the resulting date must match that independent field.
-            var sequences = new HashSet<string>(StringComparer.Ordinal) { sequence };
-            if (birthYear.HasValue && sequence.Length == 12)
-            {
-                for (var index = 0; index < sequence.Length; index++)
-                    sequences.Add(sequence.Remove(index, 1));
-            }
-
-            var candidates = sequences
-                .Where(candidate => candidate.Length == 11 && IsPlausibleAmka(candidate, birthYear))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            if (candidates.Length == 1) return candidates[0];
-            if (candidates.Length > 1) return null;
-        }
-        return null;
+        return candidates.Length == 1 ? candidates[0] : null;
     }
 
     private static bool IsPlausibleAmka(string? value, int? birthYear)
