@@ -413,21 +413,39 @@ public static class LocalPrescriptionOcrService
                 recognized = tsv.Text;
                 if (tsv.AmkaLine is { } amkaLine)
                 {
-                    using var amkaCrop = CreateAmkaValueCrop(crop, amkaLine);
-                    using var amkaImage = SKImage.FromBitmap(amkaCrop);
-                    using var amkaEncoded = amkaImage.Encode(SKEncodedImageFormat.Png, 100);
-                    if (amkaEncoded is not null)
+                    // The TSV already contains word-level OCR for the labelled AMKA
+                    // row. Prefer its numeric value directly when it contains all
+                    // 11 digits; this avoids an extra Tesseract process and prevents
+                    // the crop from accidentally including neighbouring fields.
+                    var rowHasElevenDigits = Regex.IsMatch(
+                        amkaLine.Text, @"(?<!\\d)(?:\\d[ \\t]*){11}(?!\\d)");
+                    if (rowHasElevenDigits)
                     {
-                        var amkaPath = Path.Combine(tempFolder, $"page-{pageNumber:0000}-amka.png");
-                        var amkaBytes = amkaEncoded.ToArray();
-                        await File.WriteAllBytesAsync(amkaPath, amkaBytes, cancellationToken);
-                        isolatedAmka = await RunTesseractPassAsync(executable, amkaPath, "eng", "7", "0123456789", cancellationToken);
-                        if (saveDiagnostics && diagnosticFolder is not null)
+                        isolatedAmka = amkaLine.Text;
+                        if (saveDiagnostics)
                         {
-                            await File.WriteAllBytesAsync(Path.Combine(diagnosticFolder, Path.GetFileName(amkaPath)), amkaBytes, cancellationToken);
-                            diagnosticLog.AppendLine($"Isolated AMKA crop: pixels={amkaCrop.Width}x{amkaCrop.Height}; SHA256={Convert.ToHexString(SHA256.HashData(amkaBytes))}");
-                            diagnosticLog.AppendLine("Isolated AMKA numeric pass: -l eng --psm 7 -c tessedit_char_whitelist=0123456789");
+                            diagnosticLog.AppendLine("AMKA value taken from the TSV-labelled row (no additional OCR pass):");
                             diagnosticLog.AppendLine(isolatedAmka);
+                        }
+                    }
+                    else
+                    {
+                        using var amkaCrop = CreateAmkaValueCrop(crop, amkaLine);
+                        using var amkaImage = SKImage.FromBitmap(amkaCrop);
+                        using var amkaEncoded = amkaImage.Encode(SKEncodedImageFormat.Png, 100);
+                        if (amkaEncoded is not null)
+                        {
+                            var amkaPath = Path.Combine(tempFolder, $"page-{pageNumber:0000}-amka.png");
+                            var amkaBytes = amkaEncoded.ToArray();
+                            await File.WriteAllBytesAsync(amkaPath, amkaBytes, cancellationToken);
+                            isolatedAmka = await RunTesseractPassAsync(executable, amkaPath, "eng", "7", "0123456789", cancellationToken);
+                            if (saveDiagnostics && diagnosticFolder is not null)
+                            {
+                                await File.WriteAllBytesAsync(Path.Combine(diagnosticFolder, Path.GetFileName(amkaPath)), amkaBytes, cancellationToken);
+                                diagnosticLog.AppendLine($"Isolated AMKA crop: pixels={amkaCrop.Width}x{amkaCrop.Height}; SHA256={Convert.ToHexString(SHA256.HashData(amkaBytes))}");
+                                diagnosticLog.AppendLine("Isolated AMKA numeric pass: -l eng --psm 7 -c tessedit_char_whitelist=0123456789");
+                                diagnosticLog.AppendLine(isolatedAmka);
+                            }
                         }
                     }
                 }
