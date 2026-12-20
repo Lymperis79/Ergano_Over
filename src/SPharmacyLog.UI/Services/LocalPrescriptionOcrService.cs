@@ -16,7 +16,7 @@ namespace SPharmacyLog.UI.Services;
 public static class LocalPrescriptionOcrService
 {
     public sealed record PageResult(int PageNumber, string Text, string? Amka, string? PrescriptionNumber,
-        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null, string? AlternateAmka = null, bool AmkaDisagrees = false);
+        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null, string? AlternateAmka = null, bool AmkaDisagrees = false, string? AmkaSource = null);
 
     public static string? FindTesseractExecutable()
     {
@@ -90,6 +90,7 @@ public static class LocalPrescriptionOcrService
             for (var index = 0; index < pageCount; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var pageStopwatch = Stopwatch.StartNew();
                 progress?.Report($"Scanning page {index + 1} of {pageCount}…");
                 if (template is null)
                     throw new InvalidOperationException("Select or create an OCR template with all three boxes before running OCR.");
@@ -185,7 +186,24 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine(new string('-', 72));
                     await File.WriteAllTextAsync(Path.Combine(diagnosticFolder!, "diagnostics.txt"), diagnosticLog.ToString(), new UTF8Encoding(false), cancellationToken);
                 }
-                results.Add(Extract(index + 1, zoneText, barcodeAligned, barcodeRead?.PrescriptionNumber));
+                var pageResult = Extract(index + 1, zoneText, barcodeAligned, barcodeRead?.PrescriptionNumber);
+                pageStopwatch.Stop();
+                if (saveDiagnostics)
+                {
+                    diagnosticLog.AppendLine("Parsed result:");
+                    diagnosticLog.AppendLine($"  Prescription number: {pageResult.PrescriptionNumber ?? "NOT DETECTED"} (barcode={pageResult.BarcodePrescriptionNumber ?? "none"}, printed={pageResult.PrintedPrescriptionNumber ?? "none"}, matches={pageResult.PrescriptionNumberMatchesBarcode?.ToString() ?? "unknown"})");
+                    diagnosticLog.AppendLine($"  Customer name: {pageResult.CustomerName ?? "NOT DETECTED"}");
+                    diagnosticLog.AppendLine($"  AMKA: {pageResult.Amka ?? "NOT DETECTED"}");
+                    diagnosticLog.AppendLine($"  AMKA source: {pageResult.AmkaSource ?? "none"}");
+                    diagnosticLog.AppendLine($"  AMKA alternate: {pageResult.AlternateAmka ?? "none"}");
+                    diagnosticLog.AppendLine($"  AMKA disagreement / manual-review flag: {pageResult.AmkaDisagrees}");
+                    diagnosticLog.AppendLine($"  Start date: {pageResult.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
+                    diagnosticLog.AppendLine($"  Expiry date: {pageResult.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
+                    diagnosticLog.AppendLine($"  Page sequence: {pageResult.PageSequence ?? "NOT DETECTED"}");
+                    diagnosticLog.AppendLine($"  Barcode aligned: {pageResult.BarcodeAligned}");
+                    diagnosticLog.AppendLine($"  Total page pipeline: {pageStopwatch.Elapsed.TotalMilliseconds:F0} ms");
+                }
+                results.Add(pageResult);
             }
         }
         finally
@@ -391,8 +409,10 @@ public static class LocalPrescriptionOcrService
                 try { process.Kill(true); } catch { }
                 throw new TimeoutException($"OCR timed out in zone '{zone.Field}' on page {pageNumber}.");
             }
+            var mainOcrWatch = Stopwatch.StartNew();
             var stdoutRecognized = await outputTask;
             var error = await errorTask;
+            mainOcrWatch.Stop();
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Tesseract failed in zone '{zone.Field}': {error.Trim()}");
 
@@ -413,19 +433,47 @@ public static class LocalPrescriptionOcrService
                 recognized = tsv.Text;
                 if (tsv.AmkaLine is { } amkaLine)
                 {
-                    // The TSV already contains word-level OCR for the labelled AMKA
-                    // row. Prefer its numeric value directly when it contains all
-                    // 11 digits; this avoids an extra Tesseract process and prevents
-                    // the crop from accidentally including neighbouring fields.
-                    var rowHasElevenDigits = Regex.IsMatch(
-                        amkaLine.Text, @"(?<!\d)(?:\d[ \t]*){11}(?!\d)");
-                    if (rowHasElevenDigits)
+                    // Keep the labelled TSV result as one candidate. It is trusted
+                    // without another OCR process only when its date and Luhn checks pass.
+                    var tsvMatch = Regex.Match(amkaLine.Text, @"(?<!\d)(?:\d[ \t]*){11}(?!\d)");
+                    var tsvDigits = tsvMatch.Success ? Regex.Replace(tsvMatch.Value, @"\s", "") : "";
+                    if (tsvDigits.Length == 11)
                     {
-                        isolatedAmka = amkaLine.Text;
-                        if (saveDiagnostics)
+                        isolatedAmka = "[TSV AMKA candidate]\n" + tsvDigits;
+                        if (IsPlausibleAmka(tsvDigits, null))
                         {
-                            diagnosticLog.AppendLine("AMKA value taken from the TSV-labelled row (no additional OCR pass):");
-                            diagnosticLog.AppendLine(isolatedAmka);
+                            if (saveDiagnostics)
+                            {
+                                diagnosticLog.AppendLine("TSV AMKA candidate passed date and Luhn validation; numeric crop pass skipped:");
+                                diagnosticLog.AppendLine(tsvDigits);
+                            }
+                        }
+                        else
+                        {
+                            // A complete-looking TSV value can still contain a wrong digit.
+                            // Run an independent numeric-whitelist pass over the labelled value crop.
+                            using var amkaCrop = CreateAmkaValueCrop(crop, amkaLine);
+                            using var amkaImage = SKImage.FromBitmap(amkaCrop);
+                            using var amkaEncoded = amkaImage.Encode(SKEncodedImageFormat.Png, 100);
+                            if (amkaEncoded is not null)
+                            {
+                                var amkaPath = Path.Combine(tempFolder, $"page-{pageNumber:0000}-amka.png");
+                                var amkaBytes = amkaEncoded.ToArray();
+                                await File.WriteAllBytesAsync(amkaPath, amkaBytes, cancellationToken);
+                                var numericWatch = Stopwatch.StartNew();
+                                var numeric = await RunTesseractPassAsync(executable, amkaPath, "eng", "7", "0123456789", cancellationToken);
+                                numericWatch.Stop();
+                                isolatedAmka += "\n[Numeric crop AMKA candidate]\n" + numeric;
+                                if (saveDiagnostics)
+                                {
+                                    if (diagnosticFolder is not null)
+                                        await File.WriteAllBytesAsync(Path.Combine(diagnosticFolder, Path.GetFileName(amkaPath)), amkaBytes, cancellationToken);
+                                    diagnosticLog.AppendLine($"Independent numeric AMKA crop: pixels={amkaCrop.Width}x{amkaCrop.Height}; SHA256={Convert.ToHexString(SHA256.HashData(amkaBytes))}");
+                                    diagnosticLog.AppendLine("Independent numeric pass: -l eng --psm 7 -c tessedit_char_whitelist=0123456789");
+                                    diagnosticLog.AppendLine(numeric);
+                                    diagnosticLog.AppendLine($"Independent numeric pass time: {numericWatch.Elapsed.TotalMilliseconds:F0} ms");
+                                }
+                            }
                         }
                     }
                     else
@@ -438,13 +486,18 @@ public static class LocalPrescriptionOcrService
                             var amkaPath = Path.Combine(tempFolder, $"page-{pageNumber:0000}-amka.png");
                             var amkaBytes = amkaEncoded.ToArray();
                             await File.WriteAllBytesAsync(amkaPath, amkaBytes, cancellationToken);
-                            isolatedAmka = await RunTesseractPassAsync(executable, amkaPath, "eng", "7", "0123456789", cancellationToken);
-                            if (saveDiagnostics && diagnosticFolder is not null)
+                            var numericWatch = Stopwatch.StartNew();
+                            var numeric = await RunTesseractPassAsync(executable, amkaPath, "eng", "7", "0123456789", cancellationToken);
+                            numericWatch.Stop();
+                            isolatedAmka = "[Numeric crop AMKA candidate]\n" + numeric;
+                            if (saveDiagnostics)
                             {
-                                await File.WriteAllBytesAsync(Path.Combine(diagnosticFolder, Path.GetFileName(amkaPath)), amkaBytes, cancellationToken);
+                                if (diagnosticFolder is not null)
+                                    await File.WriteAllBytesAsync(Path.Combine(diagnosticFolder, Path.GetFileName(amkaPath)), amkaBytes, cancellationToken);
                                 diagnosticLog.AppendLine($"Isolated AMKA crop: pixels={amkaCrop.Width}x{amkaCrop.Height}; SHA256={Convert.ToHexString(SHA256.HashData(amkaBytes))}");
                                 diagnosticLog.AppendLine("Isolated AMKA numeric pass: -l eng --psm 7 -c tessedit_char_whitelist=0123456789");
-                                diagnosticLog.AppendLine(isolatedAmka);
+                                diagnosticLog.AppendLine(numeric);
+                                diagnosticLog.AppendLine($"Independent numeric pass time: {numericWatch.Elapsed.TotalMilliseconds:F0} ms");
                             }
                         }
                     }
@@ -454,7 +507,7 @@ public static class LocalPrescriptionOcrService
                 // recognition over this customer box. Never convert letters to digits.
                 if (string.IsNullOrWhiteSpace(isolatedAmka))
                 {
-                    isolatedAmka = await RunTesseractPassAsync(executable, imagePath, "eng", "6", "0123456789", cancellationToken);
+                    isolatedAmka = "[Numeric customer-box fallback]\n" + await RunTesseractPassAsync(executable, imagePath, "eng", "6", "0123456789", cancellationToken);
                     if (saveDiagnostics)
                     {
                         diagnosticLog.AppendLine("Customer-box numeric fallback: -l eng --psm 6 -c tessedit_char_whitelist=0123456789");
@@ -470,6 +523,7 @@ public static class LocalPrescriptionOcrService
             if (saveDiagnostics)
             {
                 diagnosticLog.AppendLine($"Tesseract exit code for {zone.Field}: {process.ExitCode}");
+                diagnosticLog.AppendLine($"Main OCR process time for {zone.Field}: {mainOcrWatch.Elapsed.TotalMilliseconds:F0} ms");
                 diagnosticLog.AppendLine($"Tesseract stderr for {zone.Field}: {error.Trim()}");
                 diagnosticLog.AppendLine($"Raw output for {zone.Field}:");
                 diagnosticLog.AppendLine(isCustomerDetailsZone
@@ -481,11 +535,14 @@ public static class LocalPrescriptionOcrService
 
             if (isCustomerDetailsZone)
             {
+                var greekWatch = Stopwatch.StartNew();
                 var greekOnly = await RunTesseractPassAsync(executable, imagePath, "ell", "6", null, cancellationToken);
+                greekWatch.Stop();
                 if (saveDiagnostics)
                 {
                     diagnosticLog.AppendLine("Additional Greek-only customer pass: -l ell --psm 6");
                     diagnosticLog.AppendLine(greekOnly);
+                    diagnosticLog.AppendLine($"Greek-only pass time: {greekWatch.Elapsed.TotalMilliseconds:F0} ms");
                 }
                 output.AppendLine("[Customer details Greek-only pass]");
                 output.AppendLine(greekOnly.Trim());
@@ -580,17 +637,50 @@ public static class LocalPrescriptionOcrService
             ? $"{surname} {givenName}"
             : !string.IsNullOrWhiteSpace(surname) ? surname : givenName;
 
-        // AMKA is extracted only from numeric-whitelist OCR output. If the
-        // label could not be isolated, the conditional numeric-only customer-box
-        // fallback is parsed here. Validate against the printed birth year.
+        // Build a candidate pool from independent sources: the TSV-labelled row,
+        // the numeric-whitelist crop pass (when TSV validation fails), and the
+        // Greek-only pass. OCR confidence is not treated as validation.
         var birthYearText = ReadGreekLabeledValue(greekCustomerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ") ??
             ReadGreekLabeledValue(customerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ");
-        var birthYearMatch = Regex.Match(birthYearText ?? "", @"\b(19|20)\d{2}\b");
+        var birthYearMatch = Regex.Match(birthYearText ?? "", @"\\b(19|20)\\d{2}\\b");
         int? birthYear = birthYearMatch.Success && int.TryParse(birthYearMatch.Value, out var parsedBirthYear)
             ? parsedBirthYear : null;
-        var amka = ReadNumericAmkaCandidate(isolatedAmkaArea, birthYear);
-        var alternateAmka = (string?)null;
-        var amkaDisagrees = false;
+
+        var candidateSources = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var numericMarker = isolatedAmkaArea.IndexOf("[Numeric crop AMKA candidate]", StringComparison.OrdinalIgnoreCase);
+        var fallbackMarker = isolatedAmkaArea.IndexOf("[Numeric customer-box fallback]", StringComparison.OrdinalIgnoreCase);
+        foreach (Match match in Regex.Matches(isolatedAmkaArea, @"(?<!\\d)(?:\\d[ \\t]*){11}(?!\\d)"))
+        {
+            var value = Regex.Replace(match.Value, @"\\s", "");
+            var source = numericMarker >= 0 && match.Index >= numericMarker
+                ? "Independent numeric crop pass"
+                : fallbackMarker >= 0 && match.Index >= fallbackMarker
+                    ? "Numeric customer-box fallback"
+                    : "TSV-labelled AMKA row";
+            if (!candidateSources.TryGetValue(value, out var sources))
+                candidateSources[value] = sources = new HashSet<string>(StringComparer.Ordinal);
+            sources.Add(source);
+        }
+
+        foreach (var candidate in ReadGreekAmkaCandidates(greekCustomerArea))
+        {
+            if (!candidateSources.TryGetValue(candidate, out var sources))
+                candidateSources[candidate] = sources = new HashSet<string>(StringComparer.Ordinal);
+            sources.Add("Greek-only OCR with validation-only letter mapping/deletion");
+        }
+
+        var allAmkaCandidates = candidateSources.Keys.ToArray();
+        var validAmkaCandidates = allAmkaCandidates
+            .Where(candidate => IsPlausibleAmka(candidate, birthYear))
+            .ToArray();
+        var amka = validAmkaCandidates.Length == 1 ? validAmkaCandidates[0] : null;
+        var alternateAmka = allAmkaCandidates.FirstOrDefault(candidate => candidate != amka);
+        var amkaDisagrees = allAmkaCandidates.Length > 1 || (amka is null && allAmkaCandidates.Length > 0);
+        var amkaSource = amka is not null
+            ? string.Join("; ", candidateSources[amka])
+            : allAmkaCandidates.Length > 0
+                ? "No candidate passed date, birth-year and Luhn validation"
+                : "No AMKA candidate detected";
 
         var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
         var start = ParseFirstDate(ReadGreekLabeledValue(datesArea, "ΑΠΟ"), datePattern);
@@ -617,7 +707,7 @@ public static class LocalPrescriptionOcrService
             sequenceNumber > 0 && sequenceTotal > 0 && sequenceNumber <= sequenceTotal)
             pageSequence = $"{sequenceNumber}/{sequenceTotal}";
 
-        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees);
+        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees, amkaSource);
     }
 
     private sealed record TesseractLine(string Text, SKRectI Bounds, int LabelRight);
@@ -740,18 +830,6 @@ public static class LocalPrescriptionOcrService
         return enlarged;
     }
 
-    private static string? ReadNumericAmkaCandidate(string text, int? birthYear)
-    {
-        // AMKA contains digits only. Never translate OCR letters such as O, I or T.
-        var candidates = Regex.Matches(text, @"(?<!\d)(?:\d[ \t]*){11}(?!\d)")
-            .Select(match => Regex.Replace(match.Value, @"[ \t]", ""))
-            .Where(candidate => IsPlausibleAmka(candidate, birthYear))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-        return candidates.Length == 1 ? candidates[0] : null;
-    }
-
     private static bool IsPlausibleAmka(string? value, int? birthYear)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Length != 11 || !value.All(char.IsDigit))
@@ -760,12 +838,74 @@ public static class LocalPrescriptionOcrService
             !int.TryParse(value.Substring(2, 2), out var month) ||
             !int.TryParse(value.Substring(4, 2), out var shortYear))
             return false;
-        // Use the full printed birth year when available; the old 30-year
-        // pivot incorrectly mapped 1920-1930 births into the future.
-        var year = birthYear ?? (shortYear <= 30 ? 2000 + shortYear : 1900 + shortYear);
+
+        var year = birthYear ?? 2000 + shortYear;
+        if (birthYear is null && year > DateTime.Today.Year)
+            year -= 100;
         if (year % 100 != shortYear) return false;
-        try { _ = new DateOnly(year, month, day); return true; }
-        catch { return false; }
+
+        try
+        {
+            _ = new DateOnly(year, month, day);
+        }
+        catch
+        {
+            return false;
+        }
+
+        return PassesLuhn(value);
+    }
+
+    private static bool PassesLuhn(string value)
+    {
+        var sum = 0;
+        var doubleDigit = false;
+        for (var index = value.Length - 1; index >= 0; index--)
+        {
+            var digit = value[index] - '0';
+            if (doubleDigit)
+            {
+                digit *= 2;
+                if (digit > 9) digit -= 9;
+            }
+            sum += digit;
+            doubleDigit = !doubleDigit;
+        }
+        return sum % 10 == 0;
+    }
+
+    private static IReadOnlyList<string> ReadGreekAmkaCandidates(string greekCustomerArea)
+    {
+        var candidates = new HashSet<string>(StringComparer.Ordinal);
+        var labelPattern = new Regex(@"(?:Α|A)[.\\s]*(?:Μ|M)[.\\s]*(?:Κ|K|Ι|I)[.\\s]*(?:Α|A)\\s*[:：]?\\s*(.*)$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        foreach (var line in greekCustomerArea.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var match = labelPattern.Match(line);
+            if (!match.Success) continue;
+
+            // Letter-to-digit substitutions are candidates only; they are never
+            // accepted unless the full date, birth-year and Luhn checks pass.
+            var mapped = match.Groups[1].Value
+                .Replace('Ο', '0').Replace('ο', '0').Replace('O', '0').Replace('o', '0')
+                .Replace('Ι', '1').Replace('Ί', '1').Replace('ι', '1').Replace('ί', '1')
+                .Replace('I', '1').Replace('i', '1')
+                .Replace('Τ', '7').Replace('τ', '7').Replace('T', '7').Replace('t', '7');
+            var digits = new string(mapped.Where(char.IsDigit).ToArray());
+
+            if (digits.Length == 11)
+                candidates.Add(digits);
+            else if (digits.Length == 12)
+            {
+                // A single extra OCR glyph is common in the Greek-only AMKA line.
+                // Try each one-character deletion, then let strict validation decide.
+                for (var index = 0; index < digits.Length; index++)
+                    candidates.Add(digits.Remove(index, 1));
+            }
+        }
+
+        return candidates.ToArray();
     }
 
     private static string? ReadGreekLabeledValue(string text, string label)
