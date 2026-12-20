@@ -285,6 +285,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
 
     private async Task ShowPageAsync(int index)
     {
+        statusLabel.Text = Tr.Loc.TranslateText("Preview only — no prescription data has been saved. Use the rotation buttons if the scan is not upright.");
         if (pdfBytes is null || index < 0 || index >= pageCount) return;
         previousButton.IsEnabled = false;
         nextButton.IsEnabled = false;
@@ -312,8 +313,7 @@ public sealed class PrescriptionPdfScannerWindow : Window
             pageImage.Source = replacement;
             zonesButton.IsEnabled = true;
             previous?.Dispose();
-            pageIndex = index;
-            statusLabel.Text = Tr.Loc.TranslateText("Preview only — no prescription data has been saved. Use the rotation buttons if the scan is not upright.");
+            pageIndex = index;            
         }
         catch (Exception ex)
         {
