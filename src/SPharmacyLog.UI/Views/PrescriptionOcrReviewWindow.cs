@@ -251,8 +251,11 @@ public sealed class PrescriptionOcrReviewWindow : Window
                 : "";
             customerNameVerification.Foreground = page.CustomerNameUnverified ? Brushes.OrangeRed : Brush("SecondaryForegroundBrush");
             amka.Text = pageAmkaCorrections.TryGetValue(page.PageNumber, out var correctedAmka) ? correctedAmka : page.Amka ?? "";
+            var alternateAmkaWarning = page.AlternateAmka is not null
+                ? $" {Tr.Loc.TranslateText("Alternative OCR candidate:")} {page.AlternateAmka}"
+                : "";
             amkaVerification.Text = page.AmkaDisagrees
-                ? $"{Tr.Loc.TranslateText("WARNING: AMKA candidates disagree or none passed validation. Verify the printed document manually.")} {(page.AlternateAmka is not null ? $"{Tr.Loc.TranslateText("Alternative OCR candidate:")} {page.AlternateAmka}" : "")}"
+                ? Tr.Loc.TranslateText("WARNING: AMKA candidates disagree or none passed validation. Verify the printed document manually.") + alternateAmkaWarning
                 : Tr.Loc.TranslateText("Verify the AMKA against the scanned document before importing.");
             amkaVerification.Foreground = page.AmkaDisagrees ? Brushes.OrangeRed : Brush("SecondaryForegroundBrush");
             startDate.SelectedDate = page.StartDate is DateOnly start
