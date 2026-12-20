@@ -437,10 +437,14 @@ public static class LocalPrescriptionOcrService
                     // without another OCR process only when its date and Luhn checks pass.
                     var tsvMatch = Regex.Match(amkaLine.Text, @"(?<!\d)(?:\d[ \t]*){11}(?!\d)");
                     var tsvDigits = tsvMatch.Success ? Regex.Replace(tsvMatch.Value, @"\s", "") : "";
+                    var tsvBirthYearText = ReadGreekLabeledValue(tsv.Text, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ");
+                    var tsvBirthYearMatch = Regex.Match(tsvBirthYearText ?? "", @"\b(19|20)\d{2}\b");
+                    int? tsvBirthYear = tsvBirthYearMatch.Success && int.TryParse(tsvBirthYearMatch.Value, out var parsedTsvBirthYear)
+                        ? parsedTsvBirthYear : null;
                     if (tsvDigits.Length == 11)
                     {
                         isolatedAmka = "[TSV AMKA candidate]\n" + tsvDigits;
-                        if (IsPlausibleAmka(tsvDigits, null))
+                        if (IsPlausibleAmka(tsvDigits, tsvBirthYear))
                         {
                             if (saveDiagnostics)
                             {
