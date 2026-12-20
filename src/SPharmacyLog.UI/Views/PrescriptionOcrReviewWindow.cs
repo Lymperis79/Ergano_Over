@@ -315,17 +315,74 @@ public sealed class PrescriptionOcrReviewWindow : Window
     {
         var normalized = NormalizeName(detectedName ?? "");
         if (normalized.Length < 4) return null;
-        var matches = candidates.Where(customer =>
+
+        var candidateList = candidates.ToList();
+        var exactMatches = candidateList.Where(customer => GetPossibleCustomerNames(customer)
+            .Any(name => NormalizeName(name) == normalized)).ToList();
+        if (exactMatches.Count == 1) return exactMatches[0];
+        if (exactMatches.Count > 1) return null;
+
+        // A single small OCR error may be corrected by the database as a
+        // reference, but only when surname and given-name token structure
+        // agrees and exactly one active customer is within one edit.
+        // This remains a suggested review match; stored names are never changed.
+        var nearMatches = candidateList.Where(customer => GetPossibleCustomerNames(customer)
+            .Any(name => AreNamesOneOcrEditApart(normalized, NormalizeName(name)))).DistinctBy(customer => customer.Id).ToList();
+        return nearMatches.Count == 1 ? nearMatches[0] : null;
+    }
+
+    private static IEnumerable<string> GetPossibleCustomerNames(Customer customer)
+    {
+        yield return customer.FullName;
+        yield return $"{customer.FirstName} {customer.Surname}";
+        yield return $"{customer.Surname} {customer.FirstName}";
+    }
+
+    private static bool AreNamesOneOcrEditApart(string detected, string stored)
+    {
+        var detectedParts = detected.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var storedParts = stored.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (detectedParts.Length != storedParts.Length || detectedParts.Length < 2)
+            return false;
+
+        var differingTokens = 0;
+        for (var index = 0; index < detectedParts.Length; index++)
         {
-            var possibleNames = new[]
+            if (detectedParts[index] == storedParts[index]) continue;
+            if (++differingTokens > 1 ||
+                Math.Min(detectedParts[index].Length, storedParts[index].Length) < 4 ||
+                EditDistanceAtMostOne(detectedParts[index], storedParts[index]) is false)
+                return false;
+        }
+        return differingTokens == 1;
+    }
+
+    private static bool EditDistanceAtMostOne(string first, string second)
+    {
+        if (Math.Abs(first.Length - second.Length) > 1) return false;
+        var firstIndex = 0;
+        var secondIndex = 0;
+        var edits = 0;
+        while (firstIndex < first.Length && secondIndex < second.Length)
+        {
+            if (first[firstIndex] == second[secondIndex])
             {
-                customer.FullName,
-                $"{customer.FirstName} {customer.Surname}",
-                $"{customer.Surname} {customer.FirstName}"
-            };
-            return possibleNames.Any(name => NormalizeName(name) == normalized);
-        }).ToList();
-        return matches.Count == 1 ? matches[0] : null;
+                firstIndex++;
+                secondIndex++;
+                continue;
+            }
+
+            if (++edits > 1) return false;
+            if (first.Length > second.Length) firstIndex++;
+            else if (second.Length > first.Length) secondIndex++;
+            else
+            {
+                firstIndex++;
+                secondIndex++;
+            }
+        }
+        if (firstIndex < first.Length || secondIndex < second.Length) edits++;
+        return edits <= 1;
     }
 
     private void RefreshCustomerChoices()
