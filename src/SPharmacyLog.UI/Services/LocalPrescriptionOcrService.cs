@@ -536,10 +536,9 @@ public static class LocalPrescriptionOcrService
         // Read AMKA from the isolated value crop, not from a second numeric
         // pass over the entire customer-details panel. Validate the date prefix
         // and compare its year with the separately printed birth year.
-        var originalAmka = Regex.Matches(customerArea, @"(?<!\d)(\d[ \-]?){10}\d(?!\d)")
-            .Select(match => Regex.Replace(match.Value, @"\D", ""))
-            .FirstOrDefault(value => value.Length == 11);
-        var isolatedAmka = Regex.Matches(isolatedAmkaArea, @"(?<!\d)\d{11}(?!\d)")
+        var originalAmka = ReadAmkaCandidate(customerArea, birthYear: null) ??
+            ReadAmkaCandidate(greekCustomerArea, birthYear: null);
+        var isolatedAmka = Regex.Matches(isolatedAmkaArea, @"(?<!\\d)\\d{11}(?!\\d)")
             .Select(match => match.Value)
             .FirstOrDefault();
         var birthYearText = ReadGreekLabeledValue(customerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ") ??
@@ -673,6 +672,41 @@ public static class LocalPrescriptionOcrService
             enlarged.SetPixel(x, y, luminance < 175 ? SKColors.Black : SKColors.White);
         }
         return enlarged;
+    }
+
+    private static string? ReadAmkaCandidate(string text, int? birthYear)
+    {
+        // Use only the value on the AMKA-labelled line. Greek-only OCR often
+        // recognizes visually similar letters as digits (Ο/0, Ι/1, Τ/7).
+        foreach (var rawLine in text.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (!NormalizeOcrLabel(line).Contains("AMKA", StringComparison.Ordinal)) continue;
+            var separator = line.IndexOfAny(new[] { ':', '：' });
+            var valueText = separator >= 0 ? line[(separator + 1)..] : line;
+            var digits = new StringBuilder(valueText.Length);
+            foreach (var character in valueText)
+            {
+                var mapped = character switch
+                {
+                    'Ο' or 'ο' or 'O' or 'o' => '0',
+                    'Ι' or 'ι' or 'I' or 'i' or 'l' or '|' => '1',
+                    'Τ' or 'τ' or 'T' or 't' => '7',
+                    _ => character
+                };
+                if (mapped is >= '0' and <= '9') digits.Append(mapped);
+            }
+
+            var sequence = digits.ToString();
+            if (sequence.Length < 11) continue;
+            var candidates = Enumerable.Range(0, sequence.Length - 10)
+                .Select(index => sequence.Substring(index, 11))
+                .Where(candidate => IsPlausibleAmka(candidate, birthYear))
+                .ToArray();
+            if (candidates.Length == 1) return candidates[0];
+            if (candidates.Length > 1) return null;
+        }
+        return null;
     }
 
     private static bool IsPlausibleAmka(string? value, int? birthYear)
