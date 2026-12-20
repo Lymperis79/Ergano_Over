@@ -650,7 +650,8 @@ public static class LocalPrescriptionOcrService
             left = Math.Clamp(line.Bounds.Left + (int)(line.Bounds.Width * 0.42), 0, source.Width - 1);
         var top = Math.Clamp(line.Bounds.Top - Math.Max(5, source.Height / 100), 0, source.Height - 1);
         var bottom = Math.Clamp(line.Bounds.Bottom + Math.Max(5, source.Height / 100), top + 1, source.Height);
-        var rect = new SKRectI(left, top, source.Width, bottom);
+        var right = Math.Clamp(line.Bounds.Right + Math.Max(20, source.Width / 100), left + 1, source.Width);
+        var rect = new SKRectI(left, top, right, bottom);
         using var valueCrop = new SKBitmap(rect.Width, rect.Height);
         if (!source.ExtractSubset(valueCrop, rect))
             throw new InvalidOperationException("Could not isolate the AMKA value from the customer-details row.");
