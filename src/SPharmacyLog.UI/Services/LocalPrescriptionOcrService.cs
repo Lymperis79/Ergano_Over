@@ -153,7 +153,7 @@ public static class LocalPrescriptionOcrService
                 {
                     var dx = detectedAnchor.X - savedAnchor.X;
                     var dy = detectedAnchor.Y - savedAnchor.Y;
-                    if (Math.Abs(dx) <= 0.20 && Math.Abs(dy) <= 0.20)
+                    if (Math.Abs(dx) <= 0.08 && Math.Abs(dy) <= 0.08)
                     {
                         activeTemplate = activeTemplate with
                         {
