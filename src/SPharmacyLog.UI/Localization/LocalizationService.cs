@@ -335,6 +335,7 @@ public sealed class LocalizationService : ILocalizationService
         ["Prescription number"] = "Αριθμός συνταγής",
         ["Detected customer name (editable)"] = "Αναγνωρισμένο ονοματεπώνυμο (επεξεργάσιμο)",
         ["Detected AMKA"] = "Αναγνωρισμένο ΑΜΚΑ",
+        ["WARNING: Name OCR sources differ or Greek-only text was incomplete. Verify the name against the document."] = "ΠΡΟΕΙΔΟΠΟΙΗΣΗ: Οι αναγνωρίσεις ονόματος διαφέρουν ή το ελληνικό αποτέλεσμα είναι ελλιπές. Επαληθεύστε το όνομα στο έγγραφο.",
         ["WARNING: AMKA candidates disagree or none passed validation. Verify the printed document manually."] = "ΠΡΟΕΙΔΟΠΟΙΗΣΗ: Οι υποψήφιες τιμές ΑΜΚΑ διαφέρουν ή καμία δεν πέρασε την επικύρωση. Ελέγξτε χειροκίνητα το σαρωμένο έντυπο.",
         ["Alternative OCR candidate:"] = "Εναλλακτική υποψήφια τιμή OCR:",
         ["Verify the AMKA against the scanned document before importing."] = "Ελέγξτε το ΑΜΚΑ στο σαρωμένο έγγραφο πριν από την εισαγωγή.",
