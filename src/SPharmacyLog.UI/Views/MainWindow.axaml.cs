@@ -6767,7 +6767,7 @@ public partial class MainWindow : Window
         content.Children.Add(CreateAutomationSection("Automation.BatchTitle", "Automation.BatchDescription"));
         var selectPdf = new Button
         {
-            Content = Tr.Loc.TranslateText("Automation.SelectPdf"),
+            Content = Tr.Loc["Automation.SelectPdf"],
             Classes = { "accent" },
             MinWidth = 190,
             MinHeight = 40,
