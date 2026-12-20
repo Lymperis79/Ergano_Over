@@ -446,6 +446,8 @@ public static class LocalPrescriptionOcrService
             {
                 var tsv = ParseTesseractTsv(rawRecognized);
                 recognized = tsv.Text;
+                if (saveDiagnostics)
+                    diagnosticLog.AppendLine($"TSV artifact words filtered (confidence 0 or height > 2x median): {tsv.FilteredWordCount}");
                 if (tsv.AmkaLine is { } amkaLine)
                 {
                     // Keep the labelled TSV result as one candidate. It is trusted
@@ -740,11 +742,11 @@ public static class LocalPrescriptionOcrService
     }
 
     private sealed record TesseractLine(string Text, SKRectI Bounds, int LabelRight);
-    private sealed record TesseractTsvResult(string Text, TesseractLine? AmkaLine);
+    private sealed record TesseractTsvResult(string Text, TesseractLine? AmkaLine, int FilteredWordCount);
 
     private static TesseractTsvResult ParseTesseractTsv(string tsv)
     {
-        var words = new List<(int Block, int Paragraph, int Line, string Text, SKRectI Bounds)>();
+        var words = new List<(int Block, int Paragraph, int Line, string Text, SKRectI Bounds, double Confidence)>();
         foreach (var raw in tsv.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Skip(1))
         {
             var fields = raw.Split('\t');
@@ -755,9 +757,23 @@ public static class LocalPrescriptionOcrService
                 !int.TryParse(fields[6], out var left) ||
                 !int.TryParse(fields[7], out var top) ||
                 !int.TryParse(fields[8], out var width) ||
-                !int.TryParse(fields[9], out var height)) continue;
-            words.Add((block, paragraph, line, fields[11], new SKRectI(left, top, left + width, top + height)));
+                !int.TryParse(fields[9], out var height) ||
+                !double.TryParse(fields[10], NumberStyles.Float, CultureInfo.InvariantCulture, out var confidence)) continue;
+            words.Add((block, paragraph, line, fields[11], new SKRectI(left, top, left + width, top + height), confidence));
         }
+
+        // Remove zero-confidence artifacts and unusually tall merged glyph boxes,
+        // but retain low-confidence words (e.g. a real surname scored 19%).
+        var heights = words.Select(word => word.Bounds.Height).OrderBy(height => height).ToArray();
+        var medianHeight = heights.Length == 0
+            ? 0d
+            : heights.Length % 2 == 0
+                ? (heights[heights.Length / 2 - 1] + heights[heights.Length / 2]) / 2d
+                : heights[heights.Length / 2];
+        var originalWordCount = words.Count;
+        words = words.Where(word => word.Confidence != 0 &&
+            (medianHeight <= 0 || word.Bounds.Height <= medianHeight * 2)).ToList();
+        var filteredWordCount = originalWordCount - words.Count;
 
         var groups = words.GroupBy(w => (w.Block, w.Paragraph, w.Line))
             .Select(group =>
@@ -773,7 +789,7 @@ public static class LocalPrescriptionOcrService
             .OrderBy(line => line.Bounds.Top).ThenBy(line => line.Bounds.Left).ToArray();
 
         var amkaLine = groups.FirstOrDefault(line => IsAmkaLabel(line.Text));
-        return new TesseractTsvResult(string.Join(Environment.NewLine, groups.Select(line => line.Text)), amkaLine);
+        return new TesseractTsvResult(string.Join(Environment.NewLine, groups.Select(line => line.Text)), amkaLine, filteredWordCount);
     }
 
     private static string NormalizeOcrLabel(string value)
