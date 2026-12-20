@@ -681,7 +681,10 @@ public static class LocalPrescriptionOcrService
         foreach (var rawLine in text.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var line = rawLine.Trim();
-            if (!NormalizeOcrLabel(line).Contains("AMKA", StringComparison.Ordinal)) continue;
+            var normalizedLabel = NormalizeOcrLabel(line);
+            if (!normalizedLabel.Contains("AMKA", StringComparison.Ordinal) &&
+                !normalizedLabel.Contains("AMIA", StringComparison.Ordinal) &&
+                !normalizedLabel.Contains("ANKA", StringComparison.Ordinal)) continue;
             var separator = line.IndexOfAny(new[] { ':', '：' });
             var valueText = separator >= 0 ? line[(separator + 1)..] : line;
             var digits = new StringBuilder(valueText.Length);
