@@ -16,7 +16,7 @@ namespace SPharmacyLog.UI.Services;
 public static class LocalPrescriptionOcrService
 {
     public sealed record PageResult(int PageNumber, string Text, string? Amka, string? PrescriptionNumber,
-        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null);
+        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null, string? AlternateAmka = null, bool AmkaDisagrees = false);
 
     public static string? FindTesseractExecutable()
     {
@@ -397,14 +397,78 @@ public static class LocalPrescriptionOcrService
             }
             output.AppendLine($"[{zone.Field}]");
             output.AppendLine(recognized.Trim());
+
+            if (string.Equals(zone.Field, "Customer details area", StringComparison.OrdinalIgnoreCase))
+            {
+                var greekOnly = await RunTesseractPassAsync(executable, imagePath, "ell", "6", null, cancellationToken);
+                var numericOnly = await RunTesseractPassAsync(executable, imagePath, "eng", "6", "0123456789", cancellationToken);
+                if (saveDiagnostics)
+                {
+                    diagnosticLog.AppendLine("Additional Greek-only customer pass: -l ell --psm 6");
+                    diagnosticLog.AppendLine(greekOnly);
+                    diagnosticLog.AppendLine("Additional numeric customer pass: -l eng --psm 6 -c tessedit_char_whitelist=0123456789");
+                    diagnosticLog.AppendLine(numericOnly);
+                }
+                output.AppendLine("[Customer details Greek-only pass]");
+                output.AppendLine(greekOnly.Trim());
+                output.AppendLine("[Customer details numeric pass]");
+                output.AppendLine(numericOnly.Trim());
+            }
         }
         return output.ToString();
+    }
+
+    private static async Task<string> RunTesseractPassAsync(string executable, string imagePath, string language,
+        string pageSegmentationMode, string? whitelist, CancellationToken cancellationToken)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = executable,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add(imagePath);
+        startInfo.ArgumentList.Add("stdout");
+        AddTessdataDirectory(startInfo, executable);
+        startInfo.ArgumentList.Add("-l");
+        startInfo.ArgumentList.Add(language);
+        startInfo.ArgumentList.Add("--psm");
+        startInfo.ArgumentList.Add(pageSegmentationMode);
+        if (!string.IsNullOrWhiteSpace(whitelist))
+        {
+            startInfo.ArgumentList.Add("-c");
+            startInfo.ArgumentList.Add("tessedit_char_whitelist=" + whitelist);
+        }
+
+        using var process = new Process { StartInfo = startInfo };
+        if (!process.Start()) throw new InvalidOperationException("Tesseract could not start an additional OCR pass.");
+        var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(45));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            try { process.Kill(true); } catch { }
+            throw new TimeoutException("An additional customer-field OCR pass timed out.");
+        }
+        var recognized = await outputTask;
+        var error = await errorTask;
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException("Additional Tesseract pass failed: " + error.Trim());
+        return recognized;
     }
 
     private static PageResult Extract(int pageNumber, string text, bool barcodeAligned, string? barcodePrescriptionNumber)
     {
         var normalized = text.Replace('\u00A0', ' ');
         var customerArea = ReadZone(normalized, "Customer details area") ?? "";
+        var greekCustomerArea = ReadZone(normalized, "Customer details Greek-only pass") ?? customerArea;
+        var numericCustomerArea = ReadZone(normalized, "Customer details numeric pass") ?? "";
         var datesArea = ReadZone(normalized, "Validity dates area") ?? "";
         var numberArea = ReadZone(normalized, "Prescription number area") ?? "";
 
@@ -425,8 +489,10 @@ public static class LocalPrescriptionOcrService
 
         // Extract the two explicitly labelled fields instead of guessing from
         // arbitrary text near the top of the customer box.
-        var surname = ReadGreekLabeledValue(customerArea, "ΕΠΩΝΥΜΟ");
-        var givenName = ReadGreekLabeledValue(customerArea, "ΟΝΟΜΑ");
+        var surname = ReadGreekLabeledValue(greekCustomerArea, "ΕΠΩΝΥΜΟ") ??
+            ReadGreekLabeledValue(customerArea, "ΕΠΩΝΥΜΟ");
+        var givenName = ReadGreekLabeledValue(greekCustomerArea, "ΟΝΟΜΑ") ??
+            ReadGreekLabeledValue(customerArea, "ΟΝΟΜΑ");
         var customerName = !string.IsNullOrWhiteSpace(surname) && !string.IsNullOrWhiteSpace(givenName)
             ? $"{surname} {givenName}"
             : !string.IsNullOrWhiteSpace(surname) ? surname : givenName;
@@ -436,6 +502,13 @@ public static class LocalPrescriptionOcrService
         var amka = Regex.Matches(customerArea, @"(?<!\d)(\d[ \-]?){10}\d(?!\d)")
             .Select(match => Regex.Replace(match.Value, @"\D", ""))
             .FirstOrDefault(value => value.Length == 11);
+        var alternateAmka = Regex.Matches(numericCustomerArea, @"(?<!\d)\d{11}(?!\d)")
+            .Select(match => match.Value)
+            .FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(amka)) amka = alternateAmka;
+        var amkaDisagrees = !string.IsNullOrWhiteSpace(amka) &&
+            !string.IsNullOrWhiteSpace(alternateAmka) &&
+            !string.Equals(amka, alternateAmka, StringComparison.Ordinal);
 
         var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
         var zoneDates = Regex.Matches(datesArea, datePattern)
@@ -447,12 +520,13 @@ public static class LocalPrescriptionOcrService
         var lines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => Regex.Replace(line.Trim(), @"\s{2,}", " "))
             .Where(line => line.Length > 2).ToArray();
-        var pageSequence = lines.Select(line => Regex.Match(line, @"(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})(?!\d)"))
-            .Where(match => match.Success)
-            .Select(match => $"{match.Groups[1].Value}/{match.Groups[2].Value}")
-            .FirstOrDefault();
+        // The n/n marker in this document is the prescription repetition count,
+        // not the PDF page number. Read it only from the validity/repetition zone.
+        var pageSequence = Regex.Match(datesArea, @"ΕΠΑΝΑΛΗΨΗ\s*[:：]?\s*(\d{1,2}\s*/\s*\d{1,2})",
+            RegexOptions.IgnoreCase).Groups[1].Value;
+        if (string.IsNullOrWhiteSpace(pageSequence)) pageSequence = null;
 
-        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber);
+        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees);
     }
 
     private static string? ReadGreekLabeledValue(string text, string label)
@@ -510,7 +584,9 @@ public static class LocalPrescriptionOcrService
         {
             "[Prescription number area]",
             "[Customer details area]",
-            "[Validity dates area]"
+            "[Validity dates area]",
+            "[Customer details Greek-only pass]",
+            "[Customer details numeric pass]"
         }
         .Where(candidate => !candidate.Equals(marker, StringComparison.OrdinalIgnoreCase))
         .Select(candidate => text.IndexOf(candidate, start, StringComparison.OrdinalIgnoreCase))
@@ -543,7 +619,9 @@ public static class LocalPrescriptionOcrService
             output.AppendLine($"Validity start: {page.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
             output.AppendLine($"Validity expiry: {page.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
             output.AppendLine($"Customer name and surname: {page.CustomerName ?? "NOT DETECTED"}");
-            output.AppendLine($"Page marker: {page.PageSequence ?? "NOT DETECTED"}");
+            output.AppendLine($"Prescription repetition: {page.PageSequence ?? "NOT DETECTED"}");
+            if (page.AmkaDisagrees)
+                output.AppendLine($"WARNING: AMKA OCR passes disagree. Numeric-pass alternative: {page.AlternateAmka}");
             output.AppendLine("Recognized text:");
             output.AppendLine(page.Text);
             output.AppendLine(new string('-', 56));
