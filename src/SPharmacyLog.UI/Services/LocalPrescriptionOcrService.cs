@@ -630,7 +630,9 @@ public static class LocalPrescriptionOcrService
     {
         var normalized = text.Replace('\u00A0', ' ');
         var customerArea = ReadZone(normalized, "Customer details area") ?? "";
-        var greekCustomerArea = ReadZone(normalized, "Customer details Greek-only pass") ?? customerArea;
+        var greekCustomerArea = ReadZone(normalized, "Customer details Greek-only pass");
+        var hasGreekOnlyPass = greekCustomerArea is not null;
+        greekCustomerArea ??= customerArea;
         var isolatedAmkaArea = ReadZone(normalized, "Customer details isolated AMKA pass") ?? "";
         var datesArea = ReadZone(normalized, "Validity dates area") ?? "";
         var numberArea = ReadZone(normalized, "Prescription number area") ?? "";
@@ -657,7 +659,7 @@ public static class LocalPrescriptionOcrService
         var combinedSurname = ReadGreekLabeledValue(customerArea, "ΕΠΩΝΥΜΟ");
         var combinedGivenName = ReadGreekLabeledValue(customerArea, "ΟΝΟΜΑ");
         var customerNameUnverified =
-            string.IsNullOrWhiteSpace(greekSurname) || string.IsNullOrWhiteSpace(greekGivenName) ||
+            !hasGreekOnlyPass || string.IsNullOrWhiteSpace(greekSurname) || string.IsNullOrWhiteSpace(greekGivenName) ||
             (!string.IsNullOrWhiteSpace(combinedSurname) && !string.IsNullOrWhiteSpace(greekSurname) &&
                 NormalizeOcrNameForComparison(CleanCustomerName(combinedSurname) ?? combinedSurname) !=
                     NormalizeOcrNameForComparison(CleanCustomerName(greekSurname) ?? greekSurname)) ||
