@@ -745,6 +745,7 @@ public static class LocalPrescriptionOcrService
             "[Customer details area]",
             "[Validity dates area]",
             "[Customer details Greek-only pass]",
+            "[Customer details isolated AMKA pass]",
             "[Customer details numeric pass]"
         }
         .Where(candidate => !candidate.Equals(marker, StringComparison.OrdinalIgnoreCase))
