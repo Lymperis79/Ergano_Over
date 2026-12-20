@@ -536,16 +536,16 @@ public static class LocalPrescriptionOcrService
         // Read AMKA from the isolated value crop, not from a second numeric
         // pass over the entire customer-details panel. Validate the date prefix
         // and compare its year with the separately printed birth year.
-        var originalAmka = ReadAmkaCandidate(customerArea, birthYear: null) ??
-            ReadAmkaCandidate(greekCustomerArea, birthYear: null);
-        var isolatedAmka = Regex.Matches(isolatedAmkaArea, @"(?<!\\d)\\d{11}(?!\\d)")
-            .Select(match => match.Value)
-            .FirstOrDefault();
         var birthYearText = ReadGreekLabeledValue(customerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ") ??
             ReadGreekLabeledValue(greekCustomerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ");
         var birthYearMatch = Regex.Match(birthYearText ?? "", @"\b(19|20)\d{2}\b");
         int? birthYear = birthYearMatch.Success && int.TryParse(birthYearMatch.Value, out var parsedBirthYear)
             ? parsedBirthYear : null;
+        var originalAmka = ReadAmkaCandidate(customerArea, birthYear) ??
+            ReadAmkaCandidate(greekCustomerArea, birthYear);
+        var isolatedAmka = Regex.Matches(isolatedAmkaArea, @"(?<!\\d)\\d{11}(?!\\d)")
+            .Select(match => match.Value)
+            .FirstOrDefault();
         var originalAmkaValid = IsPlausibleAmka(originalAmka, birthYear);
         var isolatedAmkaValid = IsPlausibleAmka(isolatedAmka, birthYear);
         string? amka = null;
@@ -708,9 +708,20 @@ public static class LocalPrescriptionOcrService
 
             var sequence = digits.ToString();
             if (sequence.Length < 11) continue;
-            var candidates = Enumerable.Range(0, sequence.Length - 10)
-                .Select(index => sequence.Substring(index, 11))
-                .Where(candidate => IsPlausibleAmka(candidate, birthYear))
+
+            // OCR can occasionally duplicate one character in the AMKA value.
+            // Only try a one-character deletion when the printed birth year is
+            // available, so the resulting date must match that independent field.
+            var sequences = new HashSet<string>(StringComparer.Ordinal) { sequence };
+            if (birthYear.HasValue && sequence.Length == 12)
+            {
+                for (var index = 0; index < sequence.Length; index++)
+                    sequences.Add(sequence.Remove(index, 1));
+            }
+
+            var candidates = sequences
+                .Where(candidate => candidate.Length == 11 && IsPlausibleAmka(candidate, birthYear))
+                .Distinct(StringComparer.Ordinal)
                 .ToArray();
             if (candidates.Length == 1) return candidates[0];
             if (candidates.Length > 1) return null;
