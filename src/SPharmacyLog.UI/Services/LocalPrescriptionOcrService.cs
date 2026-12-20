@@ -685,7 +685,17 @@ public static class LocalPrescriptionOcrService
     private static string? CleanCustomerName(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
-        var cleaned = Regex.Replace(value.Trim(), @"[^\p{L}\p{M}'’ʼ-]+", " ");
+
+        // Patient details have a fixed labelled structure: surname first,
+        // given name second. ReadGreekLabeledValue extracts each value only
+        // after its own label, so neighbouring fields cannot be merged.
+        // Tesseract occasionally appends a lone lowercase Greek character to
+        // an otherwise complete name (for example "ΑΠΟΣΤΟΛΟΣ ν."). Treat
+        // that as scan noise, but preserve uppercase initials and real words.
+        var trimmed = value.Trim();
+        trimmed = Regex.Replace(trimmed, @"\s+[\p{Ll}]\s*\.?$", "");
+
+        var cleaned = Regex.Replace(trimmed, @"[^\p{L}\p{M}'’ʼ-]+", " ");
         cleaned = Regex.Replace(cleaned, @"\s+", " ").Trim(' ', '-', '\'', '’', 'ʼ');
         return cleaned.Length > 1 ? cleaned : null;
     }
