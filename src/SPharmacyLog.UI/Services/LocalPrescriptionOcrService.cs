@@ -366,14 +366,15 @@ public static class LocalPrescriptionOcrService
             };
             var isCustomerDetailsZone = string.Equals(zone.Field, "Customer details area", StringComparison.OrdinalIgnoreCase);
             startInfo.ArgumentList.Add(imagePath);
-            // TSV gives us word coordinates during the existing OCR pass, avoiding
-            // another full-box recognition run just to locate the AMKA row.
-            startInfo.ArgumentList.Add(isCustomerDetailsZone ? "tsv" : "stdout");
+            // TSV is a Tesseract config file, not the output base name.
+            startInfo.ArgumentList.Add("stdout");
             AddTessdataDirectory(startInfo, executable);
             startInfo.ArgumentList.Add("-l");
             startInfo.ArgumentList.Add("ell+eng");
             startInfo.ArgumentList.Add("--psm");
             startInfo.ArgumentList.Add("6");
+            if (isCustomerDetailsZone)
+                startInfo.ArgumentList.Add("tsv");
 
             using var process = new Process { StartInfo = startInfo };
             if (!process.Start()) throw new InvalidOperationException($"Tesseract could not read OCR zone '{zone.Field}'.");
@@ -541,6 +542,8 @@ public static class LocalPrescriptionOcrService
             ReadGreekLabeledValue(customerArea, "ΕΠΩΝΥΜΟ");
         var givenName = ReadGreekLabeledValue(greekCustomerArea, "ΟΝΟΜΑ") ??
             ReadGreekLabeledValue(customerArea, "ΟΝΟΜΑ");
+        surname = CleanCustomerName(surname);
+        givenName = CleanCustomerName(givenName);
         var customerName = !string.IsNullOrWhiteSpace(surname) && !string.IsNullOrWhiteSpace(givenName)
             ? $"{surname} {givenName}"
             : !string.IsNullOrWhiteSpace(surname) ? surname : givenName;
@@ -548,58 +551,39 @@ public static class LocalPrescriptionOcrService
         // AMKA is extracted only from numeric-whitelist OCR output. If the
         // label could not be isolated, the conditional numeric-only customer-box
         // fallback is parsed here. Validate against the printed birth year.
-        var birthYearText = ReadGreekLabeledValue(customerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ") ??
-            ReadGreekLabeledValue(greekCustomerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ");
+        var birthYearText = ReadGreekLabeledValue(greekCustomerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ") ??
+            ReadGreekLabeledValue(customerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ");
         var birthYearMatch = Regex.Match(birthYearText ?? "", @"\b(19|20)\d{2}\b");
         int? birthYear = birthYearMatch.Success && int.TryParse(birthYearMatch.Value, out var parsedBirthYear)
             ? parsedBirthYear : null;
-        var originalAmka = ReadNumericAmkaCandidate(isolatedAmkaArea, birthYear);
-        var isolatedAmka = (string?)null;
-        var originalAmkaValid = IsPlausibleAmka(originalAmka, birthYear);
-        var isolatedAmkaValid = IsPlausibleAmka(isolatedAmka, birthYear);
-        string? amka = null;
-        string? alternateAmka = null;
-        if (originalAmkaValid && isolatedAmkaValid)
-        {
-            if (string.Equals(originalAmka, isolatedAmka, StringComparison.Ordinal))
-                amka = originalAmka;
-            else
-                alternateAmka = isolatedAmka; // Conflicting valid candidates require manual confirmation.
-        }
-        else if (isolatedAmkaValid)
-        {
-            amka = isolatedAmka;
-            alternateAmka = originalAmka;
-        }
-        else if (originalAmkaValid)
-        {
-            amka = originalAmka;
-            alternateAmka = isolatedAmka;
-        }
-        else
-        {
-            alternateAmka = isolatedAmka ?? originalAmka;
-        }
-        var amkaDisagrees = (!string.IsNullOrWhiteSpace(originalAmka) &&
-                !string.IsNullOrWhiteSpace(isolatedAmka) &&
-                !string.Equals(originalAmka, isolatedAmka, StringComparison.Ordinal)) ||
-            (amka is null && (!string.IsNullOrWhiteSpace(originalAmka) || !string.IsNullOrWhiteSpace(isolatedAmka)));
+        var amka = ReadNumericAmkaCandidate(isolatedAmkaArea, birthYear);
+        var alternateAmka = (string?)null;
+        var amkaDisagrees = false;
 
         var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
-        var zoneDates = Regex.Matches(datesArea, datePattern)
-            .Select(match => ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value))
-            .Where(date => date.HasValue).Select(date => date!.Value).Distinct().ToArray();
-        DateOnly? start = zoneDates.Length >= 1 ? zoneDates[0] : null;
-        DateOnly? expiry = zoneDates.Length >= 2 ? zoneDates[1] : null;
+        var start = ParseFirstDate(ReadGreekLabeledValue(datesArea, "ΑΠΟ"), datePattern);
+        var expiry = ParseFirstDate(ReadGreekLabeledValue(datesArea, "ΕΩΣ"), datePattern);
+        if (start is null || expiry is null)
+        {
+            // Keep duplicate dates in their original positions; Distinct() can
+            // incorrectly shift a repeated value into the wrong field.
+            var zoneDates = Regex.Matches(datesArea, datePattern)
+                .Select(match => ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value))
+                .Where(date => date.HasValue).Select(date => date!.Value).ToArray();
+            start ??= zoneDates.Length >= 1 ? zoneDates[0] : null;
+            expiry ??= zoneDates.Length >= 2 ? zoneDates[1] : null;
+        }
 
-        var lines = normalized.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => Regex.Replace(line.Trim(), @"\s{2,}", " "))
-            .Where(line => line.Length > 2).ToArray();
-        // The n/n marker in this document is the prescription repetition count,
-        // not the PDF page number. Read it only from the validity/repetition zone.
-        var pageSequence = Regex.Match(datesArea, @"ΕΠΑΝΑΛΗΨΗ\s*[:：]?\s*(\d{1,2}\s*/\s*\d{1,2})",
-            RegexOptions.IgnoreCase).Groups[1].Value;
-        if (string.IsNullOrWhiteSpace(pageSequence)) pageSequence = null;
+        // Repetition OCR labels are often corrupted. A standalone n/n inside
+        // this dedicated box is reliable; date fragments are slash-bounded.
+        var sequenceMatch = Regex.Match(datesArea,
+            @"(?<![\d/])(\d{1,2})\s*/\s*(\d{1,2})(?![\d/])");
+        string? pageSequence = null;
+        if (sequenceMatch.Success &&
+            int.TryParse(sequenceMatch.Groups[1].Value, out var sequenceNumber) &&
+            int.TryParse(sequenceMatch.Groups[2].Value, out var sequenceTotal) &&
+            sequenceNumber > 0 && sequenceTotal > 0 && sequenceNumber <= sequenceTotal)
+            pageSequence = $"{sequenceNumber}/{sequenceTotal}";
 
         return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees);
     }
@@ -631,14 +615,13 @@ public static class LocalPrescriptionOcrService
                 var bounds = new SKRectI(ordered.Min(w => w.Bounds.Left), ordered.Min(w => w.Bounds.Top),
                     ordered.Max(w => w.Bounds.Right), ordered.Max(w => w.Bounds.Bottom));
                 var text = string.Join(" ", ordered.Select(w => w.Text));
-                var labelToken = ordered.FirstOrDefault(w => NormalizeOcrLabel(w.Text).Contains("AMKA", StringComparison.Ordinal));
+                var labelToken = ordered.FirstOrDefault(w => IsAmkaLabel(w.Text));
                 var labelRight = labelToken.Text is not null ? labelToken.Bounds.Right : bounds.Left + (int)(bounds.Width * 0.42);
                 return new TesseractLine(text, bounds, labelRight);
             })
             .OrderBy(line => line.Bounds.Top).ThenBy(line => line.Bounds.Left).ToArray();
 
-        var amkaLine = groups.FirstOrDefault(line =>
-            NormalizeOcrLabel(line.Text).Contains("AMKA", StringComparison.Ordinal));
+        var amkaLine = groups.FirstOrDefault(line => IsAmkaLabel(line.Text));
         return new TesseractTsvResult(string.Join(Environment.NewLine, groups.Select(line => line.Text)), amkaLine);
     }
 
@@ -647,6 +630,32 @@ public static class LocalPrescriptionOcrService
         var normalized = value.ToUpperInvariant()
             .Replace('Α', 'A').Replace('Μ', 'M').Replace('Κ', 'K').Replace('Ο', 'O').Replace('Ι', 'I');
         return Regex.Replace(normalized, @"[^A-Z]", "");
+    }
+
+    private static bool IsAmkaLabel(string value)
+    {
+        var label = NormalizeOcrLabel(value);
+        return label.Contains("AMKA", StringComparison.Ordinal) ||
+               label.Contains("AMIA", StringComparison.Ordinal) ||
+               label.Contains("ANKA", StringComparison.Ordinal) ||
+               label.Contains("AMK", StringComparison.Ordinal);
+    }
+
+    private static DateOnly? ParseFirstDate(string? text, string pattern)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var match = Regex.Match(text, pattern);
+        return match.Success
+            ? ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value)
+            : null;
+    }
+
+    private static string? CleanCustomerName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var cleaned = Regex.Replace(value.Trim(), @"[^\p{L}\p{M}'’ʼ-]+", " ");
+        cleaned = Regex.Replace(cleaned, @"\s+", " ").Trim(' ', '-', '\'', '’', 'ʼ');
+        return cleaned.Length > 1 ? cleaned : null;
     }
 
     private static SKBitmap CreateAmkaValueCrop(SKBitmap source, TesseractLine line)
@@ -709,8 +718,10 @@ public static class LocalPrescriptionOcrService
             !int.TryParse(value.Substring(2, 2), out var month) ||
             !int.TryParse(value.Substring(4, 2), out var shortYear))
             return false;
-        var year = shortYear <= 30 ? 2000 + shortYear : 1900 + shortYear;
-        if (birthYear.HasValue && birthYear.Value != year) return false;
+        // Use the full printed birth year when available; the old 30-year
+        // pivot incorrectly mapped 1920-1930 births into the future.
+        var year = birthYear ?? (shortYear <= 30 ? 2000 + shortYear : 1900 + shortYear);
+        if (year % 100 != shortYear) return false;
         try { _ = new DateOnly(year, month, day); return true; }
         catch { return false; }
     }
