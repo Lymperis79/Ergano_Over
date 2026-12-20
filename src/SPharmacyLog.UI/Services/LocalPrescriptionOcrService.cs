@@ -16,7 +16,7 @@ namespace SPharmacyLog.UI.Services;
 public static class LocalPrescriptionOcrService
 {
     public sealed record PageResult(int PageNumber, string Text, string? Amka, string? PrescriptionNumber,
-        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null, string? AlternateAmka = null, bool AmkaDisagrees = false, string? AmkaSource = null, string? AmkaCandidateDetails = null);
+        DateOnly? StartDate, DateOnly? ExpiryDate, string? CustomerName, string? PageSequence, bool BarcodeAligned = false, string? BarcodePrescriptionNumber = null, bool? PrescriptionNumberMatchesBarcode = null, string? PrintedPrescriptionNumber = null, string? AlternateAmka = null, bool AmkaDisagrees = false, string? AmkaSource = null, string? AmkaCandidateDetails = null, bool CustomerNameUnverified = false);
 
     public static string? FindTesseractExecutable()
     {
@@ -201,6 +201,7 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine("Parsed result:");
                     diagnosticLog.AppendLine($"  Prescription number: {pageResult.PrescriptionNumber ?? "NOT DETECTED"} (barcode={pageResult.BarcodePrescriptionNumber ?? "none"}, printed={pageResult.PrintedPrescriptionNumber ?? "none"}, matches={pageResult.PrescriptionNumberMatchesBarcode?.ToString() ?? "unknown"})");
                     diagnosticLog.AppendLine($"  Customer name: {pageResult.CustomerName ?? "NOT DETECTED"}");
+                    diagnosticLog.AppendLine($"  Customer name unverified: {pageResult.CustomerNameUnverified}");
                     diagnosticLog.AppendLine($"  AMKA: {pageResult.Amka ?? "NOT DETECTED"}");
                     diagnosticLog.AppendLine($"  AMKA source: {pageResult.AmkaSource ?? "none"}");
                     diagnosticLog.AppendLine($"  AMKA alternate: {pageResult.AlternateAmka ?? "none"}");
@@ -645,12 +646,18 @@ public static class LocalPrescriptionOcrService
 
         // Extract the two explicitly labelled fields instead of guessing from
         // arbitrary text near the top of the customer box.
-        var surname = ReadGreekLabeledValue(greekCustomerArea, "ΕΠΩΝΥΜΟ") ??
-            ReadGreekLabeledValue(customerArea, "ΕΠΩΝΥΜΟ");
-        var givenName = ReadGreekLabeledValue(greekCustomerArea, "ΟΝΟΜΑ") ??
-            ReadGreekLabeledValue(customerArea, "ΟΝΟΜΑ");
-        surname = CleanCustomerName(surname);
-        givenName = CleanCustomerName(givenName);
+        var greekSurname = ReadGreekLabeledValue(greekCustomerArea, "ΕΠΩΝΥΜΟ");
+        var greekGivenName = ReadGreekLabeledValue(greekCustomerArea, "ΟΝΟΜΑ");
+        var combinedSurname = ReadGreekLabeledValue(customerArea, "ΕΠΩΝΥΜΟ");
+        var combinedGivenName = ReadGreekLabeledValue(customerArea, "ΟΝΟΜΑ");
+        var customerNameUnverified =
+            string.IsNullOrWhiteSpace(greekSurname) || string.IsNullOrWhiteSpace(greekGivenName) ||
+            (!string.IsNullOrWhiteSpace(combinedSurname) && !string.IsNullOrWhiteSpace(greekSurname) &&
+                NormalizeOcrNameForComparison(combinedSurname) != NormalizeOcrNameForComparison(greekSurname)) ||
+            (!string.IsNullOrWhiteSpace(combinedGivenName) && !string.IsNullOrWhiteSpace(greekGivenName) &&
+                NormalizeOcrNameForComparison(combinedGivenName) != NormalizeOcrNameForComparison(greekGivenName));
+        var surname = CleanCustomerName(greekSurname ?? combinedSurname);
+        var givenName = CleanCustomerName(greekGivenName ?? combinedGivenName);
         var customerName = !string.IsNullOrWhiteSpace(surname) && !string.IsNullOrWhiteSpace(givenName)
             ? $"{surname} {givenName}"
             : !string.IsNullOrWhiteSpace(surname) ? surname : givenName;
@@ -729,7 +736,7 @@ public static class LocalPrescriptionOcrService
             sequenceNumber > 0 && sequenceTotal > 0 && sequenceNumber <= sequenceTotal)
             pageSequence = $"{sequenceNumber}/{sequenceTotal}";
 
-        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees, amkaSource, amkaCandidateDetails);
+        return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees, amkaSource, amkaCandidateDetails, customerNameUnverified);
     }
 
     private sealed record TesseractLine(string Text, SKRectI Bounds, int LabelRight);
@@ -792,6 +799,26 @@ public static class LocalPrescriptionOcrService
         return match.Success
             ? ParseDate(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value)
             : null;
+    }
+
+    private static string NormalizeOcrNameForComparison(string value)
+    {
+        value = value.ToUpperInvariant()
+            .Replace('A', 'Α').Replace('B', 'Β').Replace('E', 'Ε')
+            .Replace('Z', 'Ζ').Replace('H', 'Η').Replace('I', 'Ι')
+            .Replace('K', 'Κ').Replace('M', 'Μ').Replace('N', 'Ν')
+            .Replace('O', 'Ο').Replace('P', 'Ρ').Replace('T', 'Τ')
+            .Replace('Y', 'Υ').Replace('X', 'Χ');
+        value = Regex.Replace(value, @"2\\b", "Σ");
+        var decomposed = value.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        foreach (var character in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark)
+                continue;
+            if (char.IsLetterOrDigit(character)) builder.Append(character);
+        }
+        return builder.ToString();
     }
 
     private static string? CleanCustomerName(string? value)
