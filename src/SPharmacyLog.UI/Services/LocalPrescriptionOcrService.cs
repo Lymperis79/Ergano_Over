@@ -693,7 +693,7 @@ public static class LocalPrescriptionOcrService
                 var mapped = character switch
                 {
                     'Ο' or 'ο' or 'O' or 'o' => '0',
-                    'Ι' or 'ι' or 'I' or 'i' or 'l' or '|' => '1',
+                    'Ι' or 'ι' or 'Ί' or 'ί' or 'I' or 'i' or 'l' or '|' => '1',
                     'Τ' or 'τ' or 'T' or 't' => '7',
                     _ => character
                 };
