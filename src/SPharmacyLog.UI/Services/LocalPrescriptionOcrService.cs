@@ -658,10 +658,14 @@ public static class LocalPrescriptionOcrService
         const int scale = 3;
         var enlarged = new SKBitmap(valueCrop.Width * scale, valueCrop.Height * scale);
         using (var canvas = new SKCanvas(enlarged))
-        using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High })
+        using (var paint = new SKPaint())
         {
             canvas.Clear(SKColors.White);
-            canvas.DrawBitmap(valueCrop, new SKRect(0, 0, enlarged.Width, enlarged.Height), paint);
+            canvas.DrawBitmap(
+                valueCrop,
+                new SKRect(0, 0, enlarged.Width, enlarged.Height),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None),
+                paint);
             canvas.Flush();
         }
         for (var y = 0; y < enlarged.Height; y++)
@@ -678,7 +682,7 @@ public static class LocalPrescriptionOcrService
     {
         // Use only the value on the AMKA-labelled line. Greek-only OCR often
         // recognizes visually similar letters as digits (Ο/0, Ι/1, Τ/7).
-        foreach (var rawLine in text.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var rawLine in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var line = rawLine.Trim();
             var normalizedLabel = NormalizeOcrLabel(line);
