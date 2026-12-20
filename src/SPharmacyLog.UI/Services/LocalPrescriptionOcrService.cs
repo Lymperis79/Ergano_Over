@@ -365,9 +365,12 @@ public static class LocalPrescriptionOcrService
                 CreateNoWindow = true
             };
             var isCustomerDetailsZone = string.Equals(zone.Field, "Customer details area", StringComparison.OrdinalIgnoreCase);
+            var tsvOutputBase = Path.Combine(tempFolder, $"page-{pageNumber:0000}-customer-words");
             startInfo.ArgumentList.Add(imagePath);
-            // TSV is a Tesseract config file, not the output base name.
-            startInfo.ArgumentList.Add("stdout");
+            // Tesseract's TSV renderer writes <output-base>.tsv. Unlike the
+            // plain-text renderer, using "stdout" as the base does not reliably
+            // return TSV on stdout across Windows builds.
+            startInfo.ArgumentList.Add(isCustomerDetailsZone ? tsvOutputBase : "stdout");
             AddTessdataDirectory(startInfo, executable);
             startInfo.ArgumentList.Add("-l");
             startInfo.ArgumentList.Add("ell+eng");
@@ -388,10 +391,19 @@ public static class LocalPrescriptionOcrService
                 try { process.Kill(true); } catch { }
                 throw new TimeoutException($"OCR timed out in zone '{zone.Field}' on page {pageNumber}.");
             }
-            var rawRecognized = await outputTask;
+            var stdoutRecognized = await outputTask;
             var error = await errorTask;
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Tesseract failed in zone '{zone.Field}': {error.Trim()}");
+
+            var rawRecognized = stdoutRecognized;
+            if (isCustomerDetailsZone)
+            {
+                var tsvPath = tsvOutputBase + ".tsv";
+                rawRecognized = File.Exists(tsvPath)
+                    ? await File.ReadAllTextAsync(tsvPath, cancellationToken)
+                    : string.Empty;
+            }
 
             string recognized;
             string? isolatedAmka = null;
@@ -442,7 +454,9 @@ public static class LocalPrescriptionOcrService
                 diagnosticLog.AppendLine($"Tesseract exit code for {zone.Field}: {process.ExitCode}");
                 diagnosticLog.AppendLine($"Tesseract stderr for {zone.Field}: {error.Trim()}");
                 diagnosticLog.AppendLine($"Raw output for {zone.Field}:");
-                diagnosticLog.AppendLine(isCustomerDetailsZone ? rawRecognized : recognized);
+                diagnosticLog.AppendLine(isCustomerDetailsZone
+                    ? $"TSV file: {tsvOutputBase}.tsv; exists={File.Exists(tsvOutputBase + ".tsv")}\n{rawRecognized}"
+                    : recognized);
             }
             output.AppendLine($"[{zone.Field}]");
             output.AppendLine(recognized.Trim());
