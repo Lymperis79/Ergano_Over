@@ -21,6 +21,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private readonly TextBox prescriptionNumber = new() { MinHeight = 34 };
     private readonly TextBlock barcodeVerification = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox customerName = new() { MinHeight = 34 };
+    private readonly TextBlock customerNameVerification = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox amka = new() { MinHeight = 34, PlaceholderText = "Correct AMKA if OCR made a mistake" };
     private readonly TextBlock amkaVerification = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox customerSearch = new() { MinHeight = 34, PlaceholderText = "Search customer by name, number or AMKA…" };
@@ -122,6 +123,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
         {
             new TextBlock { Text = Tr.Loc.TranslateText("Prescription number (barcode takes priority)") }, prescriptionNumber, barcodeVerification,
             new TextBlock { Text = Tr.Loc.TranslateText("Detected customer name (editable)") }, customerName,
+            customerNameVerification,
             new TextBlock { Text = Tr.Loc.TranslateText("Detected AMKA (editable — correct OCR mistakes here)") }, amka, amkaVerification,
             new TextBlock { Text = Tr.Loc.TranslateText("Find customer in database") }, customerSearch,
             new TextBlock { Text = Tr.Loc.TranslateText("Matched customer — verify before importing") }, customerBox,
@@ -244,6 +246,10 @@ public sealed class PrescriptionOcrReviewWindow : Window
                 ? Brushes.OrangeRed
                 : Brush("SecondaryForegroundBrush");
             customerName.Text = page.CustomerName ?? "";
+            customerNameVerification.Text = page.CustomerNameUnverified
+                ? Tr.Loc.TranslateText("WARNING: Name OCR sources differ or Greek-only text was incomplete. Verify the name against the document.")
+                : "";
+            customerNameVerification.Foreground = page.CustomerNameUnverified ? Brushes.OrangeRed : Brush("SecondaryForegroundBrush");
             amka.Text = pageAmkaCorrections.TryGetValue(page.PageNumber, out var correctedAmka) ? correctedAmka : page.Amka ?? "";
             amkaVerification.Text = page.AmkaDisagrees
                 ? $"{Tr.Loc.TranslateText("WARNING: AMKA candidates disagree or none passed validation. Verify the printed document manually.")} {(page.AlternateAmka is not null ? $"{Tr.Loc.TranslateText("Alternative OCR candidate:")} {page.AlternateAmka}" : "")}"
