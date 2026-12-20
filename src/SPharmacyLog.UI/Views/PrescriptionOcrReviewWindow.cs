@@ -492,6 +492,8 @@ public sealed class PrescriptionOcrReviewWindow : Window
             .Replace('K', 'Κ').Replace('M', 'Μ').Replace('N', 'Ν')
             .Replace('O', 'Ο').Replace('P', 'Ρ').Replace('T', 'Τ')
             .Replace('Y', 'Υ').Replace('X', 'Χ');
+        // A trailing OCR "2" is a common visual misread of Greek capital sigma.
+        value = System.Text.RegularExpressions.Regex.Replace(value, @"2\b", "Σ");
         var decomposed = value.Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(decomposed.Length);
         foreach (var character in decomposed)
