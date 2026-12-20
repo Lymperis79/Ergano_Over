@@ -243,6 +243,9 @@ public static class LocalPrescriptionOcrService
 
     private static void AddTessdataDirectory(ProcessStartInfo startInfo, string executable)
     {
+        // Prevent each Tesseract process from spawning a large OpenMP worker pool.
+        // This is especially important when the scanner runs several small OCR passes.
+        startInfo.Environment["OMP_THREAD_LIMIT"] = "1";
         var directory = FindTessdataDirectory(executable);
         if (directory is null) return;
         startInfo.ArgumentList.Add("--tessdata-dir");
