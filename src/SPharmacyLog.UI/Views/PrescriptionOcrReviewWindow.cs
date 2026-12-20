@@ -22,6 +22,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
     private readonly TextBlock barcodeVerification = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox customerName = new() { MinHeight = 34 };
     private readonly TextBox amka = new() { MinHeight = 34, PlaceholderText = "Correct AMKA if OCR made a mistake" };
+    private readonly TextBlock amkaVerification = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox customerSearch = new() { MinHeight = 34, PlaceholderText = "Search customer by name, number or AMKA…" };
     private readonly ComboBox customerBox = new() { MinHeight = 34 };
     private readonly DatePicker startDate = new() { MinWidth = 210 };
@@ -121,7 +122,7 @@ public sealed class PrescriptionOcrReviewWindow : Window
         {
             new TextBlock { Text = Tr.Loc.TranslateText("Prescription number (barcode takes priority)") }, prescriptionNumber, barcodeVerification,
             new TextBlock { Text = Tr.Loc.TranslateText("Detected customer name (editable)") }, customerName,
-            new TextBlock { Text = Tr.Loc.TranslateText("Detected AMKA (editable — correct OCR mistakes here)") }, amka,
+            new TextBlock { Text = Tr.Loc.TranslateText("Detected AMKA (editable — correct OCR mistakes here)") }, amka, amkaVerification,
             new TextBlock { Text = Tr.Loc.TranslateText("Find customer in database") }, customerSearch,
             new TextBlock { Text = Tr.Loc.TranslateText("Matched customer — verify before importing") }, customerBox,
             new TextBlock { Text = Tr.Loc.TranslateText("Starting date") }, startDate,
@@ -244,6 +245,10 @@ public sealed class PrescriptionOcrReviewWindow : Window
                 : Brush("SecondaryForegroundBrush");
             customerName.Text = page.CustomerName ?? "";
             amka.Text = pageAmkaCorrections.TryGetValue(page.PageNumber, out var correctedAmka) ? correctedAmka : page.Amka ?? "";
+            amkaVerification.Text = page.AmkaDisagrees
+                ? $"{Tr.Loc.TranslateText("WARNING: Two OCR passes returned different AMKA values. Verify the printed document manually.")} {Tr.Loc.TranslateText("Alternative numeric result:")} {page.AlternateAmka}"
+                : Tr.Loc.TranslateText("AMKA OCR passes agree, or no alternative numeric result was available. Verify against the scanned document.");
+            amkaVerification.Foreground = page.AmkaDisagrees ? Brushes.OrangeRed : Brush("SecondaryForegroundBrush");
             startDate.SelectedDate = page.StartDate is DateOnly start
                 ? new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue))
                 : null;
@@ -479,6 +484,14 @@ public sealed class PrescriptionOcrReviewWindow : Window
 
     private static string NormalizeName(string value)
     {
+        // Map common Latin lookalikes to their Greek equivalents for comparison only.
+        // The displayed OCR text and the customer's stored name are never modified.
+        value = value.ToUpperInvariant()
+            .Replace('A', 'Α').Replace('B', 'Β').Replace('E', 'Ε')
+            .Replace('Z', 'Ζ').Replace('H', 'Η').Replace('I', 'Ι')
+            .Replace('K', 'Κ').Replace('M', 'Μ').Replace('N', 'Ν')
+            .Replace('O', 'Ο').Replace('P', 'Ρ').Replace('T', 'Τ')
+            .Replace('Y', 'Υ').Replace('X', 'Χ');
         var decomposed = value.Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(decomposed.Length);
         foreach (var character in decomposed)
