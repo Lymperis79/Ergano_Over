@@ -658,9 +658,11 @@ public static class LocalPrescriptionOcrService
         var customerNameUnverified =
             string.IsNullOrWhiteSpace(greekSurname) || string.IsNullOrWhiteSpace(greekGivenName) ||
             (!string.IsNullOrWhiteSpace(combinedSurname) && !string.IsNullOrWhiteSpace(greekSurname) &&
-                NormalizeOcrNameForComparison(combinedSurname) != NormalizeOcrNameForComparison(greekSurname)) ||
+                NormalizeOcrNameForComparison(CleanCustomerName(combinedSurname) ?? combinedSurname) !=
+                    NormalizeOcrNameForComparison(CleanCustomerName(greekSurname) ?? greekSurname)) ||
             (!string.IsNullOrWhiteSpace(combinedGivenName) && !string.IsNullOrWhiteSpace(greekGivenName) &&
-                NormalizeOcrNameForComparison(combinedGivenName) != NormalizeOcrNameForComparison(greekGivenName));
+                NormalizeOcrNameForComparison(CleanCustomerName(combinedGivenName) ?? combinedGivenName) !=
+                    NormalizeOcrNameForComparison(CleanCustomerName(greekGivenName) ?? greekGivenName));
         var surname = CleanCustomerName(greekSurname ?? combinedSurname);
         var givenName = CleanCustomerName(greekGivenName ?? combinedGivenName);
         var customerName = !string.IsNullOrWhiteSpace(surname) && !string.IsNullOrWhiteSpace(givenName)
