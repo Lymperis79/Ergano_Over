@@ -809,7 +809,7 @@ public static class LocalPrescriptionOcrService
             .Replace('K', 'Κ').Replace('M', 'Μ').Replace('N', 'Ν')
             .Replace('O', 'Ο').Replace('P', 'Ρ').Replace('T', 'Τ')
             .Replace('Y', 'Υ').Replace('X', 'Χ');
-        value = Regex.Replace(value, @"2\\b", "Σ");
+        value = Regex.Replace(value, @"2\b", "Σ");
         var decomposed = value.Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(decomposed.Length);
         foreach (var character in decomposed)
