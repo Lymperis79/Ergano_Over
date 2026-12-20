@@ -35,8 +35,11 @@ public static class PrescriptionBarcodeLocator
         using (var canvas = new SKCanvas(fastBitmap))
         {
             canvas.Clear(SKColors.White);
-            canvas.DrawBitmap(bitmap, new SKRect(0, 0, fastWidth, fastHeight),
-                new SKRect(0, 0, bitmap.Width, searchHeight));
+            // Draw the complete source search band into the reduced destination.
+            // The previous source/destination order cropped the top-left of the page
+            // and stretched it, producing incorrect normalized barcode coordinates.
+            canvas.DrawBitmap(bitmap, new SKRect(0, 0, bitmap.Width, searchHeight),
+                new SKRect(0, 0, fastWidth, fastHeight));
             canvas.Flush();
         }
 
