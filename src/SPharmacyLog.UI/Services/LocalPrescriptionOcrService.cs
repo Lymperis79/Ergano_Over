@@ -120,36 +120,38 @@ public static class LocalPrescriptionOcrService
                 var activeTemplate = template with { Zones = selectedZones };
 
                 var renderWatch = Stopwatch.StartNew();
-                var png = await Task.Run(() =>
+                using var renderedPage = await Task.Run(() =>
                 {
-                    // The PDF renderer is Windows-only; keep the platform guard
-                    // inside the delegate so CA1416 can verify this call site.
+                    // Render directly to a bitmap. Keeping the bitmap in memory avoids
+                    // encoding a full-page PNG only to decode it again for barcode
+                    // detection and OCR-zone extraction. Resolution remains 300 DPI.
                     if (!OperatingSystem.IsWindows())
                         throw new PlatformNotSupportedException("Local PDF OCR is currently supported on Windows only.");
 
-                    using var output = new MemoryStream();
-                    Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 300));
-                    return output.ToArray();
+                    return Conversion.ToImage(pdfBytes, page: index, options: new(Dpi: 300));
                 }, cancellationToken);
                 renderWatch.Stop();
                 var manualRotation = manualRotations?.GetValueOrDefault(index + 1) ?? 0;
-                if (manualRotation != 0)
-                    png = RotatePng(png, manualRotation);
+                using var rotatedPage = manualRotation == 0 ? null : RotateBitmap(renderedPage, manualRotation);
+                var pageBitmap = rotatedPage ?? renderedPage;
 
                 // Detect the barcode as an image feature (not OCR), then move the
                 // saved OCR boxes by the same small page offset. If detection fails
                 // or the shift is implausibly large, retain the original template.
                 var barcodeAligned = false;
                 var barcodeWatch = Stopwatch.StartNew();
-                var barcodeRead = PrescriptionBarcodeLocator.Read(png);
+                var barcodeRead = PrescriptionBarcodeLocator.Read(pageBitmap);
                 barcodeWatch.Stop();
                 if (saveDiagnostics)
                 {
-                    using var renderedPage = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode rendered PDF page for diagnostics.");
+                    using var renderedImage = SKImage.FromBitmap(pageBitmap);
+                    using var renderedPng = renderedImage.Encode(SKEncodedImageFormat.Png, 100)
+                        ?? throw new InvalidOperationException("Could not encode rendered page for OCR diagnostics.");
+                    var renderedPngBytes = renderedPng.ToArray();
                     diagnosticLog.AppendLine($"PAGE {index + 1}");
-                    diagnosticLog.AppendLine($"Rendered image: {renderedPage.Width}x{renderedPage.Height}");
+                    diagnosticLog.AppendLine($"Rendered image: {pageBitmap.Width}x{pageBitmap.Height}");
                     diagnosticLog.AppendLine($"Manual rotation: {manualRotation} degrees");
-                    diagnosticLog.AppendLine($"Rendered page SHA256: {Convert.ToHexString(SHA256.HashData(png))}");
+                    diagnosticLog.AppendLine($"Rendered page SHA256: {Convert.ToHexString(SHA256.HashData(renderedPngBytes))}");
                     diagnosticLog.AppendLine($"Template: {activeTemplate.Name}");
                     diagnosticLog.AppendLine($"Saved barcode anchor: {activeTemplate.BarcodeAnchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {activeTemplate.BarcodeAnchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
                     diagnosticLog.AppendLine($"Session barcode reference: {sessionBarcodeAnchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {sessionBarcodeAnchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
@@ -193,7 +195,7 @@ public static class LocalPrescriptionOcrService
                 }
 
                 var zoneWatch = Stopwatch.StartNew();
-                var zoneText = await ReadZonesAsync(executable, png, activeTemplate, tempFolder, diagnosticFolder, index + 1, diagnosticLog, saveDiagnostics, cancellationToken);
+                var zoneText = await ReadZonesAsync(executable, pageBitmap, activeTemplate, tempFolder, diagnosticFolder, index + 1, diagnosticLog, saveDiagnostics, cancellationToken);
                 zoneWatch.Stop();
                 if (saveDiagnostics)
                 {
@@ -219,7 +221,7 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine($"  AMKA disagreement / manual-review flag: {pageResult.AmkaDisagrees}");
                     diagnosticLog.AppendLine($"  Start date: {pageResult.StartDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
                     diagnosticLog.AppendLine($"  Expiry date: {pageResult.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
-                    diagnosticLog.AppendLine($"  Page sequence: {pageResult.PageSequence ?? "NOT DETECTED"}");
+                    diagnosticLog.AppendLine($"  Prescription repetition: {pageResult.PageSequence ?? "NOT DETECTED"}");
                     diagnosticLog.AppendLine($"  Barcode aligned: {pageResult.BarcodeAligned}");
                     diagnosticLog.AppendLine("Stage timings:");
                     diagnosticLog.AppendLine($"  PDF render: {renderWatch.Elapsed.TotalMilliseconds:F0} ms");
@@ -350,13 +352,22 @@ public static class LocalPrescriptionOcrService
     {
         var normalized = ((degrees % 360) + 360) % 360;
         if (normalized == 0) return png;
+        using var source = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode page image for rotation.");
+        using var destination = RotateBitmap(source, normalized);
+        using var image = SKImage.FromBitmap(destination);
+        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        return encoded?.ToArray() ?? throw new InvalidOperationException("Could not encode rotated page image.");
+    }
+
+    private static SKBitmap RotateBitmap(SKBitmap source, int degrees)
+    {
+        var normalized = ((degrees % 360) + 360) % 360;
         if (normalized is not (90 or 180 or 270))
             throw new ArgumentOutOfRangeException(nameof(degrees), "Only 90-degree rotation increments are supported.");
 
-        using var source = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode page image for rotation.");
         var width = normalized is 90 or 270 ? source.Height : source.Width;
         var height = normalized is 90 or 270 ? source.Width : source.Height;
-        using var destination = new SKBitmap(width, height);
+        var destination = new SKBitmap(width, height);
         using (var canvas = new SKCanvas(destination))
         {
             canvas.Clear(SKColors.White);
@@ -365,15 +376,12 @@ public static class LocalPrescriptionOcrService
             canvas.DrawBitmap(source, -source.Width / 2f, -source.Height / 2f);
             canvas.Flush();
         }
-        using var image = SKImage.FromBitmap(destination);
-        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-        return encoded?.ToArray() ?? throw new InvalidOperationException("Could not encode rotated page image.");
+        return destination;
     }
 
-    private static async Task<string> ReadZonesAsync(string executable, byte[] pagePng, OcrTemplate template,
+    private static async Task<string> ReadZonesAsync(string executable, SKBitmap page, OcrTemplate template,
         string tempFolder, string? diagnosticFolder, int pageNumber, StringBuilder diagnosticLog, bool saveDiagnostics, CancellationToken cancellationToken)
     {
-        using var page = SKBitmap.Decode(pagePng) ?? throw new InvalidDataException("Could not decode rendered PDF page for OCR zones.");
         var output = new StringBuilder();
         var zoneIndex = 0;
         foreach (var zone in template.Zones)
