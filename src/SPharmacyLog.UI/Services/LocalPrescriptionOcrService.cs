@@ -545,9 +545,9 @@ public static class LocalPrescriptionOcrService
             ? $"{surname} {givenName}"
             : !string.IsNullOrWhiteSpace(surname) ? surname : givenName;
 
-        // Read AMKA from the isolated value crop, not from a second numeric
-        // pass over the entire customer-details panel. Validate the date prefix
-        // and compare its year with the separately printed birth year.
+        // AMKA is extracted only from numeric-whitelist OCR output. If the
+        // label could not be isolated, the conditional numeric-only customer-box
+        // fallback is parsed here. Validate against the printed birth year.
         var birthYearText = ReadGreekLabeledValue(customerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ") ??
             ReadGreekLabeledValue(greekCustomerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ");
         var birthYearMatch = Regex.Match(birthYearText ?? "", @"\b(19|20)\d{2}\b");
