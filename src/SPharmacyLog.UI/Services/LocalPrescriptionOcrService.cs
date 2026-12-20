@@ -636,7 +636,7 @@ public static class LocalPrescriptionOcrService
     private static string NormalizeOcrLabel(string value)
     {
         var normalized = value.ToUpperInvariant()
-            .Replace('Α', 'A').Replace('Μ', 'M').Replace('Κ', 'K').Replace('Ο', 'O');
+            .Replace('Α', 'A').Replace('Μ', 'M').Replace('Κ', 'K').Replace('Ο', 'O').Replace('Ι', 'I');
         return Regex.Replace(normalized, @"[^A-Z]", "");
     }
 
