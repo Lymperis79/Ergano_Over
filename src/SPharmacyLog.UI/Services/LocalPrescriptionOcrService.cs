@@ -661,9 +661,11 @@ public static class LocalPrescriptionOcrService
         using (var paint = new SKPaint())
         {
             canvas.Clear(SKColors.White);
+            canvas.Scale(scale, scale);
             canvas.DrawBitmap(
                 valueCrop,
-                new SKRect(0, 0, enlarged.Width, enlarged.Height),
+                0f,
+                0f,
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None),
                 paint);
             canvas.Flush();
