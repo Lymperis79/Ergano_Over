@@ -114,6 +114,7 @@ public static class LocalPrescriptionOcrService
                     .ToList();
                 var activeTemplate = template with { Zones = selectedZones };
 
+                var renderWatch = Stopwatch.StartNew();
                 var png = await Task.Run(() =>
                 {
                     // The PDF renderer is Windows-only; keep the platform guard
@@ -125,6 +126,7 @@ public static class LocalPrescriptionOcrService
                     Conversion.SavePng(output, pdfBytes, page: index, options: new(Dpi: 300));
                     return output.ToArray();
                 }, cancellationToken);
+                renderWatch.Stop();
                 var manualRotation = manualRotations?.GetValueOrDefault(index + 1) ?? 0;
                 if (manualRotation != 0)
                     png = RotatePng(png, manualRotation);
@@ -133,7 +135,9 @@ public static class LocalPrescriptionOcrService
                 // saved OCR boxes by the same small page offset. If detection fails
                 // or the shift is implausibly large, retain the original template.
                 var barcodeAligned = false;
+                var barcodeWatch = Stopwatch.StartNew();
                 var barcodeRead = PrescriptionBarcodeLocator.Read(png);
+                barcodeWatch.Stop();
                 using (var renderedPage = SKBitmap.Decode(png) ?? throw new InvalidDataException("Could not decode rendered PDF page for diagnostics."))
                 {
                     if (saveDiagnostics)
@@ -178,7 +182,9 @@ public static class LocalPrescriptionOcrService
                         diagnosticLog.AppendLine($"  {zone.Field}: {zone.X:F6},{zone.Y:F6},{zone.Width:F6},{zone.Height:F6}");
                 }
 
+                var zoneWatch = Stopwatch.StartNew();
                 var zoneText = await ReadZonesAsync(executable, png, activeTemplate, tempFolder, diagnosticFolder, index + 1, diagnosticLog, saveDiagnostics, cancellationToken);
+                zoneWatch.Stop();
                 if (saveDiagnostics)
                 {
                     diagnosticLog.AppendLine("Raw combined Tesseract output:");
@@ -186,7 +192,9 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine(new string('-', 72));
                     await File.WriteAllTextAsync(Path.Combine(diagnosticFolder!, "diagnostics.txt"), diagnosticLog.ToString(), new UTF8Encoding(false), cancellationToken);
                 }
+                var extractWatch = Stopwatch.StartNew();
                 var pageResult = Extract(index + 1, zoneText, barcodeAligned, barcodeRead?.PrescriptionNumber);
+                extractWatch.Stop();
                 pageStopwatch.Stop();
                 if (saveDiagnostics)
                 {
@@ -201,6 +209,11 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine($"  Expiry date: {pageResult.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "NOT DETECTED"}");
                     diagnosticLog.AppendLine($"  Page sequence: {pageResult.PageSequence ?? "NOT DETECTED"}");
                     diagnosticLog.AppendLine($"  Barcode aligned: {pageResult.BarcodeAligned}");
+                    diagnosticLog.AppendLine("Stage timings:");
+                    diagnosticLog.AppendLine($"  PDF render: {renderWatch.Elapsed.TotalMilliseconds:F0} ms");
+                    diagnosticLog.AppendLine($"  Barcode detection/alignment: {barcodeWatch.Elapsed.TotalMilliseconds:F0} ms");
+                    diagnosticLog.AppendLine($"  OCR zones total: {zoneWatch.Elapsed.TotalMilliseconds:F0} ms");
+                    diagnosticLog.AppendLine($"  Final extraction/validation: {extractWatch.Elapsed.TotalMilliseconds:F0} ms");
                     diagnosticLog.AppendLine($"  Total page pipeline: {pageStopwatch.Elapsed.TotalMilliseconds:F0} ms");
                 }
                 results.Add(pageResult);
@@ -881,7 +894,7 @@ public static class LocalPrescriptionOcrService
     private static IReadOnlyList<string> ReadGreekAmkaCandidates(string greekCustomerArea)
     {
         var candidates = new HashSet<string>(StringComparer.Ordinal);
-        var labelPattern = new Regex(@"(?:Α|A)[.\s]*(?:Μ|M)[.\s]*(?:Κ|K|Ι|I)[.\s]*(?:Α|A)\s*[:：]?\s*(.*)$",
+        var labelPattern = new Regex(@"(?:Α|A)[.\s]*(?:Μ|M)[.\s]*(?:Κ|K|Ι|I)[.\s]*(?:Α|A)[.\s:：]*(.*)$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         foreach (var line in greekCustomerArea.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
