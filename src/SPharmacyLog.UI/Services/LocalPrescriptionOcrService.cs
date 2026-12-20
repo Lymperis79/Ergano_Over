@@ -364,8 +364,11 @@ public static class LocalPrescriptionOcrService
                 StandardErrorEncoding = Encoding.UTF8,
                 CreateNoWindow = true
             };
+            var isCustomerDetailsZone = string.Equals(zone.Field, "Customer details area", StringComparison.OrdinalIgnoreCase);
             startInfo.ArgumentList.Add(imagePath);
-            startInfo.ArgumentList.Add("stdout");
+            // TSV gives us word coordinates during the existing OCR pass, avoiding
+            // another full-box recognition run just to locate the AMKA row.
+            startInfo.ArgumentList.Add(isCustomerDetailsZone ? "tsv" : "stdout");
             AddTessdataDirectory(startInfo, executable);
             startInfo.ArgumentList.Add("-l");
             startInfo.ArgumentList.Add("ell+eng");
@@ -384,35 +387,68 @@ public static class LocalPrescriptionOcrService
                 try { process.Kill(true); } catch { }
                 throw new TimeoutException($"OCR timed out in zone '{zone.Field}' on page {pageNumber}.");
             }
-            var recognized = await outputTask;
+            var rawRecognized = await outputTask;
             var error = await errorTask;
             if (process.ExitCode != 0)
                 throw new InvalidOperationException($"Tesseract failed in zone '{zone.Field}': {error.Trim()}");
+
+            string recognized;
+            string? isolatedAmka = null;
+            if (isCustomerDetailsZone)
+            {
+                var tsv = ParseTesseractTsv(rawRecognized);
+                recognized = tsv.Text;
+                if (tsv.AmkaLine is { } amkaLine)
+                {
+                    using var amkaCrop = CreateAmkaValueCrop(crop, amkaLine);
+                    using var amkaImage = SKImage.FromBitmap(amkaCrop);
+                    using var amkaEncoded = amkaImage.Encode(SKEncodedImageFormat.Png, 100);
+                    if (amkaEncoded is not null)
+                    {
+                        var amkaPath = Path.Combine(tempFolder, $"page-{pageNumber:0000}-amka.png");
+                        var amkaBytes = amkaEncoded.ToArray();
+                        await File.WriteAllBytesAsync(amkaPath, amkaBytes, cancellationToken);
+                        isolatedAmka = await RunTesseractPassAsync(executable, amkaPath, "eng", "7", "0123456789", cancellationToken);
+                        if (saveDiagnostics && diagnosticFolder is not null)
+                        {
+                            await File.WriteAllBytesAsync(Path.Combine(diagnosticFolder, Path.GetFileName(amkaPath)), amkaBytes, cancellationToken);
+                            diagnosticLog.AppendLine($"Isolated AMKA crop: pixels={amkaCrop.Width}x{amkaCrop.Height}; SHA256={Convert.ToHexString(SHA256.HashData(amkaBytes))}");
+                            diagnosticLog.AppendLine("Isolated AMKA numeric pass: -l eng --psm 7 -c tessedit_char_whitelist=0123456789");
+                            diagnosticLog.AppendLine(isolatedAmka);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                recognized = rawRecognized;
+            }
+
             if (saveDiagnostics)
             {
                 diagnosticLog.AppendLine($"Tesseract exit code for {zone.Field}: {process.ExitCode}");
                 diagnosticLog.AppendLine($"Tesseract stderr for {zone.Field}: {error.Trim()}");
                 diagnosticLog.AppendLine($"Raw output for {zone.Field}:");
-                diagnosticLog.AppendLine(recognized);
+                diagnosticLog.AppendLine(isCustomerDetailsZone ? rawRecognized : recognized);
             }
             output.AppendLine($"[{zone.Field}]");
             output.AppendLine(recognized.Trim());
 
-            if (string.Equals(zone.Field, "Customer details area", StringComparison.OrdinalIgnoreCase))
+            if (isCustomerDetailsZone)
             {
                 var greekOnly = await RunTesseractPassAsync(executable, imagePath, "ell", "6", null, cancellationToken);
-                var numericOnly = await RunTesseractPassAsync(executable, imagePath, "eng", "6", "0123456789", cancellationToken);
                 if (saveDiagnostics)
                 {
                     diagnosticLog.AppendLine("Additional Greek-only customer pass: -l ell --psm 6");
                     diagnosticLog.AppendLine(greekOnly);
-                    diagnosticLog.AppendLine("Additional numeric customer pass: -l eng --psm 6 -c tessedit_char_whitelist=0123456789");
-                    diagnosticLog.AppendLine(numericOnly);
                 }
                 output.AppendLine("[Customer details Greek-only pass]");
                 output.AppendLine(greekOnly.Trim());
-                output.AppendLine("[Customer details numeric pass]");
-                output.AppendLine(numericOnly.Trim());
+                if (!string.IsNullOrWhiteSpace(isolatedAmka))
+                {
+                    output.AppendLine("[Customer details isolated AMKA pass]");
+                    output.AppendLine(isolatedAmka.Trim());
+                }
             }
         }
         return output.ToString();
@@ -468,7 +504,7 @@ public static class LocalPrescriptionOcrService
         var normalized = text.Replace('\u00A0', ' ');
         var customerArea = ReadZone(normalized, "Customer details area") ?? "";
         var greekCustomerArea = ReadZone(normalized, "Customer details Greek-only pass") ?? customerArea;
-        var numericCustomerArea = ReadZone(normalized, "Customer details numeric pass") ?? "";
+        var isolatedAmkaArea = ReadZone(normalized, "Customer details isolated AMKA pass") ?? "";
         var datesArea = ReadZone(normalized, "Validity dates area") ?? "";
         var numberArea = ReadZone(normalized, "Prescription number area") ?? "";
 
@@ -497,18 +533,49 @@ public static class LocalPrescriptionOcrService
             ? $"{surname} {givenName}"
             : !string.IsNullOrWhiteSpace(surname) ? surname : givenName;
 
-        // AMKA is read only from the customer box. Preserve the strict 11-digit
-        // check so uncertain OCR is not silently converted into a wrong identity.
-        var amka = Regex.Matches(customerArea, @"(?<!\d)(\d[ \-]?){10}\d(?!\d)")
+        // Read AMKA from the isolated value crop, not from a second numeric
+        // pass over the entire customer-details panel. Validate the date prefix
+        // and compare its year with the separately printed birth year.
+        var originalAmka = Regex.Matches(customerArea, @"(?<!\d)(\d[ \-]?){10}\d(?!\d)")
             .Select(match => Regex.Replace(match.Value, @"\D", ""))
             .FirstOrDefault(value => value.Length == 11);
-        var alternateAmka = Regex.Matches(numericCustomerArea, @"(?<!\d)\d{11}(?!\d)")
+        var isolatedAmka = Regex.Matches(isolatedAmkaArea, @"(?<!\d)\d{11}(?!\d)")
             .Select(match => match.Value)
             .FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(amka)) amka = alternateAmka;
-        var amkaDisagrees = !string.IsNullOrWhiteSpace(amka) &&
-            !string.IsNullOrWhiteSpace(alternateAmka) &&
-            !string.Equals(amka, alternateAmka, StringComparison.Ordinal);
+        var birthYearText = ReadGreekLabeledValue(customerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ") ??
+            ReadGreekLabeledValue(greekCustomerArea, "ΕΤΟΣ ΓΕΝΝΗΣΗΣ");
+        var birthYearMatch = Regex.Match(birthYearText ?? "", @"\b(19|20)\d{2}\b");
+        int? birthYear = birthYearMatch.Success && int.TryParse(birthYearMatch.Value, out var parsedBirthYear)
+            ? parsedBirthYear : null;
+        var originalAmkaValid = IsPlausibleAmka(originalAmka, birthYear);
+        var isolatedAmkaValid = IsPlausibleAmka(isolatedAmka, birthYear);
+        string? amka = null;
+        string? alternateAmka = null;
+        if (originalAmkaValid && isolatedAmkaValid)
+        {
+            if (string.Equals(originalAmka, isolatedAmka, StringComparison.Ordinal))
+                amka = originalAmka;
+            else
+                alternateAmka = isolatedAmka; // Conflicting valid candidates require manual confirmation.
+        }
+        else if (isolatedAmkaValid)
+        {
+            amka = isolatedAmka;
+            alternateAmka = originalAmka;
+        }
+        else if (originalAmkaValid)
+        {
+            amka = originalAmka;
+            alternateAmka = isolatedAmka;
+        }
+        else
+        {
+            alternateAmka = isolatedAmka ?? originalAmka;
+        }
+        var amkaDisagrees = (!string.IsNullOrWhiteSpace(originalAmka) &&
+                !string.IsNullOrWhiteSpace(isolatedAmka) &&
+                !string.Equals(originalAmka, isolatedAmka, StringComparison.Ordinal)) ||
+            (amka is null && (!string.IsNullOrWhiteSpace(originalAmka) || !string.IsNullOrWhiteSpace(isolatedAmka)));
 
         var datePattern = @"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})(?!\d)";
         var zoneDates = Regex.Matches(datesArea, datePattern)
@@ -527,6 +594,98 @@ public static class LocalPrescriptionOcrService
         if (string.IsNullOrWhiteSpace(pageSequence)) pageSequence = null;
 
         return new PageResult(pageNumber, normalized.Trim(), amka, prescriptionNumber, start, expiry, customerName, pageSequence, barcodeAligned, barcodePrescriptionNumber, numberMatchesBarcode, printedPrescriptionNumber, alternateAmka, amkaDisagrees);
+    }
+
+    private sealed record TesseractLine(string Text, SKRectI Bounds, int LabelRight);
+    private sealed record TesseractTsvResult(string Text, TesseractLine? AmkaLine);
+
+    private static TesseractTsvResult ParseTesseractTsv(string tsv)
+    {
+        var words = new List<(int Block, int Paragraph, int Line, string Text, SKRectI Bounds)>();
+        foreach (var raw in tsv.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Skip(1))
+        {
+            var fields = raw.Split('\t');
+            if (fields.Length < 12 || fields[0] != "5" || string.IsNullOrWhiteSpace(fields[11])) continue;
+            if (!int.TryParse(fields[2], out var block) ||
+                !int.TryParse(fields[3], out var paragraph) ||
+                !int.TryParse(fields[4], out var line) ||
+                !int.TryParse(fields[6], out var left) ||
+                !int.TryParse(fields[7], out var top) ||
+                !int.TryParse(fields[8], out var width) ||
+                !int.TryParse(fields[9], out var height)) continue;
+            words.Add((block, paragraph, line, fields[11], new SKRectI(left, top, left + width, top + height)));
+        }
+
+        var groups = words.GroupBy(w => (w.Block, w.Paragraph, w.Line))
+            .Select(group =>
+            {
+                var ordered = group.OrderBy(w => w.Bounds.Left).ToArray();
+                var bounds = new SKRectI(ordered.Min(w => w.Bounds.Left), ordered.Min(w => w.Bounds.Top),
+                    ordered.Max(w => w.Bounds.Right), ordered.Max(w => w.Bounds.Bottom));
+                var text = string.Join(" ", ordered.Select(w => w.Text));
+                var labelToken = ordered.FirstOrDefault(w => NormalizeOcrLabel(w.Text).Contains("AMKA", StringComparison.Ordinal));
+                var labelRight = labelToken.Text is not null ? labelToken.Bounds.Right : bounds.Left + (int)(bounds.Width * 0.42);
+                return new TesseractLine(text, bounds, labelRight);
+            })
+            .OrderBy(line => line.Bounds.Top).ThenBy(line => line.Bounds.Left).ToArray();
+
+        var amkaLine = groups.FirstOrDefault(line =>
+            NormalizeOcrLabel(line.Text).Contains("AMKA", StringComparison.Ordinal));
+        return new TesseractTsvResult(string.Join(Environment.NewLine, groups.Select(line => line.Text)), amkaLine);
+    }
+
+    private static string NormalizeOcrLabel(string value)
+    {
+        var normalized = value.ToUpperInvariant()
+            .Replace('Α', 'A').Replace('Μ', 'M').Replace('Κ', 'K').Replace('Ο', 'O');
+        return Regex.Replace(normalized, @"[^A-Z]", "");
+    }
+
+    private static SKBitmap CreateAmkaValueCrop(SKBitmap source, TesseractLine line)
+    {
+        var left = Math.Clamp(line.LabelRight + Math.Max(8, source.Width / 300), 0, source.Width - 1);
+        // If TSV did not isolate the label token cleanly, use the right-hand
+        // portion of the detected AMKA row rather than OCRing the full panel.
+        if (left >= source.Width - 8)
+            left = Math.Clamp(line.Bounds.Left + (int)(line.Bounds.Width * 0.42), 0, source.Width - 1);
+        var top = Math.Clamp(line.Bounds.Top - Math.Max(5, source.Height / 100), 0, source.Height - 1);
+        var bottom = Math.Clamp(line.Bounds.Bottom + Math.Max(5, source.Height / 100), top + 1, source.Height);
+        var rect = new SKRectI(left, top, source.Width, bottom);
+        using var valueCrop = new SKBitmap(rect.Width, rect.Height);
+        if (!source.ExtractSubset(valueCrop, rect))
+            throw new InvalidOperationException("Could not isolate the AMKA value from the customer-details row.");
+
+        const int scale = 3;
+        var enlarged = new SKBitmap(valueCrop.Width * scale, valueCrop.Height * scale);
+        using (var canvas = new SKCanvas(enlarged))
+        using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High })
+        {
+            canvas.Clear(SKColors.White);
+            canvas.DrawBitmap(valueCrop, new SKRect(0, 0, enlarged.Width, enlarged.Height), paint);
+            canvas.Flush();
+        }
+        for (var y = 0; y < enlarged.Height; y++)
+        for (var x = 0; x < enlarged.Width; x++)
+        {
+            var pixel = enlarged.GetPixel(x, y);
+            var luminance = (pixel.Red * 299 + pixel.Green * 587 + pixel.Blue * 114) / 1000;
+            enlarged.SetPixel(x, y, luminance < 175 ? SKColors.Black : SKColors.White);
+        }
+        return enlarged;
+    }
+
+    private static bool IsPlausibleAmka(string? value, int? birthYear)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length != 11 || !value.All(char.IsDigit))
+            return false;
+        if (!int.TryParse(value[..2], out var day) ||
+            !int.TryParse(value.Substring(2, 2), out var month) ||
+            !int.TryParse(value.Substring(4, 2), out var shortYear))
+            return false;
+        var year = shortYear <= 30 ? 2000 + shortYear : 1900 + shortYear;
+        if (birthYear.HasValue && birthYear.Value != year) return false;
+        try { _ = new DateOnly(year, month, day); return true; }
+        catch { return false; }
     }
 
     private static string? ReadGreekLabeledValue(string text, string label)
@@ -621,7 +780,7 @@ public static class LocalPrescriptionOcrService
             output.AppendLine($"Customer name and surname: {page.CustomerName ?? "NOT DETECTED"}");
             output.AppendLine($"Prescription repetition: {page.PageSequence ?? "NOT DETECTED"}");
             if (page.AmkaDisagrees)
-                output.AppendLine($"WARNING: AMKA OCR passes disagree. Numeric-pass alternative: {page.AlternateAmka}");
+                output.AppendLine($"WARNING: AMKA OCR candidates disagree or failed date-of-birth validation. Alternative candidate: {page.AlternateAmka ?? "NOT DETECTED"}");
             output.AppendLine("Recognized text:");
             output.AppendLine(page.Text);
             output.AppendLine(new string('-', 56));
