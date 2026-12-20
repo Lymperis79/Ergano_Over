@@ -418,7 +418,7 @@ public static class LocalPrescriptionOcrService
                     // 11 digits; this avoids an extra Tesseract process and prevents
                     // the crop from accidentally including neighbouring fields.
                     var rowHasElevenDigits = Regex.IsMatch(
-                        amkaLine.Text, @"(?<!\\d)(?:\\d[ \\t]*){11}(?!\\d)");
+                        amkaLine.Text, @"(?<!\d)(?:\d[ \t]*){11}(?!\d)");
                     if (rowHasElevenDigits)
                     {
                         isolatedAmka = amkaLine.Text;
