@@ -24,6 +24,12 @@ public static class PrescriptionBarcodeLocator
     {
         if (png is null || png.Length == 0) return null;
         using var bitmap = SKBitmap.Decode(png);
+        return bitmap is null ? null : Read(bitmap);
+    }
+
+    /// <summary>Reads a barcode from an already decoded page bitmap without another full-page decode.</summary>
+    public static PrescriptionBarcodeResult? Read(SKBitmap bitmap)
+    {
         if (bitmap is null || bitmap.Width < 32 || bitmap.Height < 32) return null;
 
         var searchHeight = Math.Clamp((int)Math.Round(bitmap.Height * SearchHeightRatio), 1, bitmap.Height);
