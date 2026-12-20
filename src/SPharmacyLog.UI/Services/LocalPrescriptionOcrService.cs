@@ -82,6 +82,7 @@ public static class LocalPrescriptionOcrService
         if (saveDiagnostics) diagnosticLog.AppendLine($"Tesseract executable: {executable}");
         if (saveDiagnostics) diagnosticLog.AppendLine($"Tesseract version: {await GetTesseractVersionAsync(executable, cancellationToken)}");
         if (saveDiagnostics) diagnosticLog.AppendLine("OCR arguments: -l ell+eng --psm 6");
+        if (saveDiagnostics) diagnosticLog.AppendLine("Tesseract OMP_THREAD_LIMIT: 1");
         if (saveDiagnostics) diagnosticLog.AppendLine("PDF render DPI: 300");
         if (saveDiagnostics) diagnosticLog.AppendLine();
         if (saveDiagnostics) progress?.Report($"OCR diagnostics are being saved locally to: {diagnosticFolder}");
