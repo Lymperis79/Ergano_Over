@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using PDFtoImage;
 using SkiaSharp;
 using SPharmacyLog.UI.Localization;
@@ -142,17 +143,15 @@ public static class LocalPrescriptionOcrService
                 var barcodeWatch = Stopwatch.StartNew();
                 var barcodeRead = PrescriptionBarcodeLocator.Read(pageBitmap);
                 barcodeWatch.Stop();
+                var diagnosticPreparationWatch = Stopwatch.StartNew();
                 if (saveDiagnostics)
                 {
-                    using var renderedImage = SKImage.FromBitmap(pageBitmap);
-                    using var renderedPng = renderedImage.Encode(SKEncodedImageFormat.Png, 100)
-                        ?? throw new InvalidOperationException("Could not encode rendered page for OCR diagnostics.");
-                    var renderedPngBytes = renderedPng.ToArray();
+                    var renderedPixelHash = ComputeBitmapPixelSha256(pageBitmap);
                     diagnosticLog.AppendLine($"PAGE {index + 1}");
                     diagnosticLog.AppendLine($"PDF page number: {index + 1} of {pageCount}");
                     diagnosticLog.AppendLine($"Rendered image: {pageBitmap.Width}x{pageBitmap.Height}");
                     diagnosticLog.AppendLine($"Manual rotation: {manualRotation} degrees");
-                    diagnosticLog.AppendLine($"Rendered page SHA256: {Convert.ToHexString(SHA256.HashData(renderedPngBytes))}");
+                    diagnosticLog.AppendLine($"Rendered pixel SHA256: {renderedPixelHash}");
                     diagnosticLog.AppendLine($"Template: {activeTemplate.Name}");
                     diagnosticLog.AppendLine($"Saved barcode anchor: {activeTemplate.BarcodeAnchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {activeTemplate.BarcodeAnchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
                     diagnosticLog.AppendLine($"Session barcode reference: {sessionBarcodeAnchor?.X.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}, {sessionBarcodeAnchor?.Y.ToString("F6", CultureInfo.InvariantCulture) ?? "none"}");
@@ -187,8 +186,10 @@ public static class LocalPrescriptionOcrService
 
                 // OCR is deliberately limited to the configured boxes. No full-page
                 // OCR or full-page orientation scan is performed.
+                diagnosticPreparationWatch.Stop();
                 if (saveDiagnostics)
                 {
+                    diagnosticLog.AppendLine($"Diagnostic pixel-hash preparation: {diagnosticPreparationWatch.Elapsed.TotalMilliseconds:F0} ms");
                     diagnosticLog.AppendLine($"Barcode alignment applied: {barcodeAligned}");
                     diagnosticLog.AppendLine("Effective OCR zones (normalized X,Y,Width,Height):");
                     foreach (var zone in activeTemplate.Zones)
@@ -198,6 +199,7 @@ public static class LocalPrescriptionOcrService
                 var zoneWatch = Stopwatch.StartNew();
                 var zoneText = await ReadZonesAsync(executable, pageBitmap, activeTemplate, tempFolder, diagnosticFolder, index + 1, diagnosticLog, saveDiagnostics, cancellationToken);
                 zoneWatch.Stop();
+                var diagnosticWriteWatch = Stopwatch.StartNew();
                 if (saveDiagnostics)
                 {
                     diagnosticLog.AppendLine("Raw combined Tesseract output:");
@@ -205,6 +207,7 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine(new string('-', 72));
                     await File.WriteAllTextAsync(Path.Combine(diagnosticFolder!, "diagnostics.txt"), diagnosticLog.ToString(), new UTF8Encoding(false), cancellationToken);
                 }
+                diagnosticWriteWatch.Stop();
                 var extractWatch = Stopwatch.StartNew();
                 var pageResult = Extract(index + 1, zoneText, barcodeAligned, barcodeRead?.PrescriptionNumber);
                 extractWatch.Stop();
@@ -229,6 +232,8 @@ public static class LocalPrescriptionOcrService
                     diagnosticLog.AppendLine($"  Barcode detection/alignment: {barcodeWatch.Elapsed.TotalMilliseconds:F0} ms");
                     diagnosticLog.AppendLine($"  OCR zones total: {zoneWatch.Elapsed.TotalMilliseconds:F0} ms");
                     diagnosticLog.AppendLine($"  Final extraction/validation: {extractWatch.Elapsed.TotalMilliseconds:F0} ms");
+                    diagnosticLog.AppendLine($"  Diagnostic pixel-hash preparation: {diagnosticPreparationWatch.Elapsed.TotalMilliseconds:F0} ms");
+                    diagnosticLog.AppendLine($"  Diagnostic log write: {diagnosticWriteWatch.Elapsed.TotalMilliseconds:F0} ms");
                     diagnosticLog.AppendLine($"  Total page pipeline: {pageStopwatch.Elapsed.TotalMilliseconds:F0} ms");
                 }
                 results.Add(pageResult);
@@ -247,6 +252,25 @@ public static class LocalPrescriptionOcrService
         return results;
     }
 
+
+    private static string ComputeBitmapPixelSha256(SKBitmap bitmap)
+    {
+        // Hash decoded pixel rows directly. Encoding a 300-DPI page as PNG just
+        // to calculate a diagnostic hash is CPU- and allocation-intensive.
+        // Exclude any row padding so the digest represents image pixels only.
+        var pixels = bitmap.GetPixels();
+        var bytesPerPixel = bitmap.Info.BytesPerPixel;
+        var pixelBytesPerRow = checked(bitmap.Width * bytesPerPixel);
+        var rowBuffer = new byte[pixelBytesPerRow];
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            var row = IntPtr.Add(pixels, checked(y * bitmap.RowBytes));
+            Marshal.Copy(row, rowBuffer, 0, pixelBytesPerRow);
+            hash.AppendData(rowBuffer);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
 
     private static string? FindTessdataDirectory(string executable)
     {
